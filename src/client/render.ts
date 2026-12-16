@@ -1,10 +1,18 @@
-import { AGES, BASE_FRONT, LANE, SPECIALS, TURRETS } from '../sim/roster';
+import { BASE_FRONT, LANE, SPECIALS, TURRETS } from '../sim/roster';
 import type { Fx, GameState, PlayerIndex } from '../sim/schema';
 import { unitDef } from '../sim/sim';
 import { sprite, type Sprite } from './sprites';
 import { ANIM, SHOTS, type ShotLook, type Team } from './visuals';
 
-const COLORS = { me: '#6fae6f', them: '#c2635c', ground: '#2b2f29', groundTop: '#3c4237', sky: '#1a1c1a', text: '#e6e6e6', gold: '#d8b450' };
+const COLORS = { me: '#7ad67a', them: '#f06a62', text: '#f1eef8', gold: '#f0d36b' };
+
+/** The backdrop for each era: sky top and bottom, far and near hills, ground, ground edge. */
+const STAGES = [
+  { sky: ['#241b3a', '#6a4466'], far: '#3a2c4c', near: '#2a2238', ground: '#1f1a29', edge: '#a77bd0' }, // Ancient: dusk
+  { sky: ['#0f2233', '#2f6170'], far: '#1d3a4a', near: '#152c38', ground: '#10222b', edge: '#5fc4c9' }, // Igor: night sea
+  { sky: ['#170c2b', '#5b1f6a'], far: '#3a1850', near: '#26103a', ground: '#160a24', edge: '#ff5fd2' }, // cyver: neon
+  { sky: ['#1c0a0e', '#6a1f22'], far: '#44161a', near: '#2c0f13', ground: '#1a0a0c', edge: '#ff5a4a' }, // PRSEK: alarm
+] as const;
 
 /** Lane height in lane units that fits the canvas height; sets the zoom. */
 const VIEW_UNITS_TALL = 2300;
@@ -134,7 +142,7 @@ export class Renderer {
           this.anims.push({ k: 'flash', x: f.x, t: 0, life: 6 });
           break;
         case 'ageUp':
-          this.anims.push({ k: 'banner', text: `${f.owner === this.me ? 'You' : 'They'} reached the ${AGES[f.age]!.name} era`, t: 0, life: 90 });
+          // The stream frame shows age-ups as an alert (stream.ts).
           break;
         case 'baseHit':
           break;
@@ -154,15 +162,7 @@ export class Renderer {
 
     const c = this.ctx;
     const g = this.groundY();
-    c.fillStyle = COLORS.sky;
-    c.fillRect(0, 0, this.w, this.h);
-    c.fillStyle = COLORS.ground;
-    c.fillRect(0, g, this.w, this.h - g);
-    c.fillStyle = COLORS.groundTop;
-    c.fillRect(0, g, this.w, 3);
-    // Distance marks so movement reads when the field is empty.
-    c.fillStyle = '#353a32';
-    for (let x = 0; x <= LANE; x += 500) c.fillRect((x - this.camX) * this.scale, g + 10, 2, 6);
+    this.drawStage(STAGES[Math.min(STAGES.length - 1, state.players[this.me].age)]!, g);
 
     this.drawBase(state, 0, now);
     this.drawBase(state, 1, now);
@@ -262,6 +262,40 @@ export class Renderer {
     c.restore();
   }
 
+  /** Sky, two layers of hills that scroll slower than the lane, and the ground. */
+  private drawStage(st: (typeof STAGES)[number], g: number) {
+    const c = this.ctx;
+    const sky = c.createLinearGradient(0, 0, 0, g);
+    sky.addColorStop(0, st.sky[0]);
+    sky.addColorStop(1, st.sky[1]);
+    c.fillStyle = sky;
+    c.fillRect(0, 0, this.w, g);
+    const hills = (color: string, parallax: number, amp: number, base: number, wave: number) => {
+      c.fillStyle = color;
+      c.beginPath();
+      c.moveTo(0, g);
+      const off = this.camX * this.scale * parallax;
+      for (let x = 0; x <= this.w + 20; x += 20) {
+        const t = (x + off) / wave;
+        c.lineTo(x, g - base - amp * (0.6 * Math.sin(t) + 0.4 * Math.sin(t * 2.3 + 1)));
+      }
+      c.lineTo(this.w, g);
+      c.closePath();
+      c.fill();
+    };
+    hills(st.far, 0.2, 26, 70, 140);
+    hills(st.near, 0.45, 16, 30, 90);
+    c.fillStyle = st.ground;
+    c.fillRect(0, g, this.w, this.h - g);
+    c.fillStyle = st.edge;
+    c.globalAlpha = 0.8;
+    c.fillRect(0, g, this.w, 2);
+    // Distance marks so movement reads when the field is empty.
+    c.globalAlpha = 0.25;
+    for (let x = 0; x <= LANE; x += 500) c.fillRect((x - this.camX) * this.scale, g + 10, 2, 6);
+    c.globalAlpha = 1;
+  }
+
   private drawBase(state: GameState, who: PlayerIndex, now: number) {
     const c = this.ctx;
     const p = state.players[who];
@@ -272,7 +306,7 @@ export class Renderer {
     const width = Math.abs(front - back);
     const height = this.baseHeight();
     if (left > this.w || left + width < 0) return;
-    c.fillStyle = '#2a2a2a';
+    c.fillStyle = '#1b1726';
     c.fillRect(left, g - height, width, height);
     c.strokeStyle = this.side(who);
     c.lineWidth = 2;

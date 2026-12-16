@@ -38,3 +38,9 @@ export const SHOTS: Record<string, ShotLook> = {
 
 /** Pictures the game needs beyond the roster. The content script reads this list. */
 export const EXTRA_EMOTES = ['PEPE', 'YEE', 'Cabge', 'NoTears', 'Sippy'];
+
+/**
+ * Emotes the stream chat reacts with (src/client/stream.ts). Not preloaded: a chat
+ * line loads its picture when it first shows. The content script reads this list too.
+ */
+export const CHAT_EMOTES = ['OMEGALUL', 'Pog', 'POGGERS', 'WEEWOO', 'monkaS', 'PepeHands', 'FeelsStrongMan', 'Clap', 'NODDERS', 'LULW', 'OOOO', 'Shrugstiny'];

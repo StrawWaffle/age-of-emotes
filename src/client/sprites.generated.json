@@ -75,6 +75,29 @@
    "frames": 1
   }
  },
+ "Clap": {
+  "1": {
+   "file": "66ba10dbd5127.png",
+   "w": 132,
+   "h": 32,
+   "frameW": 22,
+   "frames": 6
+  },
+  "2": {
+   "file": "5fcaed1116502.png",
+   "w": 56,
+   "h": 28,
+   "frameW": 26,
+   "frames": 2
+  },
+  "3": {
+   "file": "651cf8f8cd607.png",
+   "w": 96,
+   "h": 32,
+   "frameW": 32,
+   "frames": 3
+  }
+ },
  "DCOLON": {
   "1": {
    "file": "6002196ce1fcd.png",
@@ -99,6 +122,52 @@
   },
   "4": {
    "file": "665acf055d7db.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  }
+ },
+ "DuckerZ": {
+  "1": {
+   "file": "5c2bbc5803fc3.png",
+   "w": 56,
+   "h": 26,
+   "frameW": 56,
+   "frames": 1
+  },
+  "2": {
+   "file": "5de176ead3f27.png",
+   "w": 56,
+   "h": 26,
+   "frameW": 56,
+   "frames": 1
+  },
+  "3": {
+   "file": "5d9511c122494.png",
+   "w": 56,
+   "h": 25,
+   "frameW": 56,
+   "frames": 1
+  }
+ },
+ "FeelsStrongMan": {
+  "1": {
+   "file": "690b6123c8423.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "2": {
+   "file": "674bfb8c767d5.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "3": {
+   "file": "66fb7c327898b.png",
    "w": 32,
    "h": 32,
    "frameW": 32,
@@ -181,6 +250,36 @@
    "frames": 2
   }
  },
+ "LULW": {
+  "1": {
+   "file": "5ca69cfac2c36.png",
+   "w": 28,
+   "h": 32,
+   "frameW": 28,
+   "frames": 1
+  },
+  "2": {
+   "file": "5de179a2345ca.png",
+   "w": 28,
+   "h": 32,
+   "frameW": 28,
+   "frames": 1
+  },
+  "3": {
+   "file": "653c952296d71.png",
+   "w": 28,
+   "h": 32,
+   "frameW": 28,
+   "frames": 1
+  },
+  "4": {
+   "file": "6672bd77ece30.png",
+   "w": 28,
+   "h": 32,
+   "frameW": 28,
+   "frames": 1
+  }
+ },
  "MALARKEY": {
   "1": {
    "file": "649f772dc1990.png",
@@ -211,6 +310,59 @@
    "frames": 31
   }
  },
+ "monkaS": {
+  "1": {
+   "file": "5fad990aab084.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "2": {
+   "file": "5fc6544f2d7d4.png",
+   "w": 75,
+   "h": 32,
+   "frameW": 75,
+   "frames": 1
+  },
+  "3": {
+   "file": "61584b37bc3a3.png",
+   "w": 59,
+   "h": 32,
+   "frameW": 59,
+   "frames": 1
+  }
+ },
+ "NODDERS": {
+  "1": {
+   "file": "61802e3a5b014.gif",
+   "w": 28,
+   "h": 28,
+   "frameW": 28,
+   "frames": 1
+  },
+  "2": {
+   "file": "61a8ddb559d84.gif",
+   "w": 28,
+   "h": 28,
+   "frameW": 28,
+   "frames": 1
+  },
+  "3": {
+   "file": "66fb94185662c.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "4": {
+   "file": "665ad11c061ad.png",
+   "w": 30,
+   "h": 30,
+   "frameW": 30,
+   "frames": 1
+  }
+ },
  "NoTears": {
   "1": {
    "file": "5c2bbd3411c78.png",
@@ -232,6 +384,75 @@
    "h": 30,
    "frameW": 50,
    "frames": 1
+  }
+ },
+ "NOTMYTEMPO": {
+  "1": {
+   "file": "5c2bbd3815115.png",
+   "w": 47,
+   "h": 30,
+   "frameW": 47,
+   "frames": 1
+  },
+  "2": {
+   "file": "61ab4b5ab1bc3.png",
+   "w": 57,
+   "h": 30,
+   "frameW": 57,
+   "frames": 1
+  },
+  "3": {
+   "file": "5d9f61fb10fe4.png",
+   "w": 47,
+   "h": 30,
+   "frameW": 47,
+   "frames": 1
+  }
+ },
+ "OMEGALUL": {
+  "1": {
+   "file": "5dc74d7a33e54.png",
+   "w": 31,
+   "h": 32,
+   "frameW": 31,
+   "frames": 1
+  },
+  "2": {
+   "file": "674bf85c43257.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "3": {
+   "file": "66fb788a6033a.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  }
+ },
+ "OOOO": {
+  "1": {
+   "file": "5e75f1c3a21a1.png",
+   "w": 588,
+   "h": 28,
+   "frameW": 28,
+   "frames": 21
+  },
+  "2": {
+   "file": "5fc949918d597.png",
+   "w": 588,
+   "h": 28,
+   "frameW": 28,
+   "frames": 21
+  },
+  "3": {
+   "file": "66fbc095df46a.png",
+   "w": 750,
+   "h": 30,
+   "frameW": 30,
+   "frames": 25
   }
  },
  "OverRustle": {
@@ -277,6 +498,128 @@
    "w": 65,
    "h": 33,
    "frameW": 65,
+   "frames": 1
+  }
+ },
+ "PepeHands": {
+  "1": {
+   "file": "672490740d37a.png",
+   "w": 30,
+   "h": 30,
+   "frameW": 30,
+   "frames": 1
+  },
+  "2": {
+   "file": "5de179ab5ff2a.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "3": {
+   "file": "66fb7c9596467.png",
+   "w": 31,
+   "h": 32,
+   "frameW": 31,
+   "frames": 1
+  }
+ },
+ "PepeLaugh": {
+  "1": {
+   "file": "5e0e8cda1adc5.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "2": {
+   "file": "5de177bf9f36b.png",
+   "w": 27,
+   "h": 32,
+   "frameW": 27,
+   "frames": 1
+  },
+  "3": {
+   "file": "5d992826bc031.png",
+   "w": 27,
+   "h": 32,
+   "frameW": 27,
+   "frames": 1
+  }
+ },
+ "Pog": {
+  "1": {
+   "file": "5c6455a35f292.png",
+   "w": 28,
+   "h": 28,
+   "frameW": 28,
+   "frames": 1
+  },
+  "2": {
+   "file": "5de177ce9aa42.png",
+   "w": 28,
+   "h": 28,
+   "frameW": 28,
+   "frames": 1
+  },
+  "3": {
+   "file": "6519149601ad4.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  }
+ },
+ "POGGERS": {
+  "1": {
+   "file": "5f9e8d17d1522.png",
+   "w": 30,
+   "h": 30,
+   "frameW": 30,
+   "frames": 1
+  },
+  "2": {
+   "file": "5fc92264abba0.png",
+   "w": 30,
+   "h": 30,
+   "frameW": 30,
+   "frames": 1
+  },
+  "3": {
+   "file": "6520c628901b3.png",
+   "w": 37,
+   "h": 32,
+   "frameW": 37,
+   "frames": 1
+  },
+  "4": {
+   "file": "665ad149ce166.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  }
+ },
+ "Shrugstiny": {
+  "1": {
+   "file": "6918bfcae77cf.png",
+   "w": 128,
+   "h": 32,
+   "frameW": 32,
+   "frames": 4
+  },
+  "2": {
+   "file": "5de177dbc6c0c.png",
+   "w": 32,
+   "h": 33,
+   "frameW": 32,
+   "frames": 1
+  },
+  "3": {
+   "file": "5d94e3dae3745.png",
+   "w": 42,
+   "h": 31,
+   "frameW": 42,
    "frames": 1
   }
  },
@@ -457,6 +800,29 @@
    "frames": 1
   }
  },
+ "WEEWOO": {
+  "1": {
+   "file": "6519465c0ae7b.png",
+   "w": 33,
+   "h": 30,
+   "frameW": 33,
+   "frames": 1
+  },
+  "2": {
+   "file": "5de1821ec41a4.png",
+   "w": 46,
+   "h": 30,
+   "frameW": 46,
+   "frames": 1
+  },
+  "3": {
+   "file": "66fbcb976759d.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  }
+ },
  "SCHIZO": {
   "1": {
    "file": "6840e30844802.gif",
@@ -589,6 +955,29 @@
   },
   "4": {
    "file": "665ad1b7cfead.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  }
+ },
+ "Hmm": {
+  "1": {
+   "file": "690b347dcec12.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "2": {
+   "file": "674bf9bdb859e.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "3": {
+   "file": "66fb78e1f0129.png",
    "w": 32,
    "h": 32,
    "frameW": 32,

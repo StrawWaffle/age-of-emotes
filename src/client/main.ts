@@ -1,4 +1,7 @@
 import '@fontsource/share-tech-mono/400.css';
+import '@fontsource/rubik/latin-400.css';
+import '@fontsource/rubik/latin-600.css';
+import '@fontsource/rubik/latin-800.css';
 import './style.css';
 import { createCpu, type Difficulty } from '../sim/ai';
 import { AGES, SPECIALS, TICK_HZ, TURRETS } from '../sim/roster';
@@ -8,6 +11,7 @@ import { Hud } from './hud';
 import { Online, fetchMe, loginUrl } from './online';
 import { Renderer } from './render';
 import { preload } from './sprites';
+import { Stream, type StreamEls } from './stream';
 import { EXTRA_EMOTES, type Team } from './visuals';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -44,6 +48,10 @@ function clock(tick: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+function streamEls(): StreamEls {
+  return { chat: $('chat'), alert: $('alert'), cam: $('cam'), goal: $('goal'), viewers: $('viewers') };
+}
+
 function preloadAge(age: number) {
   const a = AGES[age];
   if (a) preload([...a.units, TURRETS[age]!.emote, SPECIALS[age]!.emote]);
@@ -61,7 +69,8 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
   const team: Team = opts.team ?? 'PEPE';
   const renderer = new Renderer($<HTMLCanvasElement>('field'), me, [team, team === 'PEPE' ? 'YEE' : 'PEPE']);
   const hud = new Hud($('hud'), me, (c) => pending.push(c), toast);
-  $('names').textContent = `${team} (you) vs ${team === 'PEPE' ? 'YEE' : 'PEPE'} (CPU, ${difficulty})`;
+  const other: Team = team === 'PEPE' ? 'YEE' : 'PEPE';
+  $('names').textContent = `${team} vs ${other} · CPU (${difficulty})`;
   preload(EXTRA_EMOTES);
   preloadAge(0);
   preloadAge(1);
@@ -72,6 +81,7 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
     ]);
   }
   for (let a = 0; a <= state.players[0].age + 1; a++) preloadAge(a);
+  const stream = new Stream(streamEls(), me, [team, other], ['you', 'CPU']);
   let paused = false;
   let speed = 1;
   let acc = 0;
@@ -107,12 +117,14 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
         ];
         step(state, inputs);
         renderer.ingest(state.fx, state);
+        stream.ingest(state.fx, state);
         for (const f of state.fx) if (f.k === 'ageUp') preloadAge(f.age + 1);
-        if (state.winner !== null) { ended = true; finish(state.winner === me ? 'You win.' : 'The CPU wins.', () => playCpu(difficulty, { auto: opts.auto, team })); break; }
+        if (state.winner !== null) { ended = true; stream.end(state.winner); finish(state.winner === me ? 'You win.' : 'The CPU wins.', () => playCpu(difficulty, { auto: opts.auto, team })); break; }
       }
     }
     renderer.draw(state, now, dt);
     hud.update(state);
+    stream.update(state, now);
     $('clock').textContent = clock(state.tick);
     raf = requestAnimationFrame(frame);
   };
@@ -122,6 +134,7 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
     stop() {
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey);
+      stream.dispose();
       renderer.dispose();
       hud.dispose();
     },
@@ -144,6 +157,7 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string]) {
   preload(EXTRA_EMOTES);
   const hud = new Hud($('hud'), you, (cmd) => online.send({ t: 'cmd', cmd }), toast);
   $('names').textContent = `${names[you]} vs ${names[you === 0 ? 1 : 0]}`;
+  const stream = new Stream(streamEls(), you, ['PEPE', 'YEE'], names);
   $('pause').hidden = true;
   $('speed').hidden = true;
   preloadAge(0);
@@ -154,9 +168,11 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string]) {
   online.onState = (s) => {
     state = s;
     renderer.ingest(s.fx, s);
+    stream.ingest(s.fx, s);
     for (const f of s.fx) if (f.k === 'ageUp') preloadAge(f.age + 1);
   };
   online.onEnd = (winner, reason) => {
+    stream.end(winner);
     const why = reason === 'surrender' ? ' (surrender)' : reason === 'disconnect' ? ' (disconnected)' : '';
     finish((winner === you ? 'You win.' : `${names[winner]} wins.`) + why, null);
   };
@@ -166,6 +182,7 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string]) {
     if (state) {
       renderer.draw(state, now, dt);
       hud.update(state);
+      stream.update(state, now);
       $('clock').textContent = clock(state.tick);
     }
     raf = requestAnimationFrame(frame);
@@ -176,6 +193,7 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string]) {
       cancelAnimationFrame(raf);
       renderer.dispose();
       hud.dispose();
+      stream.dispose();
       online.send({ t: 'surrender' });
       online.onState = null;
       online.onEnd = null;

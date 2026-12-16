@@ -47,9 +47,8 @@ export class Hud {
   private lastKey = '';
   private state: GameState | null = null;
   private refs: {
-    gold: HTMLElement; xp: HTMLElement; xpFill: HTMLElement; age: HTMLElement;
-    units: HTMLButtonElement[]; ageUp: HTMLButtonElement; special: HTMLButtonElement; specialSub: HTMLElement;
-    queue: HTMLElement; slots: HTMLElement; holidays: HTMLButtonElement[]; enemy: HTMLElement;
+    gold: HTMLElement; units: HTMLButtonElement[]; ageUp: HTMLButtonElement; special: HTMLButtonElement; specialSub: HTMLElement;
+    queue: HTMLElement; slots: HTMLElement; holidays: HTMLButtonElement[];
   } | null = null;
 
   constructor(private root: HTMLElement, private me: PlayerIndex, send: (c: Command) => void, toast: (msg: string) => void) {
@@ -98,17 +97,14 @@ export class Hud {
     const key = `${p.age}|${p.look}|${p.slots}|${p.turrets.map((t) => (t ? t.age : '-')).join('')}|${Object.values(p.upgrades).join('')}`;
     if (key !== this.lastKey || !this.refs) { this.build(state); this.lastKey = key; }
     const r = this.refs!;
-    const need = AGES[p.age]!.xpToNext;
-    r.gold.textContent = `${p.gold} gold`;
-    r.xp.textContent = need === null ? `${p.xp} XP` : `${p.xp} / ${need} XP`;
-    r.xpFill.style.width = `${need === null ? 100 : Math.min(100, (p.xp / need) * 100)}%`;
+    r.gold.textContent = `${p.gold}`;
     r.units.forEach((b, i) => { b.disabled = refusal(state, this.me, { t: 'train', unit: i }) !== null; });
     r.ageUp.disabled = refusal(state, this.me, { t: 'ageUp' }) !== null;
+    r.ageUp.classList.toggle('ready', !r.ageUp.disabled);
     r.special.disabled = p.specialCd > 0;
+    r.special.classList.toggle('ready', p.specialCd <= 0);
     r.specialSub.textContent = p.specialCd > 0 ? `ready in ${Math.ceil(p.specialCd / TICK_HZ)}s` : 'ready';
     r.holidays.forEach((b, i) => { b.disabled = refusal(state, this.me, { t: 'upgrade', holiday: HOLIDAYS[i]!.id }) !== null; });
-    const them = state.players[this.me === 0 ? 1 : 0];
-    r.enemy.textContent = `They: ${AGES[them.age]!.name} era, base ${them.baseHp}`;
 
     // Queue: icons with the front one's progress.
     const q = p.queue.map((item) => unitDef(item).emote).join(',') + p.look;
@@ -134,35 +130,24 @@ export class Hud {
     const p = state.players[this.me];
     const age = AGES[p.age]!;
     const gold = h('span', { className: 'gold' });
-    const xp = h('span');
-    const xpFill = h('div');
-    const ageName = h('span', {}, `${age.name} era (${age.era})`);
     const next = AGES[p.age + 1];
-    const ageUp = h('button', { type: 'button', className: 'act', title: next ? `Reach the ${next.name} era` : '' },
-      h('span', { className: 'key' }, 'R'), next ? `Age up: ${next.name}` : 'Last era');
+    const ageUp = h('button', { type: 'button', className: 'act age-up', title: next ? `Reach the ${next.name} era when the goal is full` : '' },
+      h('span', { className: 'key' }, 'R'), h('span', { className: 'big' }, next ? 'Age up' : 'Last era'), h('span', { className: 'sub' }, next ? `${next.name} era` : `${age.name}`));
     ageUp.addEventListener('click', () => this.send({ t: 'ageUp' }));
-    const enemy = h('span', { className: 'muted' });
-
-    const res = h('div', { className: 'group' },
-      h('h3', {}, 'You'),
-      h('div', { className: 'res' }, gold, xp, ageName),
-      h('div', { className: 'xpbar' }, xpFill),
-      h('div', { className: 'btns' }, ageUp),
-      h('p', { className: 'muted mt8' }, enemy));
-
     const units = UNITS[p.age]!.map((u, i) => {
       const s = emoteStats(u.emote);
       const title = `${u.emote}, ${ROLE_LABEL[u.role].toLowerCase()}: ${ROLE_HELP[u.role]}. ${u.hp} HP, ${u.dmg} damage, reach ${u.range}` + (s.usage ? `. Chat used it ${s.usage.uses.toLocaleString()} times in 2025–26, ${s.usage.users.toLocaleString()} people.` : '');
       const b = h('button', { type: 'button', className: 'act', title },
         h('span', { className: 'key' }, UNIT_KEYS[i]!), emoteIcon(u.emote, p.look, 28),
-        h('span', {}, u.emote), h('span', { className: `role role-${u.role}` }, ROLE_LABEL[u.role]), h('span', { className: 'cost' }, `${u.cost}`));
+        h('span', { className: 'name' }, u.emote), h('span', { className: `role role-${u.role}` }, ROLE_LABEL[u.role]), h('span', { className: 'cost' }, `${u.cost}`));
       b.addEventListener('click', () => this.send({ t: 'train', unit: i }));
       return b;
     });
     const queue = h('div', { className: 'queue' });
     const cancel = h('button', { type: 'button', title: 'Cancel the last one (Backspace)' }, 'Cancel');
     cancel.addEventListener('click', () => this.send({ t: 'cancel' }));
-    const train = h('div', { className: 'group' }, h('h3', {}, 'Train'), h('div', { className: 'btns' }, ...units), h('div', { className: 'row' }, queue, cancel));
+    const wallet = h('div', { className: 'group wallet' }, h('h3', {}, 'Gold'), gold, h('div', { className: 'row' }, queue, cancel));
+    const train = h('div', { className: 'group' }, h('h3', {}, `Emotes: ${age.name} era`), h('div', { className: 'btns' }, ...units));
 
     const tdef = TURRETS[p.age]!;
     const slotBtns = [0, 1, 2].map((s) => {
@@ -190,9 +175,10 @@ export class Hud {
     const sp = SPECIALS[p.age]!;
     const specialSub = h('span', { className: 'sub' });
     const special = h('button', { type: 'button', className: 'act', title: `${sp.emote} rains on every enemy unit (E)` },
-      h('span', { className: 'key' }, 'E'), emoteIcon(sp.emote, p.look, 28), h('span', {}, sp.emote), specialSub);
+      h('span', { className: 'key' }, 'E'), emoteIcon(sp.emote, p.look, 28), h('span', { className: 'name' }, sp.emote), specialSub);
     special.addEventListener('click', () => this.send({ t: 'special' }));
-    const defense = h('div', { className: 'group' }, h('h3', {}, 'Turrets and special'), slots, h('div', { className: 'btns mt8' }, special));
+    const defense = h('div', { className: 'group' }, h('h3', {}, 'Turrets'), slots);
+    const power = h('div', { className: 'group' }, h('h3', {}, 'Special and era'), h('div', { className: 'btns' }, special, ageUp));
 
     const holidays = HOLIDAYS.map((hol) => {
       const lvl = p.upgrades[hol.id];
@@ -200,13 +186,13 @@ export class Hud {
       const preview = UNITS[p.age]![0]!.emote;
       const b = h('button', { type: 'button', className: 'act', title: `${hol.name}: ${hol.effect}` },
         h('span', { className: 'key' }, HOLIDAY_KEYS[hol.id].toUpperCase()), emoteIcon(preview, hol.id, 28),
-        h('span', {}, `${hol.name} ${lvl}/3`), h('span', { className: 'cost' }, cost === undefined ? 'max' : `${cost}`));
+        h('span', { className: 'name' }, hol.name), h('span', { className: 'sub' }, `${lvl}/3`), h('span', { className: 'cost' }, cost === undefined ? 'max' : `${cost}`));
       b.addEventListener('click', () => this.send({ t: 'upgrade', holiday: hol.id }));
       return b;
     });
     const hol = h('div', { className: 'group' }, h('h3', {}, 'Holiday upgrades'), h('div', { className: 'btns' }, ...holidays));
 
-    this.root.replaceChildren(res, train, defense, hol);
-    this.refs = { gold, xp, xpFill, age: ageName, units, ageUp, special, specialSub, queue, slots, holidays, enemy };
+    this.root.replaceChildren(wallet, train, power, defense, hol);
+    this.refs = { gold, units, ageUp, special, specialSub, queue, slots, holidays };
   }
 }
