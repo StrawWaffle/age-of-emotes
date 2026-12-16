@@ -1,0 +1,222 @@
+import '@fontsource/share-tech-mono/400.css';
+import './style.css';
+import { createCpu, type Difficulty } from '../sim/ai';
+import { AGES, SPECIALS, TICK_HZ, TURRETS } from '../sim/roster';
+import type { Command, GameState, PlayerIndex } from '../sim/schema';
+import { newGame, step } from '../sim/sim';
+import { Hud } from './hud';
+import { Online, fetchMe, loginUrl } from './online';
+import { Renderer } from './render';
+import { preload } from './sprites';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+let toastTimer = 0;
+function toast(msg: string) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => t.classList.remove('on'), 1600);
+}
+
+/** A running game on screen, local or online. */
+type Session = { stop(): void };
+let session: Session | null = null;
+
+function showMenu() {
+  session?.stop();
+  session = null;
+  $('game').hidden = true;
+  $('menu').hidden = false;
+  $('result').hidden = true;
+}
+
+function showGame() {
+  $('menu').hidden = true;
+  $('game').hidden = false;
+  $('result').hidden = true;
+}
+
+function clock(tick: number) {
+  const s = Math.floor(tick / TICK_HZ);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function preloadAge(age: number) {
+  const a = AGES[age];
+  if (a) preload([...a.units, TURRETS[age]!.emote, SPECIALS[age]!.emote]);
+}
+
+/** Single player: you on the left, the CPU on the right, the sim running in the page. */
+function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: number } = {}) {
+  showGame();
+  const me: PlayerIndex = 0;
+  const state = newGame();
+  const cpu = createCpu(1, difficulty, (Date.now() & 0xffff) + 1);
+  // Testing: a CPU plays your side too, and/or the game skips ahead.
+  const autopilot = opts.auto ? createCpu(0, difficulty, (Date.now() & 0xffff) + 2) : null;
+  const pending: Command[] = [];
+  const renderer = new Renderer($<HTMLCanvasElement>('field'), me);
+  const hud = new Hud($('hud'), me, (c) => pending.push(c), toast);
+  $('names').textContent = `You vs CPU (${difficulty})`;
+  preloadAge(0);
+  preloadAge(1);
+  for (let t = 0; t < (opts.skipSeconds ?? 0) * TICK_HZ && state.winner === null; t++) {
+    step(state, [
+      ...(autopilot ? autopilot(state).map((cmd) => ({ who: me, cmd })) : []),
+      ...cpu(state).map((cmd) => ({ who: 1 as const, cmd })),
+    ]);
+  }
+  for (let a = 0; a <= state.players[0].age + 1; a++) preloadAge(a);
+  let paused = false;
+  let speed = 1;
+  let acc = 0;
+  let last = performance.now();
+  let raf = 0;
+  let ended = false;
+
+  const pauseBtn = $<HTMLButtonElement>('pause');
+  const speedBtn = $<HTMLButtonElement>('speed');
+  pauseBtn.hidden = false;
+  speedBtn.hidden = false;
+  const togglePause = () => { paused = !paused; pauseBtn.textContent = paused ? 'Resume' : 'Pause'; };
+  const cycleSpeed = () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; speedBtn.textContent = `${speed}×`; };
+  pauseBtn.onclick = togglePause;
+  speedBtn.onclick = cycleSpeed;
+  speedBtn.textContent = '1×';
+  pauseBtn.textContent = 'Pause';
+  const onKey = (e: KeyboardEvent) => { if (e.key === ' ' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); togglePause(); } };
+  window.addEventListener('keydown', onKey);
+
+  const frame = (now: number) => {
+    const dt = Math.min(250, now - last);
+    last = now;
+    if (!paused && !ended) {
+      acc += dt * speed;
+      const tickMs = 1000 / TICK_HZ;
+      while (acc >= tickMs) {
+        acc -= tickMs;
+        const inputs = [
+          ...pending.splice(0).map((cmd) => ({ who: me, cmd })),
+          ...(autopilot ? autopilot(state).map((cmd) => ({ who: me, cmd })) : []),
+          ...cpu(state).map((cmd) => ({ who: 1 as const, cmd })),
+        ];
+        step(state, inputs);
+        renderer.ingest(state.fx, state);
+        for (const f of state.fx) if (f.k === 'ageUp') preloadAge(f.age + 1);
+        if (state.winner !== null) { ended = true; finish(state.winner === me ? 'You win.' : 'The CPU wins.', () => playCpu(difficulty, { auto: opts.auto })); break; }
+      }
+    }
+    renderer.draw(state, now, dt);
+    hud.update(state);
+    $('clock').textContent = clock(state.tick);
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+
+  session = {
+    stop() {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', onKey);
+      renderer.dispose();
+      hud.dispose();
+    },
+  };
+}
+
+function finish(text: string, again: (() => void) | null) {
+  $('result-text').textContent = text;
+  $('result').hidden = false;
+  const againBtn = $<HTMLButtonElement>('result-again');
+  againBtn.hidden = !again;
+  againBtn.onclick = () => { session?.stop(); session = null; again?.(); };
+}
+
+/** Online: the server runs the sim; this page shows its snapshots and sends commands. */
+function playOnline(online: Online, you: PlayerIndex, names: [string, string]) {
+  showGame();
+  const renderer = new Renderer($<HTMLCanvasElement>('field'), you);
+  const hud = new Hud($('hud'), you, (cmd) => online.send({ t: 'cmd', cmd }), toast);
+  $('names').textContent = `${names[you]} vs ${names[you === 0 ? 1 : 0]}`;
+  $('pause').hidden = true;
+  $('speed').hidden = true;
+  preloadAge(0);
+  preloadAge(1);
+  let state: GameState | null = null;
+  let last = performance.now();
+  let raf = 0;
+  online.onState = (s) => {
+    state = s;
+    renderer.ingest(s.fx, s);
+    for (const f of s.fx) if (f.k === 'ageUp') preloadAge(f.age + 1);
+  };
+  online.onEnd = (winner, reason) => {
+    const why = reason === 'surrender' ? ' (surrender)' : reason === 'disconnect' ? ' (disconnected)' : '';
+    finish((winner === you ? 'You win.' : `${names[winner]} wins.`) + why, null);
+  };
+  const frame = (now: number) => {
+    const dt = Math.min(250, now - last);
+    last = now;
+    if (state) {
+      renderer.draw(state, now, dt);
+      hud.update(state);
+      $('clock').textContent = clock(state.tick);
+    }
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  session = {
+    stop() {
+      cancelAnimationFrame(raf);
+      renderer.dispose();
+      hud.dispose();
+      online.send({ t: 'surrender' });
+      online.onState = null;
+      online.onEnd = null;
+    },
+  };
+}
+
+async function setupOnline() {
+  const status = $('online-status');
+  const me = await fetchMe();
+  if (me === 'offline') {
+    status.textContent = 'The game server is not reachable right now. The CPU game still works.';
+    return;
+  }
+  if (!me) {
+    status.textContent = 'Sign in with your destiny.gg account to play other chatters.';
+    $<HTMLAnchorElement>('login-link').href = loginUrl();
+    $('online-login').hidden = false;
+    return;
+  }
+  status.textContent = `Signed in as ${me.name}.`;
+  $('online-actions').hidden = false;
+  const online = new Online();
+  online.onStart = (you, names) => playOnline(online, you, names);
+  online.onStatus = (msg) => { status.textContent = msg; };
+  online.onError = (msg) => toast(msg);
+  $('find-match').onclick = () => online.send({ t: 'queue' });
+  $('host-match').onclick = () => online.send({ t: 'host' });
+  $('join-match').onclick = () => {
+    const code = $<HTMLInputElement>('join-code').value.trim().toUpperCase();
+    if (/^[A-Z0-9]{5}$/.test(code)) online.send({ t: 'join', code });
+    else toast('A room code is 5 letters or digits.');
+  };
+  const fromLink = new URLSearchParams(location.search).get('room');
+  if (fromLink) $<HTMLInputElement>('join-code').value = fromLink.toUpperCase();
+}
+
+$('play-cpu').onclick = () => playCpu($<HTMLSelectElement>('difficulty').value as Difficulty);
+$('leave').onclick = showMenu;
+$('result-menu').onclick = showMenu;
+void setupOnline();
+
+// ?cpu=easy|normal|hard starts a CPU game straight away (handy for testing).
+// &auto=1 lets a CPU play your side, &ff=<seconds> skips ahead.
+const params = new URLSearchParams(location.search);
+const quick = params.get('cpu');
+if (quick === 'easy' || quick === 'normal' || quick === 'hard') {
+  playCpu(quick, { auto: params.get('auto') === '1', skipSeconds: Math.min(3600, Number(params.get('ff')) || 0) });
+}

@@ -1,0 +1,89 @@
+/**
+ * Copies the roster's emote pictures (normal and holiday versions) out of the emote
+ * history and writes src/client/sprites.generated.json, plus the usage numbers the
+ * sim reads (src/sim/usage.generated.json, from content/emote-usage.json).
+ *
+ *   EMOTE_HISTORY=../dgg-dvr/site/data/emote-history npm run content
+ *
+ * The history is DGG DVR's mirror of every emotes.json/css since 2022 (see the wiki,
+ * data-sources.md). Usage comes from scripts/emote_usage.py run against dgg-archive.
+ */
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { z } from 'zod';
+
+const root = resolve(import.meta.dirname, '..');
+const hist = resolve(root, process.env.EMOTE_HISTORY ?? '../dgg-dvr/site/data/emote-history');
+
+const IndexSchema = z.object({
+  files: z.record(z.string(), z.array(z.object({ from: z.string(), until: z.string().nullable(), file: z.string() }))),
+});
+const EmoteSchema = z.object({
+  prefix: z.string(),
+  theme: z.coerce.number().nullish(),
+  image: z.array(z.object({ url: z.string(), name: z.string(), width: z.number(), height: z.number() })).min(1),
+});
+
+const index = IndexSchema.parse(JSON.parse(readFileSync(join(hist, 'index.json'), 'utf8')));
+const jsonVersions = index.files['emotes/emotes.json'] ?? [];
+const cssVersions = index.files['emotes/emotes.css'] ?? [];
+
+// The emote names the game uses, read straight from the roster source so there is one list.
+const rosterSrc = readFileSync(join(root, 'src/sim/roster.ts'), 'utf8');
+const names = new Set<string>();
+for (const m of rosterSrc.matchAll(/(?:units: \[([^\]]+)\]|turret: '([^']+)'|special: '([^']+)')/g)) {
+  if (m[1]) for (const n of m[1].matchAll(/'([^']+)'/g)) names.add(n[1]!);
+  if (m[2]) names.add(m[2]);
+  if (m[3]) names.add(m[3]);
+}
+
+type Sprite = { file: string; w: number; h: number; frameW: number; frames: number };
+const out: Record<string, Partial<Record<1 | 2 | 3 | 4, Sprite>>> = {};
+
+/** One frame's width for an animated strip, from the CSS that was live at that time. */
+function frameWidth(name: string, at: string, imgW: number): number {
+  const v = [...cssVersions].reverse().find((c) => c.from <= at) ?? cssVersions[0];
+  if (!v) return imgW;
+  const css = readFileSync(join(hist, v.file), 'utf8');
+  let best = imgW;
+  const re = new RegExp(`(?<![\\w.:-])\\.emote\\.${name}\\s*\\{([^}]*)\\}`, 'g');
+  for (const m of css.matchAll(re)) {
+    const w = /(?<![-\w])width:\s*(\d+)px/.exec(m[1]!);
+    if (w && Number(w[1]) >= 8) best = Math.min(best, Number(w[1]));
+  }
+  return best;
+}
+
+mkdirSync(join(root, 'public/emotes'), { recursive: true });
+// Newest version of each (name, theme) wins: walk oldest to newest and overwrite.
+for (const v of jsonVersions) {
+  const list = z.array(EmoteSchema).parse(JSON.parse(readFileSync(join(hist, v.file), 'utf8')));
+  for (const e of list) {
+    if (!names.has(e.prefix)) continue;
+    const theme = (e.theme && e.theme >= 1 && e.theme <= 4 ? e.theme : 1) as 1 | 2 | 3 | 4;
+    const img = e.image[0]!;
+    const src = join(hist, 'img/emotes', img.name);
+    if (!existsSync(src)) continue;
+    const frameW = frameWidth(e.prefix, v.from, img.width);
+    const frames = Math.max(1, Math.round(img.width / frameW));
+    (out[e.prefix] ??= {})[theme] = { file: img.name, w: img.width, h: img.height, frameW: frames > 1 ? frameW : img.width, frames };
+  }
+}
+
+// Pictures are named by upload, so keep their names: a new picture is a new file.
+rmSync(join(root, 'public/emotes'), { recursive: true, force: true });
+mkdirSync(join(root, 'public/emotes'), { recursive: true });
+for (const themes of Object.values(out)) {
+  for (const s of Object.values(themes)) copyFileSync(join(hist, 'img/emotes', s.file), join(root, 'public/emotes', s.file));
+}
+
+const missing = [...names].filter((n) => !out[n]?.[1]);
+if (missing.length) console.warn('No normal picture for:', missing.join(', '));
+writeFileSync(join(root, 'src/client/sprites.generated.json'), JSON.stringify(out, null, 1) + '\n');
+
+const usagePath = join(root, 'content/emote-usage.json');
+if (existsSync(usagePath)) {
+  const usage = JSON.parse(readFileSync(usagePath, 'utf8')) as { window: string; messages: number; emotes: Record<string, unknown> };
+  writeFileSync(join(root, 'src/sim/usage.generated.json'), JSON.stringify(usage) + '\n');
+}
+console.log(`${Object.keys(out).length} emotes, ${Object.values(out).reduce((n, t) => n + Object.keys(t).length, 0)} pictures`);

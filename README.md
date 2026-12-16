@@ -1,0 +1,79 @@
+# Age of Emotes
+
+A destiny.gg lane-battle game in the browser, in the spirit of the old flash game
+Age of War: train emotes, they walk the lane and fight, kills give gold and XP, XP
+takes you to the next age, and the first base to fall loses. Play against the CPU
+in the page, or against another chatter online with a destiny.gg sign-in.
+
+## The game
+
+- **Ages are emote eras**, dated by each emote's first upload: Ancient (before the
+  Oct 2020 emote history), Igor (to Apr 2023), cyver (to Jun 2025), PRSEK (since).
+  Each age has a melee, ranged and heavy unit, a turret and a special:
+
+  | Age | Melee | Ranged | Heavy | Turret | Special |
+  |---|---|---|---|---|---|
+  | Ancient | GRUG | Klappa | BOOMER | OverRustle | AngelThump |
+  | Igor | ApeHands | DCOLON | GIGACHAD | COPIUM | MALARKEY |
+  | cyver | BONK | monkaGun | LETHIMCOOK | Stare | RIPBOZO |
+  | PRSEK | SCHIZO | BLICKY | JARVIS | glorp | ALARMA |
+
+- **Holiday upgrades** (Christmas: HP and healing, Halloween: damage, Pride: speed)
+  have three levels each and dress your emotes in their holiday versions
+  (destiny.gg's `theme` 2, 3, 4) where one exists.
+- **Stats come from chat** (`emoteStats` in `src/sim/roster.ts`): every emote is
+  ranked against all current emotes by its 2025–26 use in chat. More uses means
+  more HP, more distinct users means more damage, more uses per user (a few people
+  spamming it) means faster attacks. Each moves a stat at most 12% either way and the
+  cost follows the gain, so famous emotes are stronger but not a better deal.
+- **Overtime** keeps games finite: from 12 minutes units hit 20% harder each
+  minute, from 18 minutes both bases lose 1% of their max HP every 3 seconds.
+
+## How it's built
+
+TypeScript throughout, zod at every boundary.
+
+- `src/sim/` is the whole game as a pure, deterministic step function over plain JSON
+  state (`sim.ts`), the content (`roster.ts`), the wire and command schemas
+  (`schema.ts`) and the CPU (`ai.ts`). The browser, the server and the balance script
+  all run this same code. Combat is simultaneous within a tick, so neither side has
+  an edge (a test checks a mirror match stays a mirror image).
+- `src/client/` is the page: canvas renderer, DOM HUD, the CPU game loop and the
+  online client. Vite, no framework.
+- `server/` is Hono on Node with `ws`: destiny.gg OAuth (the same flow as DGG Radio),
+  sessions and match results in SQLite (`node:sqlite`), matchmaking, private rooms
+  by code, and a server-authoritative game per room at 30 ticks a second, sending
+  snapshots 15 times a second. Commands are zod-parsed and rate limited; a dropped
+  player has 20 seconds to come back.
+
+## Running it
+
+```sh
+npm install
+npm run dev                         # the page, http://localhost:5180 (CPU games work alone)
+DEV_LOGIN=1 npm run dev:server      # the game server on :8787, sign in with any name
+npm test                            # sim tests
+npm run balance -- 40 normal hard   # CPU vs CPU over 40 seeds
+```
+
+Testing links: `/?cpu=normal` starts a CPU game, `&auto=1` lets a CPU play your
+side, `&ff=600` skips ten minutes ahead. `scripts/smoke-online.ts` plays a short
+online match between two dev accounts.
+
+Server settings (`server/env.ts`): `DGG_CLIENT_ID`, `DGG_CLIENT_SECRET`,
+`DGG_REDIRECT_URI` (its own destiny.gg app), `SITE_ORIGIN`, `DATA_DIR`, `PORT`.
+`DGG_ORIGIN` can point at DGG Radio's `dev/dgg-oauth` stand-in. The page reads
+`VITE_API_URL` for the server's address and `BASE_PATH` for where it's served.
+
+## Content
+
+`npm run content` rebuilds `public/emotes/` and `src/client/sprites.generated.json`
+from DGG DVR's emote history (`EMOTE_HISTORY`, default
+`../dgg-dvr/site/data/emote-history`), taking the newest picture of each roster
+emote in each theme. Usage numbers come from `scripts/emote_usage.py`, run on the
+home server against dgg-archive:
+
+```sh
+ssh homeserver '~/scratch-duck/bin/python -' < scripts/emote_usage.py > content/emote-usage.json
+npm run content
+```
