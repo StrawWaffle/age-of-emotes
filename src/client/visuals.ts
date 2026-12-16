@@ -37,7 +37,19 @@ export const SHOTS: Record<string, ShotLook> = {
 };
 
 /** Pictures the game needs beyond the roster. The content script reads this list. */
-export const EXTRA_EMOTES = ['PEPE', 'YEE', 'Cabge', 'NoTears', 'Sippy'];
+export const EXTRA_EMOTES = ['PEPE', 'YEE', 'Cabge', 'NoTears', 'Sippy', 'PepeLaugh', 'DuckerZ', 'NOTMYTEMPO', 'Hmm'];
+
+/** Numbered taunts (T then 1–8), as in content/voice-lines.md. Taunt n plays voice `taunt-<n>` if rendered. */
+export const TAUNTS: { emote: string; text: string }[] = [
+  { emote: 'Klappa', text: 'Yeah?' },
+  { emote: 'PepeLaugh', text: "You could've played that better." },
+  { emote: 'DuckerZ', text: 'Cringe.' },
+  { emote: 'GIGACHAD', text: 'GG go next.' },
+  { emote: 'NOTMYTEMPO', text: 'Wow. Wow. Okay.' },
+  { emote: 'Hmm', text: 'That was a bold strategy.' },
+  { emote: 'COPIUM', text: 'Copium levels critical.' },
+  { emote: 'JARVIS', text: 'Sir, I believe they are losing.' },
+];
 
 /**
  * Emotes the stream chat reacts with (src/client/stream.ts). Not preloaded: a chat

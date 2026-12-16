@@ -29,6 +29,29 @@ in the page, or against another chatter online with a destiny.gg sign-in.
 - **Overtime** keeps games finite: from 12 minutes units hit 20% harder each
   minute, from 18 minutes both bases lose 1% of their max HP every 3 seconds.
 
+- **Age-ups are a moment**: each era has its own base (a cave, a palisade, a castle,
+  a neon tower), the field flashes and shakes, a fanfare plays, and in CPU games the
+  fight slows down for a beat.
+- **Specials differ by era**: AngelThump floats down in columns of light, MALARKEY
+  stampedes across the lane, RIPBOZO rises from tombstones in the dark, ALARMA swoops in
+  under red sirens. Each has its own sound.
+- **Taunts**: T then 1–8 shows a numbered taunt (an emote in a speech bubble and a chat
+  line) to both players. Online they go through the server, one per player every 2.5 s.
+
+## Sound
+
+`src/client/audio.ts`. Nothing plays or loads before the first click or key press.
+
+- Music: one Suno track per era plus a menu track in `public/audio/music/` (96 kbps
+  MP3, about 1 MB each). A track is fetched when its era is half reached, and the
+  music crossfades when your era changes.
+- Effects (hits, throws, deaths, turrets, specials, fanfare, victory and defeat) are
+  made in code with Web Audio, so there are no effect files to load.
+- Voice lines: `audio/voice/<id>.mp3` plays when the file exists and is skipped
+  when it doesn't. Ids and lines are in `content/voice-lines.md`; `src/client/cues.ts`
+  says when each one plays.
+- Mute (M) and the music and effects volumes are kept in localStorage.
+
 ## How it's built
 
 TypeScript throughout, zod at every boundary.

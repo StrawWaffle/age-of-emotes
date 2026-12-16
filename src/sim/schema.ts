@@ -77,6 +77,9 @@ export type GameState = {
 
 // Wire protocol between the browser and the game server.
 
+/** Numbered taunts, keys T then 1–8 (shown to both players; the picture and text are the client's). */
+export const TAUNT_COUNT = 8;
+
 export const ClientMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('queue') }),
   z.object({ t: z.literal('leaveQueue') }),
@@ -84,6 +87,7 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('join'), code: z.string().regex(/^[A-Z0-9]{5}$/) }),
   z.object({ t: z.literal('cmd'), cmd: CommandSchema }),
   z.object({ t: z.literal('surrender') }),
+  z.object({ t: z.literal('taunt'), n: z.number().int().min(1).max(TAUNT_COUNT) }),
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
@@ -96,4 +100,5 @@ export type ServerMessage =
   | { t: 'error'; message: string }
   | { t: 'start'; you: PlayerIndex; names: [string, string] }
   | { t: 'state'; state: GameState }
+  | { t: 'taunt'; who: PlayerIndex; n: number }
   | { t: 'end'; winner: PlayerIndex; reason: 'base' | 'surrender' | 'disconnect' };

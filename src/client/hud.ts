@@ -51,6 +51,10 @@ export class Hud {
     queue: HTMLElement; slots: HTMLElement; holidays: HTMLButtonElement[];
   } | null = null;
 
+  /** T arms a taunt; a digit 1–8 within this time sends it instead of training. */
+  private tauntArmedUntil = 0;
+  onTaunt: ((n: number) => void) | null = null;
+
   constructor(private root: HTMLElement, private me: PlayerIndex, send: (c: Command) => void, toast: (msg: string) => void) {
     this.sendCmd = send;
     this.toast = toast;
@@ -72,6 +76,14 @@ export class Hud {
   private onKey(e: KeyboardEvent) {
     if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
+    if (k === 't') { this.tauntArmedUntil = performance.now() + 1500; e.preventDefault(); return; }
+    if (performance.now() < this.tauntArmedUntil && /^[1-8]$/.test(k)) {
+      this.tauntArmedUntil = 0;
+      this.onTaunt?.(Number(k));
+      e.preventDefault();
+      return;
+    }
+    this.tauntArmedUntil = 0;
     const i = UNIT_KEYS.indexOf(k);
     if (i >= 0) this.send({ t: 'train', unit: i });
     else if (k === 'backspace') this.send({ t: 'cancel' });

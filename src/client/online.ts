@@ -29,6 +29,7 @@ export class Online {
   onStart: ((you: PlayerIndex, names: [string, string]) => void) | null = null;
   onState: ((s: GameState) => void) | null = null;
   onEnd: ((winner: PlayerIndex, reason: string) => void) | null = null;
+  onTaunt: ((who: PlayerIndex, n: number) => void) | null = null;
   onStatus: ((msg: string) => void) | null = null;
   onError: ((msg: string) => void) | null = null;
 
@@ -52,6 +53,7 @@ export class Online {
         case 'start': this.onStart?.(m.you, m.names); break;
         case 'state': this.onState?.(m.state); break;
         case 'end': this.onEnd?.(m.winner, m.reason); break;
+        case 'taunt': this.onTaunt?.(m.who, m.n); break;
         case 'error': this.onError?.(m.message); break;
         case 'hello': break;
       }

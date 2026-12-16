@@ -321,6 +321,12 @@ export class Stream {
     }
   }
 
+  /** A player's numbered taunt as their chat line, with a viewer or two reacting. */
+  taunt(who: PlayerIndex, emote: string, text: string) {
+    this.line(this.who(who), [{ e: emote }, ' ', text], 'taunt');
+    if (Math.random() < 0.6) this.viewer(who === this.me ? [{ e: 'OMEGALUL' }] : [{ e: 'monkaS' }]);
+  }
+
   /** The stream's last lines and alert when the game ends. */
   end(winner: PlayerIndex) {
     const won = winner === this.me;

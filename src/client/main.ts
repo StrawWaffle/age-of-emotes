@@ -12,7 +12,9 @@ import { Online, fetchMe, loginUrl } from './online';
 import { Renderer } from './render';
 import { preload } from './sprites';
 import { Stream, type StreamEls } from './stream';
-import { EXTRA_EMOTES, type Team } from './visuals';
+import { audio, audioControls } from './audio';
+import { Cues } from './cues';
+import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -32,6 +34,7 @@ let session: Session | null = null;
 function showMenu() {
   session?.stop();
   session = null;
+  audio.music('menu');
   $('game').hidden = true;
   $('menu').hidden = false;
   $('result').hidden = true;
@@ -51,6 +54,22 @@ function clock(tick: number) {
 function streamEls(): StreamEls {
   return { chat: $('chat'), alert: $('alert'), cam: $('cam'), goal: $('goal'), viewers: $('viewers') };
 }
+
+/** Local taunts may go once every this many ms (the server holds online ones to the same). */
+const TAUNT_GAP_MS = 2500;
+
+/** Shows a numbered taunt on the field and in chat, and plays its voice line if rendered. */
+function showTaunt(renderer: Renderer, stream: Stream, who: PlayerIndex, n: number) {
+  const t = TAUNTS[n - 1];
+  if (!t) return;
+  renderer.taunt(who, n);
+  stream.taunt(who, t.emote, t.text);
+  audio.voice(`taunt-${n}`, true);
+}
+
+/** How long the field runs in slow motion after an age-up (CPU games only), and how slow. */
+const SLOWMO_MS = 1300;
+const SLOWMO_RATE = 0.3;
 
 function preloadAge(age: number) {
   const a = AGES[age];
@@ -82,6 +101,15 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
   }
   for (let a = 0; a <= state.players[0].age + 1; a++) preloadAge(a);
   const stream = new Stream(streamEls(), me, [team, other], ['you', 'CPU']);
+  const cues = new Cues(me);
+  let lastTaunt = -1e9;
+  hud.onTaunt = (n) => {
+    const t = performance.now();
+    if (t - lastTaunt < TAUNT_GAP_MS) return;
+    lastTaunt = t;
+    showTaunt(renderer, stream, me, n);
+  };
+  let slowUntil = 0;
   let paused = false;
   let speed = 1;
   let acc = 0;
@@ -106,7 +134,7 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
     const dt = Math.min(250, now - last);
     last = now;
     if (!paused && !ended) {
-      acc += dt * speed;
+      acc += dt * speed * (now < slowUntil ? SLOWMO_RATE : 1);
       const tickMs = 1000 / TICK_HZ;
       while (acc >= tickMs) {
         acc -= tickMs;
@@ -118,13 +146,23 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
         step(state, inputs);
         renderer.ingest(state.fx, state);
         stream.ingest(state.fx, state);
-        for (const f of state.fx) if (f.k === 'ageUp') preloadAge(f.age + 1);
-        if (state.winner !== null) { ended = true; stream.end(state.winner); finish(state.winner === me ? 'You win.' : 'The CPU wins.', () => playCpu(difficulty, { auto: opts.auto, team })); break; }
+        cues.ingest(state.fx, state);
+        for (const f of state.fx) {
+          if (f.k !== 'ageUp') continue;
+          preloadAge(f.age + 1);
+          // The big moment: the field slows down for a beat while the fanfare plays.
+          slowUntil = now + SLOWMO_MS;
+          acc = 0;
+          // The CPU sometimes taunts when it reaches a new era.
+          if (f.owner === 1 && Math.random() < 0.5) window.setTimeout(() => { if (!ended) showTaunt(renderer, stream, 1, 1 + Math.floor(Math.random() * TAUNTS.length)); }, 1800);
+        }
+        if (state.winner !== null) { ended = true; stream.end(state.winner); cues.end(state.winner === me); finish(state.winner === me ? 'You win.' : 'The CPU wins.', () => playCpu(difficulty, { auto: opts.auto, team })); break; }
       }
     }
     renderer.draw(state, now, dt);
     hud.update(state);
     stream.update(state, now);
+    if (!ended) cues.update(state);
     $('clock').textContent = clock(state.tick);
     raf = requestAnimationFrame(frame);
   };
@@ -158,6 +196,10 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string]) {
   const hud = new Hud($('hud'), you, (cmd) => online.send({ t: 'cmd', cmd }), toast);
   $('names').textContent = `${names[you]} vs ${names[you === 0 ? 1 : 0]}`;
   const stream = new Stream(streamEls(), you, ['PEPE', 'YEE'], names);
+  const cues = new Cues(you);
+  let ended = false;
+  hud.onTaunt = (n) => online.send({ t: 'taunt', n });
+  online.onTaunt = (who, n) => showTaunt(renderer, stream, who, n);
   $('pause').hidden = true;
   $('speed').hidden = true;
   preloadAge(0);
@@ -169,10 +211,13 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string]) {
     state = s;
     renderer.ingest(s.fx, s);
     stream.ingest(s.fx, s);
+    cues.ingest(s.fx, s);
     for (const f of s.fx) if (f.k === 'ageUp') preloadAge(f.age + 1);
   };
   online.onEnd = (winner, reason) => {
+    ended = true;
     stream.end(winner);
+    cues.end(winner === you);
     const why = reason === 'surrender' ? ' (surrender)' : reason === 'disconnect' ? ' (disconnected)' : '';
     finish((winner === you ? 'You win.' : `${names[winner]} wins.`) + why, null);
   };
@@ -183,6 +228,7 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string]) {
       renderer.draw(state, now, dt);
       hud.update(state);
       stream.update(state, now);
+      if (!ended) cues.update(state);
       $('clock').textContent = clock(state.tick);
     }
     raf = requestAnimationFrame(frame);
@@ -197,6 +243,7 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string]) {
       online.send({ t: 'surrender' });
       online.onState = null;
       online.onEnd = null;
+      online.onTaunt = null;
     },
   };
 }
@@ -230,6 +277,10 @@ async function setupOnline() {
   const fromLink = new URLSearchParams(location.search).get('room');
   if (fromLink) $<HTMLInputElement>('join-code').value = fromLink.toUpperCase();
 }
+
+$('audio-controls').replaceWith(Object.assign(audioControls(), { id: 'audio-controls' }));
+$('menu-audio')?.append(audioControls());
+audio.music('menu');
 
 $('play-cpu').onclick = () => playCpu($<HTMLSelectElement>('difficulty').value as Difficulty, { team: $<HTMLSelectElement>('team').value as Team });
 $('leave').onclick = showMenu;

@@ -11,9 +11,10 @@ console.log('me:', JSON.stringify(me));
 function client(cookie: string, label: string) {
   const ws = new WebSocket(`${API.replace('http', 'ws')}/ws`, { headers: { cookie } });
   const seen: Record<string, number> = {};
+  const taunts: number[] = [];
   let last: any = null;
-  ws.on('message', (raw) => { const m = JSON.parse(String(raw)); seen[m.t] = (seen[m.t] ?? 0) + 1; if (m.t === 'state') last = m.state; if (m.t === 'start' || m.t === 'end' || m.t === 'error') console.log(label, JSON.stringify(m)); });
-  return { ws, seen, get last() { return last; }, send: (m: unknown) => ws.send(JSON.stringify(m)) };
+  ws.on('message', (raw) => { const m = JSON.parse(String(raw)); seen[m.t] = (seen[m.t] ?? 0) + 1; if (m.t === 'state') last = m.state; if (m.t === 'taunt') taunts.push(m.n); if (m.t === 'start' || m.t === 'end' || m.t === 'error') console.log(label, JSON.stringify(m)); });
+  return { ws, seen, taunts, get last() { return last; }, send: (m: unknown) => ws.send(JSON.stringify(m)) };
 }
 const A = client(a, 'A'), B = client(b, 'B');
 await new Promise((r) => setTimeout(r, 500));
@@ -22,7 +23,14 @@ await new Promise((r) => setTimeout(r, 500));
 A.send({ t: 'cmd', cmd: { t: 'train', unit: 0 } });
 A.send({ t: 'cmd', cmd: { t: 'train', unit: 9 } });
 B.send({ t: 'cmd', cmd: { t: 'train', unit: 1 } });
-await new Promise((r) => setTimeout(r, 3000));
+// Taunts: shown to both players, one per 2.5 s each, and only numbers 1–8.
+A.send({ t: 'taunt', n: 3 });
+A.send({ t: 'taunt', n: 4 });   // too soon after the last: dropped
+B.send({ t: 'taunt', n: 9 });   // out of range: 'Bad message.'
+await new Promise((r) => setTimeout(r, 2700));
+A.send({ t: 'taunt', n: 8 });
+await new Promise((r) => setTimeout(r, 300));
+console.log('taunts seen by A', JSON.stringify(A.taunts), 'by B', JSON.stringify(B.taunts), '(want [3,8] for both)');
 console.log('ticks', A.last.tick, 'units', A.last.units.length, 'gold', A.last.players.map((p: any) => p.gold), 'msgs', JSON.stringify(A.seen));
 A.send({ t: 'surrender' });
 await new Promise((r) => setTimeout(r, 500));

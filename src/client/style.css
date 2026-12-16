@@ -185,3 +185,13 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
   .cam { display: none; }
   .soon { font-size: 22px; }
 }
+
+/* ---- Sound: mute and volume (audio.ts) ---- */
+.channel { flex-wrap: wrap; }
+#menu-audio { flex-basis: 100%; }
+.audio-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.audio-controls button { min-height: 30px; padding: 4px 10px; }
+.audio-controls button[aria-pressed='false'] { color: var(--muted); }
+.audio-controls .vol { display: inline-flex; align-items: center; gap: 6px; }
+.audio-controls input[type='range'] { width: 72px; min-height: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); text-transform: none; }
+@media (max-width: 600px) { .topbar .audio-controls .vol { display: none; } }

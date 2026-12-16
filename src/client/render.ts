@@ -2,7 +2,8 @@ import { BASE_FRONT, LANE, SPECIALS, TURRETS } from '../sim/roster';
 import type { Fx, GameState, PlayerIndex } from '../sim/schema';
 import { unitDef } from '../sim/sim';
 import { sprite, type Sprite } from './sprites';
-import { ANIM, SHOTS, type ShotLook, type Team } from './visuals';
+import { audio } from './audio';
+import { ANIM, SHOTS, TAUNTS, type ShotLook, type Team } from './visuals';
 
 const COLORS = { me: '#7ad67a', them: '#f06a62', text: '#f1eef8', gold: '#f0d36b' };
 
@@ -22,7 +23,10 @@ type Anim =
   | { k: 'shot'; owner: PlayerIndex; from: number; to: number; t: number; life: number; slot: number | null; look: ShotLook | null; seed: number }
   | { k: 'float'; x: number; text: string; color: string; t: number; life: number }
   | { k: 'ghost'; x: number; owner: PlayerIndex; emote: string; look: GameState['players'][0]['look']; h: number; t: number; life: number; spin: number }
-  | { k: 'rain'; owner: PlayerIndex; emote: string; t: number; life: number; drops: { x: number; delay: number }[] }
+  | { k: 'special'; owner: PlayerIndex; age: number; emote: string; t: number; life: number; drops: { x: number; delay: number }[] }
+  | { k: 'specialHit'; owner: PlayerIndex; age: number; x: number; t: number; life: number }
+  | { k: 'ageUp'; owner: PlayerIndex; age: number; t: number; life: number }
+  | { k: 'bubble'; owner: PlayerIndex; n: number; t: number; life: number }
   | { k: 'banner'; text: string; t: number; life: number }
   | { k: 'flash'; x: number; t: number; life: number };
 
@@ -45,6 +49,8 @@ export class Renderer {
   /** Per unit: last HP and x seen, to flash on a hit and waddle only while walking. */
   private seen = new Map<number, { hp: number; x: number; hitAt: number; movedAt: number }>();
   private shotSeed = 0;
+  /** Screen shake in pixels, decaying each frame. */
+  private shake = 0;
 
   constructor(canvas: HTMLCanvasElement, readonly me: PlayerIndex, readonly teams: [Team, Team] = ['PEPE', 'YEE']) {
     this.canvas = canvas;
@@ -121,33 +127,55 @@ export class Renderer {
   ingest(fx: Fx[], state: GameState) {
     for (const f of fx) {
       switch (f.k) {
-        case 'shot':
-          this.pushShot(f.owner, f.from, f.to, null, SHOTS[unitDef(f).emote] ?? null);
+        case 'shot': {
+          const look = SHOTS[unitDef(f).emote] ?? null;
+          this.pushShot(f.owner, f.from, f.to, null, look);
+          audio.sfx(look?.kind === 'throw' ? 'throw' : 'shot', { pan: this.pan(f.from) });
           break;
+        }
         case 'turretShot':
           this.pushShot(f.owner, BASE_FRONT[f.owner], f.to, f.slot, SHOTS[TURRETS[f.age]!.emote] ?? null);
+          audio.sfx('turret', { pan: this.pan(BASE_FRONT[f.owner]), age: f.age });
           break;
         case 'death': {
+          audio.sfx('death', { pan: this.pan(f.x) });
           const def = unitDef(f);
           this.anims.push({ k: 'ghost', x: f.x, owner: f.owner, emote: def.emote, look: state.players[f.owner].look, h: UNIT_PX[def.role], t: 0, life: 30, spin: (f.x % 7) - 3 });
           if (f.owner !== this.me) this.anims.push({ k: 'float', x: f.x, text: `+${f.gold}`, color: COLORS.gold, t: 0, life: 40 });
           break;
         }
         case 'special': {
-          const drops = Array.from({ length: 28 }, (_, i) => ({ x: ((i * 7919) % 1000) / 1000 * LANE, delay: (i * 37) % 30 }));
-          this.anims.push({ k: 'rain', owner: f.owner, emote: SPECIALS[f.age]!.emote, t: 0, life: 75, drops });
+          const n = [24, 8, 14, 12][f.age] ?? 20;
+          const drops = Array.from({ length: n }, (_, i) => ({ x: ((i * 7919) % 1000) / 1000 * LANE, delay: (i * 37) % 30 }));
+          this.anims.push({ k: 'special', owner: f.owner, age: f.age, emote: SPECIALS[f.age]!.emote, t: 0, life: [100, 80, 110, 100][f.age] ?? 90, drops });
+          this.shake = Math.max(this.shake, [3, 8, 4, 12][f.age] ?? 4);
+          audio.special(f.age, f.owner === this.me ? -0.3 : 0.3);
           break;
         }
         case 'specialHit':
-          this.anims.push({ k: 'flash', x: f.x, t: 0, life: 6 });
+          this.anims.push({ k: 'specialHit', owner: f.owner, age: f.age, x: f.x, t: 0, life: [26, 18, 40, 16][f.age] ?? 20 });
           break;
         case 'ageUp':
-          // The stream frame shows age-ups as an alert (stream.ts).
+          // The stream frame shows age-ups as an alert (stream.ts); the field flashes and shakes.
+          this.anims.push({ k: 'ageUp', owner: f.owner, age: f.age, t: 0, life: 80 });
+          this.shake = Math.max(this.shake, 10);
+          audio.sfx('ageUp', { age: f.age, pan: f.owner === this.me ? -0.4 : 0.4 });
           break;
         case 'baseHit':
+          audio.sfx('baseHit', { pan: f.owner === this.me ? -0.7 : 0.7 });
           break;
       }
     }
+  }
+
+  /** Stereo position of a lane point as it is on screen, -1 left to 1 right. */
+  private pan(x: number) { return Math.max(-1, Math.min(1, (this.sx(x) / Math.max(1, this.w)) * 2 - 1)) * 0.8; }
+
+  /** A numbered taunt: a speech bubble with its emote over the player's base. */
+  taunt(owner: PlayerIndex, n: number) {
+    this.anims = this.anims.filter((a) => !(a.k === 'bubble' && a.owner === owner));
+    this.anims.push({ k: 'bubble', owner, n, t: 0, life: 210 });
+    audio.sfx('taunt', { pan: owner === this.me ? -0.6 : 0.6 });
   }
 
   private pushShot(owner: PlayerIndex, from: number, to: number, slot: number | null, look: ShotLook | null) {
@@ -162,6 +190,13 @@ export class Renderer {
 
     const c = this.ctx;
     const g = this.groundY();
+    c.save();
+    if (this.shake > 0.3) {
+      c.fillStyle = '#000';
+      c.fillRect(0, 0, this.w, this.h);
+      c.translate((Math.random() * 2 - 1) * this.shake, (Math.random() * 2 - 1) * this.shake * 0.6);
+      this.shake *= 0.88;
+    } else this.shake = 0;
     this.drawStage(STAGES[Math.min(STAGES.length - 1, state.players[this.me].age)]!, g);
 
     this.drawBase(state, 0, now);
@@ -182,7 +217,10 @@ export class Renderer {
       // Hit flash and walking come from comparing with the last state seen.
       let m = this.seen.get(u.id);
       if (!m) { m = { hp: u.hp, x: u.x, hitAt: -1e9, movedAt: -1e9 }; this.seen.set(u.id, m); }
-      if (u.hp < m.hp) m.hitAt = now;
+      if (u.hp < m.hp) {
+        m.hitAt = now;
+        audio.sfx('hit', { pan: this.pan(u.x) });
+      }
       if (u.x !== m.x) m.movedAt = now;
       m.hp = u.hp;
       m.x = u.x;
@@ -223,6 +261,8 @@ export class Renderer {
     for (const id of this.seen.keys()) if (!alive.has(id)) this.seen.delete(id);
 
     this.drawAnims(state, now);
+    c.restore();
+    this.drawOverlays();
     this.drawMinimap(state);
   }
 
@@ -306,11 +346,7 @@ export class Renderer {
     const width = Math.abs(front - back);
     const height = this.baseHeight();
     if (left > this.w || left + width < 0) return;
-    c.fillStyle = '#1b1726';
-    c.fillRect(left, g - height, width, height);
-    c.strokeStyle = this.side(who);
-    c.lineWidth = 2;
-    c.strokeRect(left + 1, g - height + 1, width - 2, height - 1);
+    this.drawBaseBody(p.age, who, left, width, height, g, now);
     // Turret slots on the wall facing the field.
     for (let s = 0; s < 3; s++) {
       const y = this.slotY(s);
@@ -336,6 +372,175 @@ export class Renderer {
     c.font = '12px "Share Tech Mono", monospace';
     c.textAlign = 'center';
     c.fillText(`${p.baseHp}`, left + width / 2, g - height - 20);
+  }
+
+  /**
+   * The base itself, one look per era: a rock cave with a fire (Ancient), a wooden
+   * palisade with a flag (Igor), a stone castle with neon windows (cyver), and a glass
+   * and neon tower with a siren light (PRSEK). The wall facing the field holds the turrets.
+   */
+  private drawBaseBody(age: number, who: PlayerIndex, left: number, width: number, height: number, g: number, now: number) {
+    const c = this.ctx;
+    const side = this.side(who);
+    const faceRight = who === this.me;
+    const face = faceRight ? left + width : left;
+    const back = faceRight ? left : left + width;
+    const dir = faceRight ? 1 : -1;
+    const top = g - height;
+    c.save();
+    c.lineJoin = 'round';
+    switch (Math.min(3, age)) {
+      case 0: {
+        // A lumpy rock mound with a cave mouth and a flickering fire.
+        c.fillStyle = '#4b4038';
+        c.beginPath();
+        c.moveTo(back - dir * 20, g);
+        const pts = 9;
+        for (let i = 0; i <= pts; i++) {
+          const f = i / pts;
+          const x = back + (face - back) * f;
+          const bump = Math.sin(f * Math.PI) * height * 0.95 + Math.sin(i * 2.3) * 10;
+          c.lineTo(x, g - Math.max(20, bump + (f > 0.85 ? -height * 0.2 : 0)));
+        }
+        c.lineTo(face + dir * 14, g);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = '#2d2520';
+        c.lineWidth = 3;
+        c.stroke();
+        c.strokeStyle = '#5e5147';
+        c.lineWidth = 2;
+        for (let i = 1; i < 5; i++) {
+          const x = back + (face - back) * (i / 5);
+          c.beginPath(); c.moveTo(x, g - height * 0.25 - i * 6); c.lineTo(x + dir * 18, g - height * 0.4 - i * 4); c.stroke();
+        }
+        const mouthX = back + (face - back) * 0.55;
+        c.fillStyle = '#120e0c';
+        c.beginPath(); c.ellipse(mouthX, g, width * 0.16, height * 0.36, 0, Math.PI, 0); c.fill();
+        const flick = 0.75 + Math.sin(now / 70) * 0.15 + Math.sin(now / 33) * 0.1;
+        c.fillStyle = `rgba(255,150,40,${0.25 * flick})`;
+        c.beginPath(); c.arc(mouthX, g - 10, 34 * flick, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#ffb347';
+        c.beginPath(); c.moveTo(mouthX - 8, g); c.quadraticCurveTo(mouthX, g - 26 * flick, mouthX + 8, g); c.fill();
+        c.fillStyle = side;
+        c.fillRect(face - dir * 6 - 3, g - height * 0.55, 6, height * 0.55);
+        break;
+      }
+      case 1: {
+        // A wooden palisade of pointed stakes, a gate and a waving flag.
+        const n = Math.max(4, Math.round(width / 16));
+        const w = width / n;
+        for (let i = 0; i < n; i++) {
+          const x = left + i * w;
+          const h = height * (0.78 + ((i * 37) % 7) / 40);
+          c.fillStyle = i % 2 ? '#7a5532' : '#6a482a';
+          c.beginPath();
+          c.moveTo(x, g); c.lineTo(x, g - h); c.lineTo(x + w / 2, g - h - 12); c.lineTo(x + w, g - h); c.lineTo(x + w, g);
+          c.fill();
+        }
+        c.fillStyle = '#4a321c';
+        c.fillRect(left, g - height * 0.55, width, 7);
+        c.fillRect(left, g - height * 0.22, width, 7);
+        c.fillStyle = '#2a1d10';
+        const gx = back + (face - back) * 0.6;
+        c.fillRect(gx - 16, g - 44, 32, 44);
+        const poleX = back + (face - back) * 0.3;
+        c.fillStyle = '#d8c7a0';
+        c.fillRect(poleX - 2, top - 50, 4, 60);
+        const wave = Math.sin(now / 180) * 4;
+        c.fillStyle = side;
+        c.beginPath();
+        c.moveTo(poleX, top - 50);
+        c.quadraticCurveTo(poleX + dir * 18, top - 46 + wave, poleX + dir * 34, top - 42);
+        c.lineTo(poleX + dir * 34, top - 24);
+        c.quadraticCurveTo(poleX + dir * 18, top - 28 + wave, poleX, top - 30);
+        c.fill();
+        break;
+      }
+      case 2: {
+        // A stone keep with towers, crenellations and neon windows.
+        c.fillStyle = '#3d3752';
+        c.fillRect(left, top + 22, width, height - 22);
+        const tw = Math.min(46, width * 0.28);
+        for (const tx of [left, left + width - tw]) {
+          c.fillRect(tx, top - 10, tw, height + 10);
+          for (let i = 0; i < 3; i++) c.fillRect(tx + i * (tw / 2.5), top - 22, tw / 5, 12);
+        }
+        for (let x = left + tw; x < left + width - tw - 8; x += 18) c.fillRect(x, top + 10, 10, 12);
+        c.strokeStyle = '#2a253a';
+        c.lineWidth = 1;
+        for (let y = top + 34; y < g; y += 16) { c.beginPath(); c.moveTo(left, y); c.lineTo(left + width, y); c.stroke(); }
+        const glow = 0.7 + Math.sin(now / 400) * 0.3;
+        c.fillStyle = `rgba(255,95,210,${glow})`;
+        c.shadowColor = '#ff5fd2';
+        c.shadowBlur = 12;
+        for (const tx of [left + tw / 2, left + width - tw / 2]) c.fillRect(tx - 4, top + 14, 8, 16);
+        c.fillRect(left + width / 2 - 5, top + 46, 10, 18);
+        c.shadowBlur = 0;
+        c.fillStyle = '#1b1726';
+        const gx = back + (face - back) * 0.5;
+        c.beginPath(); c.moveTo(gx - 18, g); c.lineTo(gx - 18, g - 36); c.arc(gx, g - 36, 18, Math.PI, 0); c.lineTo(gx + 18, g); c.fill();
+        c.fillStyle = side;
+        c.fillRect(face - dir * (tw / 2) - 2, top - 52, 4, 32);
+        c.fillRect(face - dir * (tw / 2), top - 52, dir * 22, 14);
+        break;
+      }
+      default: {
+        // A tapered glass tower edged in neon, with an antenna and a siren light.
+        const inset = width * 0.18;
+        const ttop = top - 30;
+        c.fillStyle = '#16111c';
+        c.beginPath();
+        c.moveTo(left, g); c.lineTo(left + inset, ttop); c.lineTo(left + width - inset, ttop); c.lineTo(left + width, g);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = side;
+        c.lineWidth = 2;
+        c.shadowColor = side;
+        c.shadowBlur = 10;
+        c.stroke();
+        c.shadowBlur = 0;
+        c.fillStyle = 'rgba(120,200,255,0.12)';
+        for (let y = ttop + 18; y < g - 12; y += 22) {
+          const f = (y - ttop) / (g - ttop);
+          const l = left + inset * (1 - f) + 8;
+          const r = left + width - inset * (1 - f) - 8;
+          c.fillRect(l, y, r - l, 12);
+        }
+        const scan = ((now / 12) % (g - ttop)) + ttop;
+        c.fillStyle = 'rgba(255,90,74,0.25)';
+        c.fillRect(left + inset * 0.5, scan, width - inset, 2);
+        const ax = left + width / 2;
+        c.strokeStyle = '#888';
+        c.lineWidth = 2;
+        c.beginPath(); c.moveTo(ax, ttop); c.lineTo(ax, ttop - 34); c.stroke();
+        const on = Math.floor(now / 450) % 2 === 0;
+        c.fillStyle = on ? '#ff3b30' : '#5a1512';
+        if (on) { c.shadowColor = '#ff3b30'; c.shadowBlur = 18; }
+        c.beginPath(); c.arc(ax, ttop - 38, 5, 0, Math.PI * 2); c.fill();
+        c.shadowBlur = 0;
+        break;
+      }
+    }
+    c.restore();
+  }
+
+  /** Whole-screen tints for specials and age-ups, drawn without the shake. */
+  private drawOverlays() {
+    const c = this.ctx;
+    for (const a of this.anims) {
+      const k = a.t / a.life;
+      if (a.k === 'ageUp') {
+        const flash = Math.max(0, 1 - a.t / 14);
+        if (flash > 0) { c.fillStyle = `rgba(255,255,255,${0.55 * flash})`; c.fillRect(0, 0, this.w, this.h); }
+      } else if (a.k === 'special') {
+        let fill = '';
+        if (a.age === 0) fill = `rgba(255,226,140,${0.22 * Math.sin(k * Math.PI)})`;
+        else if (a.age === 2) fill = `rgba(40,10,60,${0.45 * Math.sin(k * Math.PI)})`;
+        else if (a.age >= 3) fill = `rgba(255,30,30,${0.28 * Math.abs(Math.sin(a.t / 6)) * (1 - k)})`;
+        if (fill) { c.fillStyle = fill; c.fillRect(0, 0, this.w, this.h); }
+      }
+    }
   }
 
   private bar(x: number, y: number, w: number, h: number, frac: number, color: string) {
@@ -409,15 +614,26 @@ export class Renderer {
           c.fill();
           c.globalAlpha = 1;
           break;
-        case 'rain': {
-          const s = sprite(a.emote, state.players[a.owner].look);
-          for (const d of a.drops) {
-            const t = (a.t - d.delay) / 40;
-            if (t < 0 || t > 1) continue;
-            this.drawSprite(s, a.emote, this.sx(d.x), -20 + t * (g + 20), 40, false, { now });
+        case 'special': this.drawSpecial(a, state, now); break;
+        case 'specialHit': this.drawSpecialHit(a); break;
+        case 'ageUp': {
+          // A ring of light out of the base that reached the new era, and sparks.
+          const bx = this.sx(BASE_FRONT[a.owner]);
+          const r = k * Math.max(this.w, 600) * 0.6;
+          c.globalAlpha = Math.max(0, 1 - k);
+          c.strokeStyle = this.side(a.owner);
+          c.lineWidth = 6 * (1 - k) + 1;
+          c.beginPath(); c.arc(bx, g - this.baseHeight() / 2, r, 0, Math.PI * 2); c.stroke();
+          c.fillStyle = COLORS.gold;
+          for (let i = 0; i < 16; i++) {
+            const ang = (i / 16) * Math.PI * 2 + a.age;
+            const d = r * (0.5 + ((i * 7) % 5) / 10);
+            c.fillRect(bx + Math.cos(ang) * d, g - this.baseHeight() / 2 + Math.sin(ang) * d * 0.6, 3, 3);
           }
+          c.globalAlpha = 1;
           break;
         }
+        case 'bubble': this.drawBubble(a, now); break;
         case 'banner':
           c.globalAlpha = Math.min(1, (1 - k) * 3);
           c.fillStyle = COLORS.text;
@@ -429,6 +645,149 @@ export class Renderer {
       }
     }
     this.anims = this.anims.filter((a) => a.t < a.life);
+  }
+
+  /**
+   * Each era's special plays out its own way: AngelThump floats down from a golden sky,
+   * MALARKEY stampedes across the lane, RIPBOZO rises from graves in the dark, and ALARMA
+   * swoops in from both sides under red sirens.
+   */
+  private drawSpecial(a: Extract<Anim, { k: 'special' }>, state: GameState, now: number) {
+    const c = this.ctx;
+    const g = this.groundY();
+    const s = sprite(a.emote, state.players[a.owner].look);
+    const toward = a.owner === this.me ? 1 : -1;
+    switch (Math.min(3, a.age)) {
+      case 0:
+        for (const d of a.drops) {
+          const t = (a.t - d.delay) / 65;
+          if (t < 0 || t > 1) continue;
+          const x = this.sx(d.x) + Math.sin(t * 6 + d.delay) * 14;
+          const y = -30 + t * (g + 30);
+          c.globalAlpha = 0.35;
+          c.fillStyle = '#ffe28c';
+          c.beginPath(); c.arc(x, y - 22, 30, 0, Math.PI * 2); c.fill();
+          c.globalAlpha = 1;
+          this.drawSprite(s, a.emote, x, y, 44, false, { now });
+        }
+        break;
+      case 1: {
+        // A row of big emotes charging from the caster's base across the screen.
+        const k = a.t / a.life;
+        for (const [i, d] of a.drops.entries()) {
+          const startX = toward > 0 ? -80 - i * 70 : this.w + 80 + i * 70;
+          const x = startX + toward * k * (this.w + 160 + i * 70);
+          const hop = Math.abs(Math.sin(a.t / 4 + i)) * 26;
+          this.drawSprite(s, a.emote, x, g - hop, 64 + (d.delay % 3) * 8, toward < 0, { now, rot: Math.sin(a.t / 3 + i) * 0.15 * toward });
+        }
+        c.globalAlpha = 0.25;
+        c.fillStyle = '#9c8a6a';
+        for (let i = 0; i < 14; i++) c.fillRect(((a.t * 9 + i * 97) % this.w), g - 6 - (i % 4) * 4, 10, 6);
+        c.globalAlpha = 1;
+        break;
+      }
+      case 2:
+        for (const d of a.drops) {
+          const t = (a.t - d.delay) / 70;
+          if (t < 0 || t > 1) continue;
+          c.globalAlpha = Math.min(1, (1 - t) * 2.5);
+          this.drawSprite(s, a.emote, this.sx(d.x), g - t * (g * 0.8), 40, false, { now, rot: Math.sin(t * 9) * 0.2 });
+          c.globalAlpha = 1;
+        }
+        break;
+      default: {
+        // Emotes swoop in from both screen edges toward the middle, sirens in the corners.
+        const k = a.t / a.life;
+        for (const [i, d] of a.drops.entries()) {
+          const t = Math.min(1, Math.max(0, (a.t - d.delay * 0.6) / 40));
+          if (t <= 0 || t >= 1) continue;
+          const fromLeft = i % 2 === 0;
+          const x = fromLeft ? -60 + t * (this.w / 2 + 60) : this.w + 60 - t * (this.w / 2 + 60);
+          const y = 40 + ((i * 53) % Math.max(60, g - 80));
+          this.drawSprite(s, a.emote, x, y + 30 * t, 36 + t * 30, !fromLeft, { now });
+        }
+        const on = Math.floor(a.t / 8) % 2 === 0;
+        c.globalAlpha = (1 - k) * 0.8;
+        c.fillStyle = on ? '#ff3b30' : '#3b6dff';
+        c.beginPath(); c.arc(0, 0, 60, 0, Math.PI * 2); c.fill();
+        c.fillStyle = on ? '#3b6dff' : '#ff3b30';
+        c.beginPath(); c.arc(this.w, 0, 60, 0, Math.PI * 2); c.fill();
+        c.globalAlpha = 1;
+        if (a.t % 25 === 0) this.shake = Math.max(this.shake, 6);
+        break;
+      }
+    }
+  }
+
+  private drawSpecialHit(a: Extract<Anim, { k: 'specialHit' }>) {
+    const c = this.ctx;
+    const g = this.groundY();
+    const x = this.sx(a.x);
+    const k = a.t / a.life;
+    switch (Math.min(3, a.age)) {
+      case 0: { // A column of light from the sky.
+        const grad = c.createLinearGradient(0, 0, 0, g);
+        grad.addColorStop(0, 'rgba(255,240,180,0)');
+        grad.addColorStop(1, `rgba(255,240,180,${0.8 * (1 - k)})`);
+        c.fillStyle = grad;
+        c.fillRect(x - 14 * (1 - k * 0.5), 0, 28 * (1 - k * 0.5), g);
+        break;
+      }
+      case 1: // Dust kicked up.
+        c.fillStyle = `rgba(170,150,120,${0.6 * (1 - k)})`;
+        for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(x + (i - 2) * 10 * (1 + k), g - 8 - k * 14 - (i % 2) * 6, 8 + k * 10, 0, Math.PI * 2); c.fill(); }
+        break;
+      case 2: { // A tombstone pops out of the ground.
+        const rise = Math.min(1, a.t / 8);
+        c.globalAlpha = Math.min(1, (1 - k) * 3);
+        c.fillStyle = '#8b8798';
+        const h = 30 * rise;
+        c.beginPath(); c.moveTo(x - 11, g); c.lineTo(x - 11, g - h + 10); c.arc(x, g - h + 10, 11, Math.PI, 0); c.lineTo(x + 11, g); c.fill();
+        if (rise >= 1) { c.fillStyle = '#2b2735'; c.font = 'bold 8px "Share Tech Mono", monospace'; c.textAlign = 'center'; c.fillText('RIP', x, g - 14); }
+        c.globalAlpha = 1;
+        break;
+      }
+      default: // A red blast ring.
+        c.strokeStyle = `rgba(255,70,50,${1 - k})`;
+        c.lineWidth = 4;
+        c.beginPath(); c.arc(x, g - 24, 8 + k * 40, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = `rgba(255,220,120,${1 - k})`;
+        c.beginPath(); c.arc(x, g - 24, 10 * (1 - k), 0, Math.PI * 2); c.fill();
+        break;
+    }
+  }
+
+  private drawBubble(a: Extract<Anim, { k: 'bubble' }>, now: number) {
+    const t = TAUNTS[a.n - 1];
+    if (!t) return;
+    const c = this.ctx;
+    const g = this.groundY();
+    const baseX = this.sx(a.owner === 0 ? BASE_FRONT[0] - 500 : BASE_FRONT[1] + 500);
+    const pop = Math.min(1, a.t / 6);
+    const fade = Math.min(1, (a.life - a.t) / 20);
+    c.save();
+    c.globalAlpha = fade;
+    c.font = '600 13px Rubik, sans-serif';
+    const tw = Math.min(220, c.measureText(t.text).width);
+    const bw = tw + 58, bh = 46;
+    // Kept left of the facecam, which sits over the field's top right corner.
+    const x = Math.max(6, Math.min(this.w - bw - 110, baseX - bw / 2));
+    const y = Math.max(24, g - this.baseHeight() - 90) - (1 - pop) * 10;
+    c.fillStyle = '#f7f4ff';
+    c.strokeStyle = this.side(a.owner);
+    c.lineWidth = 2;
+    c.beginPath();
+    c.roundRect(x, y, bw, bh, 10);
+    c.fill();
+    c.stroke();
+    const tail = Math.max(x + 14, Math.min(x + bw - 14, baseX));
+    c.beginPath(); c.moveTo(tail - 7, y + bh - 1); c.lineTo(tail, y + bh + 10); c.lineTo(tail + 7, y + bh - 1); c.fill();
+    this.drawSprite(sprite(t.emote), t.emote, x + 24, y + bh - 7, 32, false, { now });
+    c.fillStyle = '#1b1726';
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(t.text, x + 46, y + bh / 2, 220);
+    c.restore();
   }
 
   private drawMinimap(state: GameState) {

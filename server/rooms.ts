@@ -11,6 +11,8 @@ const SEND_EVERY = 2;
 const CMDS_PER_SEC = 20;
 /** How long a dropped player has to come back before they lose. */
 const RECONNECT_MS = 20_000;
+/** A player may taunt once every this many ms; taunts sent sooner are dropped. */
+const TAUNT_GAP_MS = 2_500;
 
 type Conn = { ws: WebSocket; user: PublicUser };
 
@@ -26,6 +28,7 @@ class Room {
   private started = Date.now();
   private budget: [number, number] = [CMDS_PER_SEC, CMDS_PER_SEC];
   private dropTimers: [NodeJS.Timeout | null, NodeJS.Timeout | null] = [null, null];
+  private lastTaunt: [number, number] = [0, 0];
   ended = false;
 
   constructor(readonly players: [Conn, Conn], private db: Db, private onEnd: (r: Room) => void) {
@@ -62,6 +65,13 @@ class Room {
     if (this.ended || this.budget[who] <= 0) return;
     this.budget[who] -= 1;
     this.inputs.push({ who, cmd });
+  }
+
+  taunt(who: PlayerIndex, n: number) {
+    const now = Date.now();
+    if (this.ended || now - this.lastTaunt[who] < TAUNT_GAP_MS) return;
+    this.lastTaunt[who] = now;
+    for (const p of this.players) send(p.ws, { t: 'taunt', who, n });
   }
 
   disconnected(who: PlayerIndex) {
@@ -120,6 +130,11 @@ export class Lobby {
         case 'cmd': {
           const who = inGame?.indexOf(user.id);
           if (inGame && who !== undefined && who !== -1) inGame.command(who, msg.cmd);
+          break;
+        }
+        case 'taunt': {
+          const who = inGame?.indexOf(user.id);
+          if (inGame && who !== undefined && who !== -1) inGame.taunt(who, msg.n);
           break;
         }
         case 'surrender': {
