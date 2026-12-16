@@ -71,8 +71,9 @@ Shown to both players as a speech bubble over your base with the emote, and spok
 | taunt-7 | pooh | Copium levels critical. | COPIUM |
 | taunt-8 | eg-jarvis | Sir, I believe they are losing. | JARVIS |
 
-## Questions for the owner
+## Owner's answers (16 Dec)
 
-- Taunt 2 quotes an iceberg entry ("you could've played that better"); fine, or keep taunts generic?
-- Use `charliekelly-story` anywhere (a narrator for the menu)?
-- Any voice that shouldn't be used in a game at all?
+- Taunt 2 quoting the iceberg is fine.
+- Only DGG voices. No Charlie Kelly: that voice belongs to Emotegate alone.
+- No voice on this list is off limits.
+- Still not rendered: the owner says when (rendering is heavy).
