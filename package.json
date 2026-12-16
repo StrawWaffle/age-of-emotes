@@ -8,13 +8,14 @@
   },
   "scripts": {
     "dev": "vite",
-    "dev:server": "tsx watch server/index.ts",
+    "dev:server": "tsx watch --env-file-if-exists=.env server/index.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "check": "tsc --noEmit",
     "test": "vitest run",
     "content": "tsx scripts/build-content.ts",
-    "balance": "tsx scripts/balance.ts"
+    "balance": "tsx scripts/balance.ts",
+    "dev:auth": "node dev/dgg-oauth/server.mjs"
   },
   "dependencies": {
     "@fontsource/share-tech-mono": "^5.3.1",

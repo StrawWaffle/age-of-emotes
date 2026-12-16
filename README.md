@@ -49,9 +49,12 @@ TypeScript throughout, zod at every boundary.
 ## Running it
 
 ```sh
+git submodule update --init         # dev/dgg-oauth, the shared destiny.gg stand-in
 npm install
+cp .env.example .env
 npm run dev                         # the page, http://localhost:5180 (CPU games work alone)
-DEV_LOGIN=1 npm run dev:server      # the game server on :8787, sign in with any name
+npm run dev:auth                    # the destiny.gg stand-in on :8789
+npm run dev:server                  # the game server on :8787, signs in through the stand-in
 npm test                            # sim tests
 npm run balance -- 40 normal hard   # CPU vs CPU over 40 seeds
 ```
@@ -62,7 +65,7 @@ online match between two dev accounts.
 
 Server settings (`server/env.ts`): `DGG_CLIENT_ID`, `DGG_CLIENT_SECRET`,
 `DGG_REDIRECT_URI` (its own destiny.gg app), `SITE_ORIGIN`, `DATA_DIR`, `PORT`.
-`DGG_ORIGIN` can point at DGG Radio's `dev/dgg-oauth` stand-in. The page reads
+`DGG_ORIGIN` points at the stand-in locally ([dgg-oauth-standin](https://github.com/StrawWaffle/dgg-oauth-standin), a submodule at `dev/dgg-oauth`); `DEV_LOGIN=1` skips sign-in altogether. The page reads
 `VITE_API_URL` for the server's address and `BASE_PATH` for where it's served.
 
 ## Content
