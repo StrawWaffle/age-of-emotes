@@ -1,0 +1,40 @@
+/**
+ * How emotes look in the game, apart from the rules: which animate all the time and
+ * which only when they attack, and what each shooter throws. Purely cosmetic: the sim
+ * and server never read this.
+ */
+
+export type Team = 'PEPE' | 'YEE';
+
+/**
+ * 'attack': the animation strip plays once per attack, frame 0 otherwise (default).
+ * 'loop': plays all the time (idle wobble emotes, specials).
+ */
+export const ANIM: Record<string, 'attack' | 'loop'> = {
+  glorp: 'loop',
+  AngelThump: 'loop',
+  MALARKEY: 'loop',
+  ALARMA: 'loop',
+};
+
+/** What a shot looks like. `team` throws the shooter's side emote (PEPE or YEE). */
+export type ShotLook =
+  | { kind: 'throw'; emote: string | 'team'; size: number; spin: boolean }
+  | { kind: 'bullet'; color: string }
+  | { kind: 'beam'; color: string };
+
+export const SHOTS: Record<string, ShotLook> = {
+  // Ranged units.
+  Klappa: { kind: 'throw', emote: 'team', size: 22, spin: true },       // the PEPE vs YEE war
+  DCOLON: { kind: 'throw', emote: 'Cabge', size: 22, spin: true },
+  monkaGun: { kind: 'bullet', color: '#f2d36b' },
+  BLICKY: { kind: 'bullet', color: '#f2d36b' },
+  // Turrets.
+  OverRustle: { kind: 'throw', emote: 'NoTears', size: 24, spin: false }, // BasedGod OverRustle NoTears
+  COPIUM: { kind: 'throw', emote: 'Sippy', size: 22, spin: true },
+  Stare: { kind: 'beam', color: '#e8e8e8' },
+  glorp: { kind: 'beam', color: '#7bd66b' },
+};
+
+/** Pictures the game needs beyond the roster. The content script reads this list. */
+export const EXTRA_EMOTES = ['PEPE', 'YEE', 'Cabge', 'NoTears', 'Sippy'];

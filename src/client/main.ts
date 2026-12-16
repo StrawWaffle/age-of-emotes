@@ -8,6 +8,7 @@ import { Hud } from './hud';
 import { Online, fetchMe, loginUrl } from './online';
 import { Renderer } from './render';
 import { preload } from './sprites';
+import { EXTRA_EMOTES, type Team } from './visuals';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -49,7 +50,7 @@ function preloadAge(age: number) {
 }
 
 /** Single player: you on the left, the CPU on the right, the sim running in the page. */
-function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: number } = {}) {
+function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: number; team?: Team } = {}) {
   showGame();
   const me: PlayerIndex = 0;
   const state = newGame();
@@ -57,9 +58,11 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
   // Testing: a CPU plays your side too, and/or the game skips ahead.
   const autopilot = opts.auto ? createCpu(0, difficulty, (Date.now() & 0xffff) + 2) : null;
   const pending: Command[] = [];
-  const renderer = new Renderer($<HTMLCanvasElement>('field'), me);
+  const team: Team = opts.team ?? 'PEPE';
+  const renderer = new Renderer($<HTMLCanvasElement>('field'), me, [team, team === 'PEPE' ? 'YEE' : 'PEPE']);
   const hud = new Hud($('hud'), me, (c) => pending.push(c), toast);
-  $('names').textContent = `You vs CPU (${difficulty})`;
+  $('names').textContent = `${team} (you) vs ${team === 'PEPE' ? 'YEE' : 'PEPE'} (CPU, ${difficulty})`;
+  preload(EXTRA_EMOTES);
   preloadAge(0);
   preloadAge(1);
   for (let t = 0; t < (opts.skipSeconds ?? 0) * TICK_HZ && state.winner === null; t++) {
@@ -105,7 +108,7 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
         step(state, inputs);
         renderer.ingest(state.fx, state);
         for (const f of state.fx) if (f.k === 'ageUp') preloadAge(f.age + 1);
-        if (state.winner !== null) { ended = true; finish(state.winner === me ? 'You win.' : 'The CPU wins.', () => playCpu(difficulty, { auto: opts.auto })); break; }
+        if (state.winner !== null) { ended = true; finish(state.winner === me ? 'You win.' : 'The CPU wins.', () => playCpu(difficulty, { auto: opts.auto, team })); break; }
       }
     }
     renderer.draw(state, now, dt);
@@ -136,7 +139,9 @@ function finish(text: string, again: (() => void) | null) {
 /** Online: the server runs the sim; this page shows its snapshots and sends commands. */
 function playOnline(online: Online, you: PlayerIndex, names: [string, string]) {
   showGame();
-  const renderer = new Renderer($<HTMLCanvasElement>('field'), you);
+  // Online, the first seat throws PEPE and the second YEE (seats are a coin flip).
+  const renderer = new Renderer($<HTMLCanvasElement>('field'), you, ['PEPE', 'YEE']);
+  preload(EXTRA_EMOTES);
   const hud = new Hud($('hud'), you, (cmd) => online.send({ t: 'cmd', cmd }), toast);
   $('names').textContent = `${names[you]} vs ${names[you === 0 ? 1 : 0]}`;
   $('pause').hidden = true;
@@ -208,7 +213,7 @@ async function setupOnline() {
   if (fromLink) $<HTMLInputElement>('join-code').value = fromLink.toUpperCase();
 }
 
-$('play-cpu').onclick = () => playCpu($<HTMLSelectElement>('difficulty').value as Difficulty);
+$('play-cpu').onclick = () => playCpu($<HTMLSelectElement>('difficulty').value as Difficulty, { team: $<HTMLSelectElement>('team').value as Team });
 $('leave').onclick = showMenu;
 $('result-menu').onclick = showMenu;
 void setupOnline();

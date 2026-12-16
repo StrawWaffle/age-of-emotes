@@ -211,6 +211,29 @@
    "frames": 31
   }
  },
+ "NoTears": {
+  "1": {
+   "file": "5c2bbd3411c78.png",
+   "w": 31,
+   "h": 30,
+   "frameW": 31,
+   "frames": 1
+  },
+  "2": {
+   "file": "5de17786c9917.png",
+   "w": 31,
+   "h": 38,
+   "frameW": 31,
+   "frames": 1
+  },
+  "3": {
+   "file": "5da0bd7be8a87.png",
+   "w": 50,
+   "h": 30,
+   "frameW": 50,
+   "frames": 1
+  }
+ },
  "OverRustle": {
   "1": {
    "file": "653c2e9e780ae.png",
@@ -234,6 +257,82 @@
    "frames": 1
   }
  },
+ "PEPE": {
+  "1": {
+   "file": "6157386b7d2fc.png",
+   "w": 30,
+   "h": 30,
+   "frameW": 30,
+   "frames": 1
+  },
+  "2": {
+   "file": "61aa01936f872.png",
+   "w": 48,
+   "h": 32,
+   "frameW": 48,
+   "frames": 1
+  },
+  "3": {
+   "file": "615784e650bc7.png",
+   "w": 65,
+   "h": 33,
+   "frameW": 65,
+   "frames": 1
+  }
+ },
+ "Sippy": {
+  "1": {
+   "file": "665aec88d4dda.png",
+   "w": 22,
+   "h": 30,
+   "frameW": 22,
+   "frames": 1
+  },
+  "2": {
+   "file": "5fc85dcdd13ff.png",
+   "w": 620,
+   "h": 30,
+   "frameW": 20,
+   "frames": 31
+  },
+  "3": {
+   "file": "616d579c09219.png",
+   "w": 4784,
+   "h": 36,
+   "frameW": 30,
+   "frames": 159
+  },
+  "4": {
+   "file": "665a5ae4dc0dd.png",
+   "w": 21,
+   "h": 31,
+   "frameW": 21,
+   "frames": 1
+  }
+ },
+ "YEE": {
+  "1": {
+   "file": "5c2bbe330b357.png",
+   "w": 30,
+   "h": 30,
+   "frameW": 30,
+   "frames": 1
+  },
+  "2": {
+   "file": "5fc6379283054.png",
+   "w": 29,
+   "h": 32,
+   "frameW": 29,
+   "frames": 1
+  },
+  "3": {
+   "file": "615784077cab6.png",
+   "w": 56,
+   "h": 32,
+   "frameW": 56,
+   "frames": 1
+  }
+ },
  "BONK": {
   "1": {
    "file": "66828047c48cd.png",
@@ -247,6 +346,36 @@
    "w": 32,
    "h": 32,
    "frameW": 32,
+   "frames": 1
+  }
+ },
+ "Cabge": {
+  "1": {
+   "file": "68b45a3ec6fe2.png",
+   "w": 84,
+   "h": 30,
+   "frameW": 42,
+   "frames": 2
+  },
+  "2": {
+   "file": "676875ead3ccd.png",
+   "w": 36,
+   "h": 30,
+   "frameW": 36,
+   "frames": 1
+  },
+  "3": {
+   "file": "68dd4864b5e7a.png",
+   "w": 84,
+   "h": 30,
+   "frameW": 42,
+   "frames": 2
+  },
+  "4": {
+   "file": "683fb42275520.png",
+   "w": 43,
+   "h": 31,
+   "frameW": 43,
    "frames": 1
   }
  },

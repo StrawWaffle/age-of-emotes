@@ -22,6 +22,12 @@ export function emoteIcon(emote: string, look: Holiday | null, height: number): 
 }
 
 const UNIT_KEYS = ['1', '2', '3'];
+const ROLE_LABEL = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' } as const;
+const ROLE_HELP = {
+  melee: 'fights up close at the front',
+  ranged: 'shoots from behind your front line',
+  heavy: 'slow, tough, hits hard up close',
+} as const;
 const HOLIDAY_KEYS: Record<Holiday, string> = { christmas: 'z', halloween: 'x', pride: 'c' };
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) {
@@ -146,10 +152,10 @@ export class Hud {
 
     const units = UNITS[p.age]!.map((u, i) => {
       const s = emoteStats(u.emote);
-      const title = `${u.emote} (${u.role}): ${u.hp} HP, ${u.dmg} damage` + (s.usage ? `. Chat used it ${s.usage.uses.toLocaleString()} times in 2025–26, ${s.usage.users.toLocaleString()} people.` : '');
+      const title = `${u.emote}, ${ROLE_LABEL[u.role].toLowerCase()}: ${ROLE_HELP[u.role]}. ${u.hp} HP, ${u.dmg} damage, reach ${u.range}` + (s.usage ? `. Chat used it ${s.usage.uses.toLocaleString()} times in 2025–26, ${s.usage.users.toLocaleString()} people.` : '');
       const b = h('button', { type: 'button', className: 'act', title },
         h('span', { className: 'key' }, UNIT_KEYS[i]!), emoteIcon(u.emote, p.look, 28),
-        h('span', {}, u.emote), h('span', { className: 'cost' }, `${u.cost}`));
+        h('span', {}, u.emote), h('span', { className: `role role-${u.role}` }, ROLE_LABEL[u.role]), h('span', { className: 'cost' }, `${u.cost}`));
       b.addEventListener('click', () => this.send({ t: 'train', unit: i }));
       return b;
     });

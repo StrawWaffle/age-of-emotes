@@ -36,6 +36,10 @@ for (const m of rosterSrc.matchAll(/(?:units: \[([^\]]+)\]|turret: '([^']+)'|spe
   if (m[2]) names.add(m[2]);
   if (m[3]) names.add(m[3]);
 }
+// Thrown things and team emotes (src/client/visuals.ts, EXTRA_EMOTES).
+const visualsSrc = readFileSync(join(root, 'src/client/visuals.ts'), 'utf8');
+const extra = /EXTRA_EMOTES = \[([^\]]+)\]/.exec(visualsSrc);
+if (extra) for (const n of extra[1]!.matchAll(/'([^']+)'/g)) names.add(n[1]!);
 
 type Sprite = { file: string; w: number; h: number; frameW: number; frames: number };
 const out: Record<string, Partial<Record<1 | 2 | 3 | 4, Sprite>>> = {};

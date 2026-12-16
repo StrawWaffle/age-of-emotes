@@ -1,7 +1,8 @@
 import { AGES, BASE_FRONT, LANE, SPECIALS, TURRETS } from '../sim/roster';
 import type { Fx, GameState, PlayerIndex } from '../sim/schema';
 import { unitDef } from '../sim/sim';
-import { frameX, sprite, type Sprite } from './sprites';
+import { sprite, type Sprite } from './sprites';
+import { ANIM, SHOTS, type ShotLook, type Team } from './visuals';
 
 const COLORS = { me: '#6fae6f', them: '#c2635c', ground: '#2b2f29', groundTop: '#3c4237', sky: '#1a1c1a', text: '#e6e6e6', gold: '#d8b450' };
 
@@ -10,9 +11,9 @@ const VIEW_UNITS_TALL = 2300;
 const UNIT_PX = { melee: 50, ranged: 46, heavy: 78 } as const;
 
 type Anim =
-  | { k: 'shot'; owner: PlayerIndex; from: number; to: number; t: number; life: number; slot: number | null }
+  | { k: 'shot'; owner: PlayerIndex; from: number; to: number; t: number; life: number; slot: number | null; look: ShotLook | null; seed: number }
   | { k: 'float'; x: number; text: string; color: string; t: number; life: number }
-  | { k: 'ghost'; x: number; owner: PlayerIndex; emote: string; look: GameState['players'][0]['look']; h: number; t: number; life: number }
+  | { k: 'ghost'; x: number; owner: PlayerIndex; emote: string; look: GameState['players'][0]['look']; h: number; t: number; life: number; spin: number }
   | { k: 'rain'; owner: PlayerIndex; emote: string; t: number; life: number; drops: { x: number; delay: number }[] }
   | { k: 'banner'; text: string; t: number; life: number }
   | { k: 'flash'; x: number; t: number; life: number };
@@ -33,8 +34,11 @@ export class Renderer {
   private h = 0;
   private dragging: { x: number; cam: number } | null = null;
   private keys = new Set<string>();
+  /** Per unit: last HP and x seen, to flash on a hit and waddle only while walking. */
+  private seen = new Map<number, { hp: number; x: number; hitAt: number; movedAt: number }>();
+  private shotSeed = 0;
 
-  constructor(canvas: HTMLCanvasElement, readonly me: PlayerIndex) {
+  constructor(canvas: HTMLCanvasElement, readonly me: PlayerIndex, readonly teams: [Team, Team] = ['PEPE', 'YEE']) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
     this.resize();
@@ -110,14 +114,14 @@ export class Renderer {
     for (const f of fx) {
       switch (f.k) {
         case 'shot':
-          this.anims.push({ k: 'shot', owner: f.owner, from: f.from, to: f.to, t: 0, life: 8, slot: null });
+          this.pushShot(f.owner, f.from, f.to, null, SHOTS[unitDef(f).emote] ?? null);
           break;
         case 'turretShot':
-          this.anims.push({ k: 'shot', owner: f.owner, from: BASE_FRONT[f.owner], to: f.to, t: 0, life: 8, slot: f.slot });
+          this.pushShot(f.owner, BASE_FRONT[f.owner], f.to, f.slot, SHOTS[TURRETS[f.age]!.emote] ?? null);
           break;
         case 'death': {
           const def = unitDef(f);
-          this.anims.push({ k: 'ghost', x: f.x, owner: f.owner, emote: def.emote, look: state.players[f.owner].look, h: UNIT_PX[def.role], t: 0, life: 24 });
+          this.anims.push({ k: 'ghost', x: f.x, owner: f.owner, emote: def.emote, look: state.players[f.owner].look, h: UNIT_PX[def.role], t: 0, life: 30, spin: (f.x % 7) - 3 });
           if (f.owner !== this.me) this.anims.push({ k: 'float', x: f.x, text: `+${f.gold}`, color: COLORS.gold, t: 0, life: 40 });
           break;
         }
@@ -136,6 +140,11 @@ export class Renderer {
           break;
       }
     }
+  }
+
+  private pushShot(owner: PlayerIndex, from: number, to: number, slot: number | null, look: ShotLook | null) {
+    const life = !look ? 8 : look.kind === 'throw' ? 18 : look.kind === 'bullet' ? 6 : 9;
+    this.anims.push({ k: 'shot', owner, from, to, t: 0, life, slot, look, seed: this.shotSeed++ });
   }
 
   draw(state: GameState, now: number, dt: number) {
@@ -159,32 +168,79 @@ export class Renderer {
     this.drawBase(state, 1, now);
 
     const units = [...state.units].sort((a, b) => b.id - a.id);
+    const alive = new Set<number>();
     for (const u of units) {
+      alive.add(u.id);
       const def = unitDef(u);
       const look = state.players[u.owner].look;
       const s = sprite(def.emote, look);
       const h = UNIT_PX[def.role];
       const facing = (u.owner === this.me) ? 1 : -1;
-      const lunge = u.swing < 6 && def.role !== 'ranged' ? Math.sin((u.swing / 6) * Math.PI) * 10 * facing : 0;
-      const bob = Math.abs(Math.sin(u.x / 60)) * 3;
-      const x = this.sx(u.x) + lunge;
-      if (x < -100 || x > this.w + 100) continue;
+      const x0 = this.sx(u.x);
+      if (x0 < -100 || x0 > this.w + 100) continue;
+
+      // Hit flash and walking come from comparing with the last state seen.
+      let m = this.seen.get(u.id);
+      if (!m) { m = { hp: u.hp, x: u.x, hitAt: -1e9, movedAt: -1e9 }; this.seen.set(u.id, m); }
+      if (u.hp < m.hp) m.hitAt = now;
+      if (u.x !== m.x) m.movedAt = now;
+      m.hp = u.hp;
+      m.x = u.x;
+      const walking = now - m.movedAt < 120;
+
+      // Motion: a waddle while walking, and an attack move by role.
+      let dx = 0, dy = 0, rot = walking ? Math.sin(u.x / 90) * 0.08 : 0, sx = 1, sy = 1;
+      if (walking) dy -= Math.abs(Math.sin(u.x / 90)) * 3;
+      if (def.role === 'melee' && u.swing < 9) {
+        const k = Math.sin((u.swing / 9) * Math.PI);
+        dx += k * 14 * facing;
+        rot += k * 0.4 * facing;
+      } else if (def.role === 'heavy' && u.swing < 12) {
+        const k = Math.sin((u.swing / 12) * Math.PI);
+        sx = 1 + k * 0.14;
+        sy = 1 - k * 0.2;
+        dx += k * 6 * facing;
+      } else if (def.role === 'ranged' && u.swing < 7) {
+        const k = Math.sin((u.swing / 7) * Math.PI);
+        dx -= k * 6 * facing;
+        rot -= k * 0.15 * facing;
+      }
+      const x = x0 + dx;
+
       // Team mark under the feet.
       c.fillStyle = this.side(u.owner);
       c.globalAlpha = 0.55;
       c.beginPath();
-      c.ellipse(x, g + 2, h * 0.42, 4, 0, 0, Math.PI * 2);
+      c.ellipse(x, g + 2, h * 0.42 * sx, 4, 0, 0, Math.PI * 2);
       c.fill();
       c.globalAlpha = 1;
-      this.drawSprite(s, def.emote, x, g - bob, h, facing < 0, now, u.id);
-      if (u.hp < u.maxHp) this.bar(x - 18, g - h - 10 - bob, 36, 4, u.hp / u.maxHp, this.side(u.owner));
+      this.drawSprite(s, def.emote, x, g + dy, h, facing < 0, {
+        frame: this.frameFor(s, def.emote, now, u.swing, def.cd, u.id),
+        rot, sx, sy, flash: now - m.hitAt < 110,
+      });
+      if (u.hp < u.maxHp) this.bar(x0 - 18, g - h - 10 + dy, 36, 4, u.hp / u.maxHp, this.side(u.owner));
     }
+    for (const id of this.seen.keys()) if (!alive.has(id)) this.seen.delete(id);
 
     this.drawAnims(state, now);
     this.drawMinimap(state);
   }
 
-  private drawSprite(s: Sprite | null, emote: string, cx: number, footY: number, h: number, flip: boolean, now: number, seed = 0) {
+  /**
+   * Which frame of an animation strip to show. Most emotes hold still and play their
+   * strip once per attack; ANIM marks the ones that loop all the time.
+   */
+  private frameFor(s: Sprite | null, emote: string, now: number, swing: number, cd: number, seed: number) {
+    if (!s || s.frames <= 1) return 0;
+    if ((ANIM[emote] ?? 'attack') === 'loop') return Math.floor(now / 66 + seed) % s.frames;
+    const playTicks = Math.max(6, Math.min(cd - 1, Math.round(s.frames * 2)));
+    return swing < playTicks ? Math.floor((swing / playTicks) * s.frames) : 0;
+  }
+
+  private drawSprite(
+    s: Sprite | null, emote: string, cx: number, footY: number, h: number, flip: boolean,
+    o: { frame?: number; rot?: number; sx?: number; sy?: number; flash?: boolean; now?: number } = {},
+  ) {
     const c = this.ctx;
     if (!s || !s.ready) {
       c.fillStyle = '#444';
@@ -195,11 +251,14 @@ export class Renderer {
       c.fillText(emote.slice(0, 6), cx, footY - h / 2);
       return;
     }
+    const frame = o.frame ?? (o.now !== undefined && (ANIM[emote] ?? 'attack') === 'loop' && s.frames > 1 ? Math.floor(o.now / 66) % s.frames : 0);
     const w = (s.frameW / s.h) * h;
     c.save();
     c.translate(cx, footY);
-    if (flip) c.scale(-1, 1);
-    c.drawImage(s.img, frameX(s, now, seed), 0, s.frameW, s.h, -w / 2, -h, w, h);
+    if (o.rot) c.rotate(o.rot);
+    c.scale((flip ? -1 : 1) * (o.sx ?? 1), o.sy ?? 1);
+    if (o.flash) c.filter = 'brightness(2.4)';
+    c.drawImage(s.img, frame * s.frameW, 0, s.frameW, s.h, -w / 2, -h, w, h);
     c.restore();
   }
 
@@ -229,7 +288,14 @@ export class Renderer {
         c.strokeRect(tx - 10, y - 10, 20, 20);
         continue;
       }
-      this.drawSprite(sprite(TURRETS[t.age]!.emote, p.look), TURRETS[t.age]!.emote, tx, y + 16, 34, who !== this.me, now, s);
+      const td = TURRETS[t.age]!;
+      const ts = sprite(td.emote, p.look);
+      // A turret's cd counts down from td.cd right after it fires.
+      const since = td.cd - t.cd;
+      const recoil = since < 6 ? Math.sin((since / 6) * Math.PI) : 0;
+      this.drawSprite(ts, td.emote, tx - recoil * 4 * (who === this.me ? 1 : -1), y + 16, 34, who !== this.me, {
+        frame: this.frameFor(ts, td.emote, now, since, td.cd, s), sy: 1 - recoil * 0.1,
+      });
     }
     this.bar(left + 6, g - height - 14, width - 12, 6, p.baseHp / p.baseMaxHp, this.side(who));
     c.fillStyle = COLORS.text;
@@ -256,7 +322,32 @@ export class Renderer {
         case 'shot': {
           const x0 = this.sx(a.from), x1 = this.sx(a.to);
           const y0 = a.slot === null ? g - 30 : this.slotY(a.slot), y1 = g - 24;
-          const x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * 18;
+          const look = a.look;
+          if (look?.kind === 'beam') {
+            c.globalAlpha = 1 - k;
+            c.strokeStyle = look.color;
+            c.lineWidth = 3 * (1 - k) + 1;
+            c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+            c.globalAlpha = 1;
+            break;
+          }
+          const x = x0 + (x1 - x0) * k;
+          if (look?.kind === 'bullet') {
+            const y = y0 + (y1 - y0) * k;
+            const back = Math.sign(x1 - x0) * 16;
+            c.strokeStyle = look.color;
+            c.lineWidth = 2;
+            c.beginPath(); c.moveTo(x - back, y); c.lineTo(x, y); c.stroke();
+            break;
+          }
+          const y = y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * 40;
+          if (look?.kind === 'throw') {
+            const emote = look.emote === 'team' ? this.teams[a.owner] : look.emote;
+            this.drawSprite(sprite(emote), emote, x, y + look.size / 2, look.size, x1 < x0, {
+              rot: look.spin ? k * Math.PI * 3 * Math.sign(x1 - x0) : 0, now,
+            });
+            break;
+          }
           c.fillStyle = this.side(a.owner);
           c.fillRect(x - 3, y - 3, 6, 6);
           break;
@@ -271,7 +362,9 @@ export class Renderer {
           break;
         case 'ghost':
           c.globalAlpha = 1 - k;
-          this.drawSprite(sprite(a.emote, a.look), a.emote, this.sx(a.x), g - k * 30, a.h, a.owner !== this.me, now);
+          this.drawSprite(sprite(a.emote, a.look), a.emote, this.sx(a.x) - k * 30 * (a.owner === this.me ? 1 : -1), g - Math.sin(k * Math.PI) * 30, a.h, a.owner !== this.me, {
+            rot: k * a.spin * 0.6, sy: 1 - k * 0.3,
+          });
           c.globalAlpha = 1;
           break;
         case 'flash':
@@ -287,7 +380,7 @@ export class Renderer {
           for (const d of a.drops) {
             const t = (a.t - d.delay) / 40;
             if (t < 0 || t > 1) continue;
-            this.drawSprite(s, a.emote, this.sx(d.x), -20 + t * (g + 20), 40, false, now);
+            this.drawSprite(s, a.emote, this.sx(d.x), -20 + t * (g + 20), 40, false, { now });
           }
           break;
         }
