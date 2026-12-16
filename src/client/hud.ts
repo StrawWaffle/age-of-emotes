@@ -115,22 +115,23 @@ export class Hud {
     r.ageUp.classList.toggle('ready', !r.ageUp.disabled);
     r.special.disabled = p.specialCd > 0;
     r.special.classList.toggle('ready', p.specialCd <= 0);
-    r.specialSub.textContent = p.specialCd > 0 ? `ready in ${Math.ceil(p.specialCd / TICK_HZ)}s` : 'ready';
+    r.specialSub.textContent = p.specialCd > 0 ? `${Math.ceil(p.specialCd / TICK_HZ)}s` : 'ready';
     r.holidays.forEach((b, i) => { b.disabled = refusal(state, this.me, { t: 'upgrade', holiday: HOLIDAYS[i]!.id }) !== null; });
 
-    // Queue: icons with the front one's progress.
+    // Queue: MAX_QUEUE fixed slots, so nothing around it moves as it fills and empties.
+    // The first slot shows its training progress.
     const q = p.queue.map((item) => unitDef(item).emote).join(',') + p.look;
+    const cells = r.queue.children as HTMLCollectionOf<HTMLElement>;
     if (r.queue.dataset.key !== q) {
       r.queue.dataset.key = q;
-      r.queue.replaceChildren(...p.queue.map((item) => emoteIcon(unitDef(item).emote, p.look, 24)));
-      if (p.queue.length) r.queue.append(h('div', { className: 'train' }, h('div')));
-      r.queue.append(h('span', { className: 'muted' }, `${p.queue.length}/${MAX_QUEUE}`));
+      for (let i = 0; i < MAX_QUEUE; i++) {
+        const item = p.queue[i];
+        cells[i]!.replaceChildren(...(item ? [emoteIcon(unitDef(item).emote, p.look, 22)] : []));
+        cells[i]!.classList.toggle('full', !!item);
+      }
     }
-    const bar = r.queue.querySelector<HTMLElement>('.train > div');
-    if (bar && p.queue[0]) {
-      const total = trainTicks(p.queue[0]);
-      bar.style.width = `${(1 - p.trainLeft / total) * 100}%`;
-    }
+    const bar = cells[0]!.querySelector<HTMLElement>('.train') ?? cells[0]!.appendChild(h('div', { className: 'train' }));
+    bar.style.width = p.queue[0] ? `${(1 - p.trainLeft / trainTicks(p.queue[0])) * 100}%` : '0%';
     r.slots.querySelectorAll<HTMLButtonElement>('button[data-slot]').forEach((b) => {
       const s = Number(b.dataset.slot);
       if (b.dataset.mode === 'buy') b.disabled = refusal(state, this.me, { t: 'turret', slot: s }) !== null;
@@ -155,8 +156,8 @@ export class Hud {
       b.addEventListener('click', () => this.send({ t: 'train', unit: i }));
       return b;
     });
-    const queue = h('div', { className: 'queue' });
-    const cancel = h('button', { type: 'button', title: 'Cancel the last one (Backspace)' }, 'Cancel');
+    const queue = h('div', { className: 'queue', title: 'Training queue' }, ...Array.from({ length: MAX_QUEUE }, () => h('span', { className: 'cell' })));
+    const cancel = h('button', { type: 'button', className: 'cancel', title: 'Cancel the last one (Backspace)', ariaLabel: 'Cancel the last one' }, '✕');
     cancel.addEventListener('click', () => this.send({ t: 'cancel' }));
     const wallet = h('div', { className: 'group wallet' }, h('h3', {}, 'Gold'), gold, h('div', { className: 'row' }, queue, cancel));
     const train = h('div', { className: 'group' }, h('h3', {}, `Emotes: ${age.name} era`), h('div', { className: 'btns' }, ...units));

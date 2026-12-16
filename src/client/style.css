@@ -84,6 +84,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .topbar .title { font-weight: 600; }
 .topbar button { min-height: 30px; padding: 4px 10px; }
 .clock { font-family: var(--mono); font-size: 16px; }
+#viewers { font-variant-numeric: tabular-nums; min-width: 13ch; }
 #viewers::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--live); margin-right: 6px; }
 
 .broadcast { display: flex; min-height: 0; }
@@ -109,10 +110,10 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 @keyframes shake { 20% { transform: translate(-3px, 1px); } 40% { transform: translate(3px, -1px); } 60% { transform: translate(-2px, 0); } 80% { transform: translate(2px, 1px); } }
 
 .goal { position: absolute; left: 10px; right: 10px; bottom: 8px; display: flex; align-items: center; gap: 10px; background: #000b; border-radius: 6px; padding: 4px 10px; font-size: 12px; pointer-events: none; }
-.goal .label { font-weight: 600; white-space: nowrap; }
+.goal .label { font-weight: 600; white-space: nowrap; width: 210px; flex: none; overflow: hidden; text-overflow: ellipsis; }
 .goal .track { flex: 1; height: 8px; background: #ffffff1f; border-radius: 4px; overflow: hidden; }
 .goal .fill { height: 100%; background: var(--gold); transition: width 200ms; }
-.goal .nums { font-family: var(--mono); white-space: nowrap; }
+.goal .nums { font-family: var(--mono); white-space: nowrap; min-width: 15ch; text-align: right; }
 .goal.ready { box-shadow: 0 0 0 2px var(--gold); }
 .goal.ready .label { color: var(--gold); }
 
@@ -135,13 +136,13 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .group { padding: 8px 10px 10px; border-right: 1px solid var(--border); }
 .group:last-child { flex: 1; border-right: 0; }
 .group h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); font-weight: 600; margin: 0 0 6px; }
-.wallet { min-width: 140px; }
+.wallet { width: 178px; flex: none; }
 .gold { display: block; font-size: 30px; font-weight: 800; color: var(--gold); line-height: 1; margin-bottom: 6px; font-family: var(--mono); }
 .wallet .row { gap: 6px; flex-wrap: nowrap; }
-.wallet button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+.wallet .cancel { min-height: 26px; width: 26px; padding: 0; justify-content: center; font-size: 12px; }
 .btns { display: flex; flex-wrap: wrap; gap: 6px; }
-.act { flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; padding: 6px 6px 5px; min-width: 74px; position: relative; background: var(--surface-2); border-color: var(--border-2); }
-.act .name { font-weight: 600; font-size: 13px; }
+.act { flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; padding: 6px 4px 5px; width: 84px; flex: none; position: relative; background: var(--surface-2); border-color: var(--border-2); }
+.act .name { font-weight: 600; font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .act .cost { color: var(--gold); font-size: 12px; font-family: var(--mono); }
 .act .key { position: absolute; top: 2px; left: 5px; font-size: 10px; color: var(--muted); font-family: var(--mono); }
 .act .sub { font-size: 11px; color: var(--muted); }
@@ -152,10 +153,10 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .role { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; padding: 0 5px; border-radius: 3px; background: #ffffff14; color: #d5d1de; }
 .role-ranged { background: #7fc8f833; color: var(--ranged); }
 .role-heavy { background: #e0a45833; color: var(--heavy); }
-.queue { display: flex; gap: 3px; align-items: center; min-height: 28px; }
-.queue .train { height: 4px; width: 46px; background: var(--surface-3); border-radius: 2px; overflow: hidden; }
-.queue .train > div { height: 100%; background: var(--me); }
-.queue .muted { font-family: var(--mono); font-size: 12px; }
+.queue { display: flex; gap: 3px; }
+.queue .cell { position: relative; width: 24px; height: 26px; border: 1px dashed var(--border-2); border-radius: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.queue .cell.full { border-style: solid; background: var(--surface-2); }
+.queue .train { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--me); }
 .slots { display: flex; gap: 6px; }
 .slot { width: 64px; flex-direction: column; gap: 2px; font-size: 11px; justify-content: center; }
 .slot .cost { color: var(--gold); font-family: var(--mono); }
@@ -174,16 +175,33 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
   .alert.in, .cam.shake, .combo-line.pop .combo, .age-up.ready { animation: none; }
 }
 
+/* Narrower screens: the volume sliders stay on the menu; the top bar keeps the mute button. */
+@media (max-width: 1100px) {
+  #audio-controls .vol { display: none; }
+}
+/* Chat goes under the controls, so the field and the buttons stay together on screen. */
 @media (max-width: 860px) {
-  .broadcast { flex-direction: column; }
-  .chat-col { width: auto; border-left: 0; border-top: 1px solid var(--border); }
-  .chat { position: static; height: 130px; }
+  .broadcast { display: contents; }
+  .stage { order: 1; }
+  .hud { order: 2; }
+  .chat-col { order: 3; width: auto; border-left: 0; border-top: 1px solid var(--border); }
+  .chat { position: static; height: 150px; }
 }
 @media (max-width: 600px) {
-  .act { min-width: 70px; }
+  .act { width: 76px; }
+  .wallet { width: auto; }
+  .goal .label { width: auto; flex: 0 1 auto; }
   #field { height: 44vh; }
   .cam { display: none; }
   .soon { font-size: 22px; }
+  .topbar { gap: 6px; padding: 4px 8px; }
+  .topbar .title { font-size: 13px; }
+  #viewers { display: none; }
+  .topbar button { min-height: 28px; padding: 2px 8px; font-size: 13px; }
+  .alert { top: 22px; padding: 6px 10px; gap: 8px; max-width: 80%; }
+  .alert strong { font-size: 14px; }
+  .alert small { display: none; }
+  .group { padding: 6px 8px 8px; }
 }
 
 /* ---- Sound: mute and volume (audio.ts) ---- */
