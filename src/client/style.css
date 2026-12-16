@@ -73,6 +73,15 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .go-card h2 { margin: 0; }
 .go-card p { margin: 0; }
 .big { font-size: 18px; padding: 10px 18px; justify-content: center; }
+.war { margin-top: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+.war h2 { margin: 0 0 10px; }
+.war-bar { display: flex; align-items: center; gap: 10px; }
+.war-side { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); white-space: nowrap; }
+.war-side b { font-family: Rubik, system-ui, sans-serif; }
+.war-track { flex: 1; height: 14px; border-radius: 7px; overflow: hidden; background: #3f8f4a; }
+.war-yee { height: 100%; background: #c9a227; transition: width 400ms; }
+.war-note { margin: 8px 0 0; font-size: 13px; }
+#online-status > span[aria-hidden] { vertical-align: middle; }
 .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 16px; }
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
 .how { margin: 0; padding-left: 18px; line-height: 1.5; color: #d5d1de; }

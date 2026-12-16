@@ -8,6 +8,7 @@ import { SESSION_COOKIE, SESSION_TTL_MS, createSession, endSession, finishLogin,
 import { openDb } from './db';
 import { loadEnv } from './env';
 import { Lobby } from './rooms';
+import { refreshTeam, warTally } from './team';
 
 const env = loadEnv();
 const db = openDb(env.DATA_DIR);
@@ -24,6 +25,9 @@ function setSession(c: Parameters<typeof setCookie>[0], token: string) {
 app.get('/api/health', (c) => c.json({ ok: true, ...lobby.stats }));
 
 app.get('/api/me', (c) => c.json({ user: userForSession(db, getCookie(c, SESSION_COOKIE)) }));
+
+/** The YEE vs PEPE war: online wins by team. */
+app.get('/api/war', (c) => c.json(warTally(db)));
 
 app.get('/api/auth/login', (c) => {
   const ret = c.req.query('return');
@@ -53,7 +57,7 @@ app.post('/api/auth/logout', (c) => {
 // Local testing without destiny.gg: pick any name. loadEnv refuses this in production.
 if (env.DEV_LOGIN === '1') {
   const DevName = z.string().regex(/^[A-Za-z0-9_]{3,20}$/);
-  app.get('/api/auth/dev', (c) => {
+  app.get('/api/auth/dev', async (c) => {
     const ret = c.req.query('return') ?? env.SITE_ORIGIN;
     const name = DevName.safeParse(c.req.query('name'));
     if (!name.success) {
@@ -61,7 +65,9 @@ if (env.DEV_LOGIN === '1') {
         <form style="font-family:monospace;padding:24px">Dev sign-in name (3–20 letters/digits):
         <input name="name" autofocus> <input type="hidden" name="return" value="${ret.replace(/"/g, '&quot;')}"><button>Sign in</button></form>`);
     }
-    setSession(c, createSession(db, `dev:${name.data.toLowerCase()}`, name.data));
+    const id = `dev:${name.data.toLowerCase()}`;
+    setSession(c, createSession(db, id, name.data));
+    await refreshTeam(db, env.CHAT_ARCHIVE_URL, { id, name: name.data });
     return c.redirect(ret.startsWith(env.SITE_ORIGIN) ? ret : env.SITE_ORIGIN);
   });
 }

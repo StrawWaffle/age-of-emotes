@@ -5,10 +5,10 @@ import '@fontsource/rubik/latin-800.css';
 import './style.css';
 import { createCpu, type Difficulty } from '../sim/ai';
 import { AGES, SPECIALS, TICK_HZ, TURRETS } from '../sim/roster';
-import type { Command, GameState, PlayerIndex } from '../sim/schema';
+import type { Command, DggTeam, GameState, PlayerIndex } from '../sim/schema';
 import { newGame, step } from '../sim/sim';
-import { Hud } from './hud';
-import { Online, fetchMe, loginUrl } from './online';
+import { Hud, emoteIcon } from './hud';
+import { Online, fetchMe, fetchWar, loginUrl } from './online';
 import { Renderer } from './render';
 import { preload } from './sprites';
 import { Stream, type StreamEls } from './stream';
@@ -49,6 +49,28 @@ function showGame() {
 function clock(tick: number) {
   const s = Math.floor(tick / TICK_HZ);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** 'yee' -> 'YEE': a chatter's team as the emote their side throws. */
+function teamEmote(t: DggTeam): Team | null {
+  return t === 'yee' ? 'YEE' : t === 'pepe' ? 'PEPE' : null;
+}
+
+/** The war meter on the menu: online wins by team. */
+async function showWar() {
+  const war = await fetchWar();
+  const el = $('war');
+  if (!war) { el.hidden = true; return; }
+  const total = war.yee + war.pepe;
+  const yeeShare = total ? war.yee / total : 0.5;
+  el.querySelector<HTMLElement>('.war-yee')!.style.width = `${yeeShare * 100}%`;
+  el.querySelector<HTMLElement>('.war-n-yee')!.textContent = war.yee.toLocaleString();
+  el.querySelector<HTMLElement>('.war-n-pepe')!.textContent = war.pepe.toLocaleString();
+  el.querySelector<HTMLElement>('.war-note')!.textContent = total
+    ? `Online wins by team. ${war.yee === war.pepe ? 'Dead even.' : `${war.yee > war.pepe ? 'YEE' : 'PEPE'} leads.`}`
+    : 'No online wins yet. Every online win counts for the winner\'s team.';
+  el.querySelectorAll<HTMLElement>('[data-emote]').forEach((n) => n.replaceChildren(emoteIcon(n.dataset.emote!, null, 28)));
+  el.hidden = false;
 }
 
 function streamEls(): StreamEls {
@@ -188,14 +210,16 @@ function finish(text: string, again: (() => void) | null) {
 }
 
 /** Online: the server runs the sim; this page shows its snapshots and sends commands. */
-function playOnline(online: Online, you: PlayerIndex, names: [string, string]) {
+function playOnline(online: Online, you: PlayerIndex, names: [string, string], dggTeams: [DggTeam, DggTeam]) {
   showGame();
-  // Online, the first seat throws PEPE and the second YEE (seats are a coin flip).
-  const renderer = new Renderer($<HTMLCanvasElement>('field'), you, ['PEPE', 'YEE']);
+  // Each side throws its player's team emote. Without a team, the first seat throws
+  // PEPE and the second YEE (seats are a coin flip).
+  const sides: [Team, Team] = [teamEmote(dggTeams[0]) ?? 'PEPE', teamEmote(dggTeams[1]) ?? 'YEE'];
+  const renderer = new Renderer($<HTMLCanvasElement>('field'), you, sides);
   preload(EXTRA_EMOTES);
   const hud = new Hud($('hud'), you, (cmd) => online.send({ t: 'cmd', cmd }), toast);
   $('names').textContent = `${names[you]} vs ${names[you === 0 ? 1 : 0]}`;
-  const stream = new Stream(streamEls(), you, ['PEPE', 'YEE'], names);
+  const stream = new Stream(streamEls(), you, sides, names);
   const cues = new Cues(you);
   let ended = false;
   hud.onTaunt = (n) => online.send({ t: 'taunt', n });
@@ -261,10 +285,15 @@ async function setupOnline() {
     $('online-login').hidden = false;
     return;
   }
-  status.textContent = `Signed in as ${me.name}.`;
+  const mine = teamEmote(me.team);
+  status.replaceChildren(`Signed in as ${me.name}. `, ...(mine
+    ? ['Chat says you are ', emoteIcon(mine, null, 22), ` Team ${mine}.`]
+    : ['Chat says you are on neither team.']));
+  status.title = 'From how often you said yee or pepe in Destiny chat over the last 12 months (3 out of 4 picks a side).';
+  if (mine) $<HTMLSelectElement>('team').value = mine;
   $('online-actions').hidden = false;
   const online = new Online();
-  online.onStart = (you, names) => playOnline(online, you, names);
+  online.onStart = (you, names, teams) => playOnline(online, you, names, teams);
   online.onStatus = (msg) => { status.textContent = msg; };
   online.onError = (msg) => toast(msg);
   $('find-match').onclick = () => online.send({ t: 'queue' });
@@ -286,6 +315,7 @@ $('play-cpu').onclick = () => playCpu($<HTMLSelectElement>('difficulty').value a
 $('leave').onclick = showMenu;
 $('result-menu').onclick = showMenu;
 void setupOnline();
+void showWar();
 
 // ?cpu=easy|normal|hard starts a CPU game straight away (handy for testing).
 // &auto=1 lets a CPU play your side, &ff=<seconds> skips ahead.

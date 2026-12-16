@@ -12,6 +12,12 @@ const EnvSchema = z.object({
   DGG_REDIRECT_URI: z.string().url().optional(),
   /** https://www.destiny.gg, or dgg-radio's dev/dgg-oauth stand-in for local tests. */
   DGG_ORIGIN: z.string().url().default('https://www.destiny.gg'),
+  /**
+   * The StrawWaffle chat archive's API, for YEE/PEPE teams (server/team.ts). On the
+   * homeserver it's http://dgg-archive:8000 on the shared dgg-archive-chat network;
+   * locally the tailnet port works. Blank: nobody gets a team.
+   */
+  CHAT_ARCHIVE_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
   /** Local only: sign in with any name, no destiny.gg. Refused in production. */
   DEV_LOGIN: z.enum(['0', '1']).default('0'),
 });

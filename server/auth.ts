@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { PublicUser } from '../src/sim/schema';
 import type { Db } from './db';
 import type { Env } from './env';
+import { refreshTeam } from './team';
 
 export const SESSION_COOKIE = 'aoe_session';
 const LOGIN_TTL_MS = 5 * 60 * 1000;
@@ -75,7 +76,9 @@ export async function finishLogin(db: Db, env: Env, code: string, state: string)
   const info = UserInfo.safeParse(await ir.json().catch(() => null));
   if (!ir.ok || !info.success) throw new Error('destiny.gg returned an unexpected profile.');
 
-  return { session: createSession(db, info.data.userId, info.data.nick), returnTo: row.return_to };
+  const session = createSession(db, info.data.userId, info.data.nick);
+  await refreshTeam(db, env.CHAT_ARCHIVE_URL, { id: info.data.userId, name: info.data.nick });
+  return { session, returnTo: row.return_to };
 }
 
 export function createSession(db: Db, userId: string, name: string) {
@@ -91,10 +94,10 @@ export function createSession(db: Db, userId: string, name: string) {
 
 export function userForSession(db: Db, sessionToken: string | undefined): PublicUser | null {
   if (!sessionToken) return null;
-  const row = db.prepare(`SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id
+  const row = db.prepare(`SELECT u.id, u.name, u.team FROM sessions s JOIN users u ON u.id = s.user_id
                           WHERE s.token_hash = ? AND s.expires_at > ?`).get(sha256Hex(sessionToken), Date.now()) as
-    { id: string; name: string } | undefined;
-  return row ? { id: row.id, name: row.name } : null;
+    { id: string; name: string; team: string | null } | undefined;
+  return row ? { id: row.id, name: row.name, team: row.team === 'yee' || row.team === 'pepe' ? row.team : null } : null;
 }
 
 export function endSession(db: Db, sessionToken: string | undefined) {

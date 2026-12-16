@@ -91,14 +91,16 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
 ]);
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
 
-export type PublicUser = { id: string; name: string };
+/** A destiny.gg chatter's side in the YEE vs PEPE feud, or none. */
+export type DggTeam = 'yee' | 'pepe' | null;
+export type PublicUser = { id: string; name: string; team: DggTeam };
 
 export type ServerMessage =
   | { t: 'hello'; user: PublicUser }
   | { t: 'queued' }
   | { t: 'hosted'; code: string }
   | { t: 'error'; message: string }
-  | { t: 'start'; you: PlayerIndex; names: [string, string] }
+  | { t: 'start'; you: PlayerIndex; names: [string, string]; teams: [DggTeam, DggTeam] }
   | { t: 'state'; state: GameState }
   | { t: 'taunt'; who: PlayerIndex; n: number }
   | { t: 'end'; winner: PlayerIndex; reason: 'base' | 'surrender' | 'disconnect' };

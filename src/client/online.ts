@@ -1,4 +1,4 @@
-import type { ClientMessage, GameState, PlayerIndex, PublicUser, ServerMessage } from '../sim/schema';
+import type { ClientMessage, DggTeam, GameState, PlayerIndex, PublicUser, ServerMessage } from '../sim/schema';
 
 /** Where the game server is: same origin in development (Vite proxies), its own host in production. */
 const API = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
@@ -26,7 +26,7 @@ export async function fetchMe(): Promise<PublicUser | null | 'offline'> {
 export class Online {
   private ws: WebSocket | null = null;
   private outbox: ClientMessage[] = [];
-  onStart: ((you: PlayerIndex, names: [string, string]) => void) | null = null;
+  onStart: ((you: PlayerIndex, names: [string, string], teams: [DggTeam, DggTeam]) => void) | null = null;
   onState: ((s: GameState) => void) | null = null;
   onEnd: ((winner: PlayerIndex, reason: string) => void) | null = null;
   onTaunt: ((who: PlayerIndex, n: number) => void) | null = null;
@@ -50,7 +50,7 @@ export class Online {
           this.onStatus?.(`Room ${m.code}. Send your friend this code or ${link.toString()}`);
           break;
         }
-        case 'start': this.onStart?.(m.you, m.names); break;
+        case 'start': this.onStart?.(m.you, m.names, m.teams); break;
         case 'state': this.onState?.(m.state); break;
         case 'end': this.onEnd?.(m.winner, m.reason); break;
         case 'taunt': this.onTaunt?.(m.who, m.n); break;
@@ -64,5 +64,15 @@ export class Online {
     if (!this.ws) this.connect();
     if (this.ws && this.ws.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
     else this.outbox.push(m);
+  }
+}
+
+/** The YEE vs PEPE war: online wins by team, or null when the server can't be reached. */
+export async function fetchWar(): Promise<{ yee: number; pepe: number } | null> {
+  try {
+    const r = await fetch(`${API}/api/war`, { credentials: 'include' });
+    return r.ok ? ((await r.json()) as { yee: number; pepe: number }) : null;
+  } catch {
+    return null;
   }
 }

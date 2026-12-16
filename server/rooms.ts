@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { TICK_HZ } from '../src/sim/roster';
-import { ClientMessageSchema, type Command, type Fx, type PlayerIndex, type PublicUser, type ServerMessage } from '../src/sim/schema';
+import { ClientMessageSchema, type Command, type DggTeam, type Fx, type PlayerIndex, type PublicUser, type ServerMessage } from '../src/sim/schema';
 import { newGame, step } from '../src/sim/sim';
 import type { Db } from './db';
 
@@ -33,7 +33,7 @@ class Room {
 
   constructor(readonly players: [Conn, Conn], private db: Db, private onEnd: (r: Room) => void) {
     const names: [string, string] = [players[0].user.name, players[1].user.name];
-    players.forEach((p, i) => send(p.ws, { t: 'start', you: i as PlayerIndex, names }));
+    players.forEach((p, i) => send(p.ws, { t: 'start', you: i as PlayerIndex, names, teams: this.teams() }));
     // Ticks are paced off the wall clock so a slow interval doesn't slow the game down.
     this.timer = setInterval(() => this.catchUp(), 1000 / TICK_HZ / 2);
   }
@@ -56,6 +56,8 @@ class Room {
     }
     if (this.state.winner !== null) this.end(this.state.winner, 'base');
   }
+
+  teams(): [DggTeam, DggTeam] { return [this.players[0].user.team, this.players[1].user.team]; }
 
   indexOf(userId: string): PlayerIndex | -1 {
     return this.players[0].user.id === userId ? 0 : this.players[1].user.id === userId ? 1 : -1;
@@ -84,7 +86,7 @@ class Room {
     if (t) clearTimeout(t);
     this.dropTimers[who] = null;
     this.players[who] = { ...this.players[who], ws };
-    send(ws, { t: 'start', you: who, names: [this.players[0].user.name, this.players[1].user.name] });
+    send(ws, { t: 'start', you: who, names: [this.players[0].user.name, this.players[1].user.name], teams: this.teams() });
   }
 
   end(winner: PlayerIndex, reason: 'base' | 'surrender' | 'disconnect') {
@@ -93,8 +95,10 @@ class Room {
     clearInterval(this.timer);
     this.dropTimers.forEach((t) => t && clearTimeout(t));
     for (const p of this.players) send(p.ws, { t: 'end', winner, reason });
-    this.db.prepare('INSERT INTO matches (p0, p1, winner, reason, ticks, ended_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(this.players[0].user.id, this.players[1].user.id, winner, reason, this.state.tick, Date.now());
+    // The war counts wins over the other side or over the teamless, not PEPE beating PEPE.
+    const [wt, lt] = [this.players[winner].user.team, this.players[winner === 0 ? 1 : 0].user.team];
+    this.db.prepare('INSERT INTO matches (p0, p1, winner, reason, ticks, ended_at, winner_team) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(this.players[0].user.id, this.players[1].user.id, winner, reason, this.state.tick, Date.now(), wt && wt !== lt ? wt : null);
     this.onEnd(this);
   }
 }
