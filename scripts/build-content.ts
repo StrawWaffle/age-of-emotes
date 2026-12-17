@@ -134,8 +134,18 @@ function windowOf(name: string, file: string, imgW: number): Window | null {
   }
   const w = Number(/^(\d+)px/.exec(props.width ?? '')?.[1] ?? 0);
   const x = -Number(/^(-?\d+)px/.exec(props['background-position'] ?? '0px')?.[1] ?? 0);
-  if (!w || w >= imgW) return null;
   const anim = props.animation && props.animation !== 'none' ? props.animation : '';
+  // Newer CSS plays only part of the strip, from --start to --end (BINGQILIN: 90 frames of
+  // 32 px, then a wider version only shown on one user's messages).
+  const start = -Number(/^(-?\d+)px/.exec(props['--start'] ?? '')?.[1] ?? NaN);
+  const end = -Number(/^(-?\d+)px/.exec(props['--end'] ?? '')?.[1] ?? NaN);
+  if (w && end > start && end - start < imgW && (end - start) % w === 0) {
+    const steps = Number(/steps\((\d+)/.exec(anim)?.[1] ?? 0);
+    const dur = /(?<![\w-])(\d*\.?\d+)(m?s)\b/.exec(anim);
+    const ms = steps && dur ? clampMs((Number(dur[1]) * (dur[2] === 's' ? 1000 : 1)) / steps) : undefined;
+    return { cell: w, x: start, w, frames: (end - start) / w, ...(ms ? { ms } : {}) };
+  }
+  if (!w || w >= imgW) return null;
   const animName = /^([\w-]+)/.exec(anim)?.[1];
   if (animName) {
     const kf = new RegExp(`@keyframes\\s+${animName}\\s*\\{((?:[^{}]*\\{[^}]*\\})*)\\s*\\}`).exec(css)?.[1] ?? '';

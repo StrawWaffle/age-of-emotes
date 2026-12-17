@@ -205,8 +205,9 @@ Your own card sits across from it, top left. **Your card** on the menu
 game, and a background from a fixed list; there are no uploads. Signed in, it's your
 destiny.gg profile with those picks, saved on the server and shown to whoever meets your
 line; signed out it stays in the browser. Each run has a **team name** of two words from
-the lists in `src/sim/run-names.ts`, drawn from the seed at first; tap it at the top right
-of the shop to pick another (the `name` action, sent with the turn like any other move).
+the lists in `src/sim/run-names.ts`, picked like in Super Auto Pets: the first End turn of a
+run asks for it, with the seed's pick as a suggestion, and it stays for the run (the
+`name` action, sent with the turn like any other move).
 
 Fullscreen on a phone, Android shows its bars for a few seconds on an edge swipe and
 Chrome shrinks the page meanwhile; `src/client/viewport.ts` keeps the game at full size

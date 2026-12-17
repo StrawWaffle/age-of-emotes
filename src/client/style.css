@@ -1134,13 +1134,8 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
   opacity: 0.16; transform: rotate(-12deg); pointer-events: none;
 }
 
-/* The team name, last in the shop's top bar: tap it to pick another. */
-.vod-top .team-name {
-  margin-left: auto; min-height: 30px; padding: 0 4px; border: 0; background: none; box-shadow: none;
-  font-family: var(--hand); font-size: 20px; color: var(--me-ink);
-  text-decoration: underline dotted; text-underline-offset: 4px; cursor: pointer;
-}
-.vod-top .team-name:disabled { cursor: default; text-decoration: none; }
+/* The team name, last in the shop's top bar (picked before the first battle). */
+.vod-top .team-name { margin-left: auto; font-family: var(--hand); font-size: 20px; color: var(--me-ink); }
 .paper-dialog .rename .row { display: flex; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
 .paper-dialog .rename select { font: inherit; font-size: 18px; padding: 4px 6px; border: 2px solid var(--ink); border-radius: 6px; background: var(--card); color: var(--ink); }
 

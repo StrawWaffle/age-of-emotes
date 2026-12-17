@@ -67,14 +67,13 @@
  },
  "BINGQILIN": {
   "1": {
-   "file": "691926a52c4e6.avif",
-   "w": 6390,
+   "file": "691926a52c4e6-0-32x90.png",
+   "w": 2880,
    "h": 32,
    "frameW": 32,
-   "frames": 200,
+   "frames": 90,
    "ms": 33,
-   "credit": "Igor",
-   "still": 62
+   "credit": "Igor"
   },
   "2": {
    "file": "61b4e2366fee4.png",
@@ -869,14 +868,14 @@
  },
  "RaveDoge": {
   "1": {
-   "file": "691ca3249d701.avif",
-   "w": 2700,
+   "file": "691ca3249d701-0-50x27.png",
+   "w": 1350,
    "h": 34,
    "frameW": 50,
-   "frames": 54,
+   "frames": 27,
    "ms": 60,
    "credit": "Igor",
-   "still": 7
+   "still": 1
   },
   "2": {
    "file": "61a809939f9a0.png",

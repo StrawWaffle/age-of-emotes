@@ -547,6 +547,8 @@ export class VodScreen {
   private fight() {
     if (this.phase !== 'shop' || this.run.over || this.busy) return;
     if (this.run.team.every((u) => !u)) { this.toast('Put at least one emote in your line first.'); return; }
+    // Like Super Auto Pets, the team is named on the way into its first battle.
+    if (this.run.round === 1 && !this.run.name) { this.nameTeam(); return; }
     this.pick = null;
     this.hidePop();
     // Ending the turn finishes this round's tips, read or not.
@@ -823,9 +825,11 @@ export class VodScreen {
     this.draw();
   }
 
-  /** Pick the team's name: a word from each list, or a shuffle. Sent with the turn's moves. */
-  private renameTeam() {
-    if (this.phase !== 'shop' || this.run.over) return;
+  /**
+   * Name the team before its first battle: a word from each list (a suggestion from the
+   * seed to start), or a shuffle. Sent with the turn's moves. Closing it stays in the shop.
+   */
+  private nameTeam() {
     const [a0, b0] = this.run.name ?? seedName(this.run.seed);
     const sel = (words: readonly string[], at: number, label: string) => {
       const s = document.createElement('select');
@@ -840,12 +844,12 @@ export class VodScreen {
       first.value = String(Math.floor(Math.random() * RUN_FIRST.length));
       second.value = String(Math.floor(Math.random() * RUN_SECOND.length));
     };
-    const save = h('button', { type: 'submit', className: 'primary', textContent: 'Save' });
+    const save = h('button', { type: 'submit', className: 'primary', textContent: 'Fight!' });
     const form = document.createElement('form');
     form.className = 'rename';
     const row = (...kids: HTMLElement[]) => { const r = document.createElement('div'); r.className = 'row'; r.append(...kids); return r; };
-    form.append(row(first, second), row(shuffle, save), h('p', { className: 'small' }, 'Players who meet your line see it on your card.'));
-    const d = paperDialog('Team name', form);
+    form.append(row(first, second), row(shuffle, save), h('p', { className: 'small' }, 'It stays for the whole run. Players who meet your line see it on your card.'));
+    const d = paperDialog('Name your team', form);
     form.onsubmit = (e) => {
       e.preventDefault();
       const a: VodAction = { t: 'name', a: Number(first.value), b: Number(second.value) };
@@ -853,8 +857,8 @@ export class VodScreen {
       if (vodApply(this.run, a)) return;
       this.online?.log.push(a);
       this.persist();
-      this.draw();
       audio.sfx('pen');
+      this.fight();
     };
   }
 
@@ -1078,8 +1082,8 @@ export class VodScreen {
       stat('lives', 'Lives', `${shown.lives}`, `${shown.lives} of ${VOD_LIVES} lives left`, TIPS.lives),
       stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`, TIPS.wins),
       ...(watching ? [] : [stat('gold', 'Gold', `${shown.gold}`, `${shown.gold} gold`, TIPS.gold)]),
-      // The team's name; tap it in the shop to pick another.
-      ...(watching ? [] : [h('button', { type: 'button', className: 'team-name', textContent: runName(run), title: 'Rename your team', disabled: !!run.over, onclick: () => this.renameTeam() })]),
+      // The team's name, once it's been picked before the first battle.
+      ...(watching || !run.name ? [] : [h('span', { className: 'team-name' }, runName(run))]),
     );
 
     if (!watching) this.drawBoard();
