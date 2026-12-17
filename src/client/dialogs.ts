@@ -65,7 +65,27 @@ export function openPatchNotes() {
   try { localStorage.setItem(SEEN_KEY, String(VOD_RULES)); } catch { /* private mode */ }
   paperDialog('Patch notes', ...PATCHES.map((p) => el('section', {},
     el('h3', { textContent: `Rules ${p.rules} \u00b7 ${p.date}` }),
-    el('ul', {}, ...p.notes.map((n) => el('li', { textContent: n }))))));
+    el('ul', { className: 'notes' }, ...noteItems(p.notes)))));
+}
+
+/** Notes as list items. "Stronger:", "Weaker:" and "Items:" notes become a marked heading
+ *  (one for a run of the same kind) with each sentence on its own line. */
+function noteItems(notes: string[]) {
+  const out: HTMLLIElement[] = [];
+  let last = null as { label: string; list: HTMLUListElement } | null;
+  for (const n of notes) {
+    const m = /^(Stronger|Weaker|Items):\s*(.*)$/.exec(n);
+    if (!m) { out.push(el('li', { textContent: n })); last = null; continue; }
+    const label = m[1]!;
+    if (last?.label !== label) {
+      const kind = label.toLowerCase();
+      const mark = kind === 'stronger' ? '\u25b2' : kind === 'weaker' ? '\u25bc' : '\u25c6';
+      last = { label, list: el('ul') };
+      out.push(el('li', { className: `change ${kind}` }, el('b', {}, el('span', { className: 'mark', ariaHidden: 'true' }, mark), ` ${label}`), last.list));
+    }
+    for (const l of m[2]!.split(/(?<=\.)\s+(?=[A-Z])/)) last.list.append(el('li', { textContent: l }));
+  }
+  return out;
 }
 
 /** Shows the notes once after a new patch. A first visit just remembers the current one. */

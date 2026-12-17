@@ -709,7 +709,7 @@ button.link:hover:not(:disabled), .vod button.link:hover:not(:disabled), .menu b
 .paper-dialog h2 { margin: 0 32px 10px 0; font-weight: 400; font-size: 30px; line-height: 1; }
 .paper-dialog h3 { margin: 12px 0 4px; font-weight: 400; font-size: 21px; }
 .paper-dialog ul { margin: 0; padding-left: 20px; }
-.paper-dialog .close { position: absolute; top: 10px; right: 12px; width: 34px; height: 34px; padding: 0; font-size: 22px; line-height: 1; }
+.paper-dialog .close { position: absolute; top: 10px; right: 12px; width: 40px; height: 40px; min-width: 0; padding: 0; display: grid; place-items: center; font-family: var(--num); font-size: 26px; line-height: 1; }
 .paper-dialog .kinds { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 8px; }
 .paper-dialog .kinds label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .paper-dialog input[type=radio] { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; accent-color: var(--go); }
@@ -825,3 +825,13 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 }
 .fig.ghost.offer { background: var(--note); border-color: transparent; border-radius: 2px; }
 .fig.ghost.offer.item { background: var(--note-item); }
+
+/* Numbers in ability text in the number font; patch notes as marked lists. */
+.vod-pop .ability .n, .vod-bar .pickinfo .n { font-family: var(--num); font-size: 0.86em; font-weight: 500; letter-spacing: -0.01em; }
+.paper-dialog .notes > li { margin: 4px 0; }
+.paper-dialog .notes > li.change { list-style: none; margin-left: -20px; }
+.paper-dialog .notes li.change > b { font-weight: 400; font-size: 19px; }
+.paper-dialog .notes li.change ul { padding-left: 22px; }
+.paper-dialog .notes .mark { display: inline-block; width: 16px; font-size: 13px; }
+.paper-dialog .notes .stronger .mark { color: var(--me-ink); }
+.paper-dialog .notes .weaker .mark { color: var(--them-ink); }

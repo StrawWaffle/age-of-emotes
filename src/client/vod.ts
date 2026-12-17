@@ -897,13 +897,13 @@ export class VodScreen {
     if (!p) return box;
     if (p.k === 'item') {
       if (!run.item) return box;
-      box.append(h('b', {}, run.item.id), ' ', h('span', {}, itemDef(run.item.id).text));
+      box.append(h('b', {}, run.item.id), ' ', h('span', {}, ...numbered(itemDef(run.item.id).text)));
       return box;
     }
     const u = p.k === 'slot' ? run.team[p.i] : run.shop[p.i] && { ...run.shop[p.i]!, copies: 1, item: null, atk: 0, hp: 0, copy: null };
     if (!u) return box;
     const st = unitStats(u);
-    box.append(h('b', {}, u.emote), ' ', h('span', { className: 'badge atk' }, String(st.atk)), h('span', { className: 'badge hp' }, String(st.hp)), ' ', h('span', {}, vodDef(u.emote).text));
+    box.append(h('b', {}, u.emote), ' ', h('span', { className: 'badge atk' }, String(st.atk)), h('span', { className: 'badge hp' }, String(st.hp)), ' ', h('span', {}, ...numbered(vodDef(u.emote).text)));
     box.title = vodDef(u.emote).text;
     return box;
   }
@@ -967,7 +967,7 @@ export class VodScreen {
     } else {
       const u = src.k === 'slot' ? run.team[src.i] : run.shop[src.i] && { ...run.shop[src.i]!, copies: 1, item: null, atk: 0, hp: 0, copy: null };
       if (!u) return;
-      body = popUnit(u, src.k === 'offer');
+      body = popUnit(u, src.k === 'offer', run.round);
     }
     pop.replaceChildren(...body);
     pop.hidden = false;
@@ -1588,18 +1588,31 @@ function snapshot(run: VodRun): Snap {
   return { gold: run.gold, team: run.team.map((u) => (u ? { emote: u.emote, copies: u.copies, ...unitStats(u) } : null)) };
 }
 
+/** Text with its numbers ("+1/+1", "3", "1/2/3") set in the number font, whose 4 and 1 read clearly. */
+export function numbered(text: string): (Node | string)[] {
+  const out: (Node | string)[] = [];
+  let at = 0;
+  for (const m of text.matchAll(/[+\u2212-]?\d+(?:\/[+\u2212-]?\d+)*/g)) {
+    if (m.index! > at) out.push(text.slice(at, m.index));
+    out.push(h('span', { className: 'n' }, m[0]));
+    at = m.index! + m[0].length;
+  }
+  if (at < text.length) out.push(text.slice(at));
+  return out;
+}
+
 /** An ability's text with its trigger in bold, plus what the keywords in it mean. */
 function abilityText(text: string): HTMLElement[] {
   const m = /^([^:]{2,40}):\s*(.*)$/.exec(text);
   const p = h('p', { className: 'ability' });
-  if (m) p.append(h('b', {}, `${m[1]}:`), ` ${m[2]}`);
-  else p.append(text);
+  if (m) p.append(h('b', {}, `${m[1]}:`), ' ', ...numbered(m[2]!));
+  else p.append(...numbered(text));
   const words = KEYWORDS.filter(([re]) => re.test(text));
   if (!words.length) return [p];
   return [p, h('ul', { className: 'gloss' }, ...words.map(([, name, mean]) => h('li', {}, h('b', {}, name), `: ${mean}.`)))];
 }
 
-function popUnit(u: VodUnit, offer: boolean): HTMLElement[] {
+function popUnit(u: VodUnit, offer: boolean, round = 1): HTMLElement[] {
   const d = vodDef(u.emote);
   const st = unitStats(u);
   const level = levelOf(u.copies);
@@ -1620,9 +1633,9 @@ function popUnit(u: VodUnit, offer: boolean): HTMLElement[] {
       : h('p', { className: 'extra' }, h('b', {}, 'Duo: '), 'stands stronger next to one other emote. Find out which in a battle.'));
   }
   const next = level === 1 ? 3 : level === 2 ? 6 : null;
-  out.push(h('p', { className: 'foot' }, offer
-    ? `${BUY_COST} gold. Put it on the same emote to merge: 3 copies make level 2, 6 make level 3.`
-    : next ? `Level ${level}: ${u.copies}/${next} copies to level ${level + 1}. Sells for ${level}.` : `Level 3, the most. Sells for 3.`));
+  // How merging works is said in the first two rounds; after that the shop card is just the emote.
+  if (offer && round <= 2) out.push(h('p', { className: 'foot' }, `${BUY_COST} gold. Put it on the same emote to merge: 3 copies make level 2, 6 make level 3.`));
+  else if (!offer) out.push(h('p', { className: 'foot' }, next ? `Level ${level}: ${u.copies}/${next} copies to level ${level + 1}. Sells for ${level}.` : `Level 3, the most. Sells for 3.`));
   return out;
 }
 
