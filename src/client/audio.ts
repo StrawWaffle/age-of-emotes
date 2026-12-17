@@ -250,6 +250,36 @@ class AudioSystem {
     });
   }
 
+  /**
+   * Plays voice clips one after another (`gap` seconds between), e.g. the battle intro's
+   * team names: paths under audio/voice/ without .mp3. Missing clips are left out.
+   * With `all`, nothing plays unless every clip is there. Resolves to how long it takes
+   * in all (0 when muted or nothing plays).
+   */
+  async voiceSequence(ids: string[], gap = 0.25, all = false): Promise<number> {
+    if (!this.ctx || this.settings.muted) return 0;
+    const bufs = await Promise.all(ids.map((id) => {
+      let p = this.voices.get(id);
+      if (!p) { p = this.fetchBuffer(`${import.meta.env.BASE_URL}audio/voice/${id}.mp3`); this.voices.set(id, p); }
+      return p;
+    }));
+    const ctx = this.ctx;
+    if (!ctx || (all && bufs.some((b) => !b))) return 0;
+    let at = ctx.currentTime + 0.05;
+    const start = at;
+    for (const buf of bufs) {
+      if (!buf) continue;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.voiceBus);
+      src.start(at);
+      at += buf.duration + gap;
+    }
+    const total = at - start;
+    if (total > gap) { this.voiceBusyUntil = at + 0.2; this.duck(total, 0.55); }
+    return Math.max(0, total - gap);
+  }
+
   // ---- effects -------------------------------------------------------------------
 
   /** `pan` from -1 (left of the screen) to 1 (right); `age` picks the era's flavour. */

@@ -1168,3 +1168,40 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
   .card-editor { grid-template-columns: 1fr; }
   .card-editor .photo-picks { max-height: 40dvh; }
 }
+
+/* The lineup before the first blow (showLineup in vod.ts): both cards in full, the team names large. */
+.vod-lineup {
+  position: absolute; inset: 0 0 auto 0; z-index: 3; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 0 18px;
+  padding: 18px 24px 0; cursor: pointer; animation: lineup-in 260ms ease-out;
+}
+.vod-lineup[hidden] { display: none; }
+.vod-lineup.out { animation: lineup-out 240ms ease-in forwards; }
+@keyframes lineup-in { from { opacity: 0; transform: translateY(-10px); } }
+@keyframes lineup-out { to { opacity: 0; transform: translateY(-10px); } }
+.vod-lineup .side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.vod-lineup .side.vod-me { align-items: flex-start; }
+.vod-lineup .side.them { align-items: flex-end; }
+.vod-lineup .big-name { font-family: var(--hand); font-size: clamp(28px, 4.2vw, 52px); line-height: 1; font-weight: 400; background: var(--mark); padding: 2px 10px; border-radius: 4px; }
+.vod-lineup .side.vod-me .big-name { color: var(--me-ink); transform: rotate(-2deg); }
+.vod-lineup .side.them .big-name { color: var(--them-ink); transform: rotate(1.5deg); }
+.vod-lineup .vod-foe { position: relative; top: auto; right: auto; left: auto; width: min(300px, 100%); font-size: 17px; }
+.vod-lineup .vs { align-self: center; margin-top: 30px; font-family: var(--hand); font-size: clamp(34px, 5vw, 64px); color: var(--ink); }
+.vod-lineup .hint { align-self: end; justify-self: center; margin: 0; padding: 2px 8px; background: var(--paper); color: var(--soft); font-size: 16px; }
+@media (max-height: 520px) {
+  .vod-lineup { padding: 8px 12px 0; }
+  .vod-lineup .vod-foe .bio, .vod-lineup .vod-foe .sig { display: none; }
+  .vod-lineup .big-name { font-size: 28px; }
+  .vod-lineup .vs { margin-top: 10px; font-size: 32px; }
+  .vod-lineup .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .vod-lineup, .vod-lineup.out { animation: none; } }
+
+/* A name tag in battle opens to the whole card when tapped, and folds again on a second tap. */
+.vod-foe.tag { cursor: pointer; }
+.vod-foe.peek { cursor: pointer; z-index: 4; }
+.vod-top .book { min-height: 30px; padding: 0 10px; font-size: 16px; }
+.vod-top .replay-tag { font-family: var(--hand); font-size: 18px; padding: 0 8px; background: var(--mark); border-radius: 3px; }
+.paper-dialog .share-url { width: min(520px, 80vw); font: inherit; font-size: 15px; padding: 6px 8px; border: 2px solid var(--ink); border-radius: 6px; background: var(--card); color: var(--ink); }
+.vod-lineup .side.vod-me { grid-column: 1; grid-row: 1; }
+.vod-lineup .hint { grid-column: 2; grid-row: 1; }
+.vod-lineup .side.them { grid-column: 3; grid-row: 1; }

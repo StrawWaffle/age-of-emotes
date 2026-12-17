@@ -25,3 +25,11 @@ export function seedName(seed: number): [number, number] {
 export function nameText([a, b]: [number, number]) {
   return `${RUN_FIRST[a] ?? RUN_FIRST[0]} ${RUN_SECOND[b] ?? RUN_SECOND[0]}`;
 }
+
+/** The word numbers of a name as nameText writes it, or null for any other text. */
+export function nameIndex(text: string): [number, number] | null {
+  const [a, b, ...rest] = text.split(' ');
+  const i = RUN_FIRST.indexOf(a as (typeof RUN_FIRST)[number]);
+  const j = RUN_SECOND.indexOf(b as (typeof RUN_SECOND)[number]);
+  return i >= 0 && j >= 0 && !rest.length ? [i, j] : null;
+}

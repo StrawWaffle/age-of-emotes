@@ -209,6 +209,15 @@ the lists in `src/sim/run-names.ts`, picked like in Super Auto Pets: the first E
 run asks for it, with the seed's pick as a suggestion, and it stays for the run (the
 `name` action, sent with the turn like any other move).
 
+Before the first blow the lines stop for the **lineup**: both cards in full with the team
+names large while the announcer calls them ("Cozy Frogs! Versus! Feral Yees!", one clip per
+name in `public/audio/voice/team/`, see `content/voice-lines.md`); a tap starts the fight.
+In battle a name tag opens to the whole card on a tap. **Share** on the result copies a
+link to the battle (`src/client/replay.ts`): an online battle gets a token from the server
+(`POST /api/vod/battles/:id/share`, read back with `GET /api/vod/replays/:token`), an
+offline one packs its line into the link after `#`. A battle replays from its two lines and
+seed, so a link from before a balance patch says so instead of playing.
+
 Fullscreen on a phone, Android shows its bars for a few seconds on an edge swipe and
 Chrome shrinks the page meanwhile; `src/client/viewport.ts` keeps the game at full size
 so the bars cover an edge instead of the board reflowing.

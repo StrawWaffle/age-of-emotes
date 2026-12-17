@@ -1,6 +1,7 @@
 // VOD online: the run lives on the server (server/vod.ts). The browser keeps the moves
 // of the turn being shopped, so a reload mid-turn picks up where it was.
 import type { Card } from '../sim/card';
+import type { Replay } from './replay';
 import { TeamSchema, VOD_RULES, VodRunSchema, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun } from '../sim/vod';
 
 const API = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
@@ -9,7 +10,7 @@ const KEY = 'aoe-vod-online-v1';
 export type OnlineRun = { id: string; run: VodRun };
 /** Where a finished daily run placed on the day's board (only on the reply that finishes it). */
 export type DailyPlace = { day: string; rank: number; of: number };
-export type TurnReply = { run: VodRun; them: Team; profile: VodProfile; result: RoundResult; daily?: DailyPlace | null };
+export type TurnReply = { run: VodRun; them: Team; profile: VodProfile; result: RoundResult; daily?: DailyPlace | null; battle?: number };
 
 /** Why a call failed: `stale` carries the server's run to adopt. */
 export class VodApiError extends Error {
@@ -57,6 +58,14 @@ export async function currentOnlineRun(): Promise<OnlineRun | { retired: Retired
 /** The signed-in player's card: what they picked, and their profile with it. */
 export const fetchCard = () => call<{ card: Card; profile: VodProfile }>('/card');
 export const saveCard = (card: Card) => call<{ card: Card }>('/card', card, 'PUT');
+
+/** A link token for one of your battles (made once, then the same). */
+export const shareBattle = (id: number) => call<{ token: string }>(`/battles/${id}/share`, {});
+/** A shared battle; anyone can read it. */
+export async function fetchReplay(token: string): Promise<Replay> {
+  const r = await call<Replay>(`/replays/${encodeURIComponent(token)}`);
+  return { ...r, a: TeamSchema.parse(r.a), b: TeamSchema.parse(r.b) };
+}
 
 export async function startOnlineRun(): Promise<OnlineRun> {
   const got = await call<OnlineRun>('/runs', {});

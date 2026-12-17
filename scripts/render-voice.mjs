@@ -7,6 +7,8 @@
 //   node scripts/render-voice.mjs --seed 7     another take (default seed 5)
 //   node scripts/render-voice.mjs --reencode   rebuild the MP3s from the cached takes
 //   node scripts/render-voice.mjs --dry        list what would be rendered
+//   node scripts/render-voice.mjs --teams [team-0-3,...]   the team-name callouts instead: one
+//     per pair of words in src/sim/run-names.ts, into public/audio/voice/team/<a>-<b>.mp3
 //
 // The API host and token are not in this repo. Host: $VOICEWORKSHOP_URL or
 // ~/.secrets/age-of-emotes/voiceworkshop_host. Token: $VOICEWORKSHOP_TOKEN_FILE, else
@@ -142,27 +144,38 @@ function toMp3(wav, mp3) {
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", wav, "-af", af, "-ac", "1", "-ar", "44100", "-b:a", "64k", mp3]);
 }
 
+/** Every team name the run-name lists make, as a line for the announcer. */
+function teamLines() {
+  const src = readFileSync(join(root, "src", "sim", "run-names.ts"), "utf8");
+  const list = (name) => [...new RegExp(`${name} = \\[([^\\]]*)\\]`).exec(src)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const first = list("RUN_FIRST"), second = list("RUN_SECOND");
+  const out = [];
+  first.forEach((a, i) => second.forEach((b, j) => out.push({ id: `team-${i}-${j}`, file: join("team", `${i}-${j}.mp3`), voice: DEFAULT_VOICE, text: `${a} ${b}!` })));
+  return out;
+}
+const outFile = (l) => join(outDir, l.file ?? `${l.id}.mp3`);
+
 async function main() {
-  const all = readLines();
+  const all = flag("teams") ? teamLines() : readLines();
   const ids = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1] === "--seed"));
   const wanted = ids ? ids.split(",") : null;
   const unknown = (wanted ?? []).filter((id) => !all.some((l) => l.id === id));
   if (unknown.length) throw new Error(`no line with id ${unknown.join(", ")}`);
   const chosen = all.filter((l) => !wanted || wanted.includes(l.id));
-  mkdirSync(outDir, { recursive: true });
+  mkdirSync(join(outDir, "team"), { recursive: true });
   mkdirSync(cacheDir, { recursive: true });
 
   if (flag("reencode")) {
     for (const l of chosen) {
       const wav = join(cacheDir, `${l.id}.wav`);
       if (!existsSync(wav)) { console.log(`${l.id}: no cached take`); continue; }
-      toMp3(wav, join(outDir, `${l.id}.mp3`));
+      toMp3(wav, outFile(l));
       console.log(`${l.id}: re-encoded`);
     }
     return;
   }
 
-  const todo = chosen.filter((l) => flag("force") || !existsSync(join(outDir, `${l.id}.mp3`)));
+  const todo = chosen.filter((l) => flag("force") || !existsSync(outFile(l)));
   console.log(`${all.length} lines in voice-lines.md; ${todo.length} to render`);
   if (flag("dry")) {
     for (const l of todo) console.log(`  ${l.id} [${l.voice}] ${l.text}`);
@@ -176,7 +189,7 @@ async function main() {
       const wav = join(cacheDir, `${l.id}.wav`);
       writeFileSync(wav, take.audio);
       writeFileSync(join(cacheDir, `${l.id}.json`), JSON.stringify({ ...l, seed: take.seed, warnings: take.warnings }, null, 1));
-      toMp3(wav, join(outDir, `${l.id}.mp3`));
+      toMp3(wav, outFile(l));
       console.log(`${l.id} [${l.voice}]: done in ${take.renderSeconds.toFixed(0)} s${take.warnings.length ? "; warnings: " + take.warnings.join(" | ") : ""}`);
     } catch (e) {
       failed.push(l.id);

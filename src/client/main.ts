@@ -17,7 +17,8 @@ import { Stream, type StreamEls } from './stream';
 import { audio, audioControls } from './audio';
 import { Cues } from './cues';
 import { VodScreen, savedDaily, savedRun } from './vod';
-import { clearPending, currentOnlineRun, dailyStatus, startDaily, startOnlineRun, VodApiError, type DailyStatus, type OnlineRun, type RetiredRun } from './vod-online';
+import { clearReplayAddress, replayFromAddress } from './replay';
+import { clearPending, currentOnlineRun, fetchReplay, dailyStatus, startDaily, startOnlineRun, VodApiError, type DailyStatus, type OnlineRun, type RetiredRun } from './vod-online';
 import { dayLabel, openBoards, untilNextDaily } from './boards';
 import { openCompendium } from './compendium';
 import { openCredits } from './credits';
@@ -549,6 +550,22 @@ if (params.get('vod')) {
   const round = Math.min(20, Math.floor(Number(params.get('vod')) || 1));
   playVod(params.get('fresh') === '1', round > 1, round > 1 ? round : undefined);
 }
+// A shared battle (?replay=<token>, or #replay=<data> for an offline one) plays straight away.
+void replayFromAddress(fetchReplay).then((rep) => {
+  if (!rep) return;
+  if (rep.rules !== VOD_RULES) {
+    clearReplayAddress();
+    toast('That battle was played before a balance patch, so it would not play out the same any more.');
+    return;
+  }
+  $('menu').hidden = true;
+  $('game').hidden = true;
+  vod = new VodScreen($('vod'), () => { clearReplayAddress(); showMenu(); }, { replay: rep });
+}, (e: unknown) => {
+  clearReplayAddress();
+  if (e instanceof VodApiError && e.update) { update(); return; }
+  toast(e instanceof Error ? e.message : 'Could not open that battle.');
+});
 // `?daily=1` opens today's daily (signed out: the offline one) once sign-in is known.
 if (params.get('daily')) void signInKnown.then(playDaily);
 const quick = params.get('cpu');

@@ -13,7 +13,7 @@
  */
 import { AGES, lookDef } from '../sim/roster';
 import {
-  BUY_COST, cpuShop, cpuTeam, duoName, duosOf, ERA_ROUND, VOD_GOLD, opponentSeed, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
+  battleSeed, BUY_COST, cpuShop, cpuTeam, runBattle, duoName, duosOf, ERA_ROUND, VOD_GOLD, opponentSeed, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
   runName, vodApply, vodRefusal, VodRunSchema, VOD_LIVES, VOD_SLOTS, VOD_WINS,
   type BattleResult, type FighterView, type Frame, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun, type VodUnit,
 } from '../sim/vod';
@@ -29,10 +29,12 @@ import { audio, ERA_TRACKS } from './audio';
 import { reportError } from './errors';
 import { openFeedback, paperDialog } from './dialogs';
 import { update } from './update';
-import { pendingFor, playTurn, savePending, startOnlineRun, VodApiError, type DailyPlace, type OnlineRun, type TurnReply } from './vod-online';
+import { pendingFor, playTurn, savePending, shareBattle, startOnlineRun, VodApiError, type DailyPlace, type OnlineRun, type TurnReply } from './vod-online';
 import { dailySeed } from '../sim/daily';
-import { RUN_FIRST, RUN_SECOND, seedName } from '../sim/run-names';
-import { myProfile } from './card';
+import { nameIndex, RUN_FIRST, RUN_SECOND, seedName } from '../sim/run-names';
+import { myCard, myProfile } from './card';
+import { offlineLink, onlineLink, type Replay } from './replay';
+import { openCompendium } from './compendium';
 
 const SAVE_KEY = 'aoe-vod-run-v2';
 /** A signed-out daily run: { day, run }, kept apart from the normal run. */
@@ -62,6 +64,8 @@ const NUM = 'Rubik, system-ui, sans-serif';
 const STATUS_TAG: Record<string, string> = { muted: 'Muted', jaq: "JAQ'd", sus: 'Sus', cooked: 'Cooked' };
 /** The lines walking in before a battle, at 1×, while the shop slides away. */
 const INTRO_MS = 750;
+/** How long the lineup holds before the first blow at 1× (longer while the names are called). */
+const LINEUP_MS = 3200;
 /** Skip and Continue ignore presses this soon after they appear, so a double tap on End turn doesn't throw the fight away. */
 const SKIP_GUARD_MS = 600;
 const CONTINUE_GUARD_MS = 450;
@@ -140,6 +144,10 @@ type Watching = {
   paused: boolean;
   /** Real time until which battle time holds still (the hit-stop). */
   holdUntil: number;
+  /** How to share this battle: the server's battle id, or (offline) what packs into the link. */
+  share: { battle: number } | { offline: { round: number; seed: number; a: Team; cpu: number } } | null;
+  /** The lineup before the first blow (both cards, the team names called): real time it holds until, 0 once it's over. */
+  lineup: number;
   /** Real time the board last shook. */
   shakeAt: number;
   /** How hard the last impact shakes, in px, and for how long (ms). */
@@ -188,6 +196,8 @@ export class VodScreen {
   private battle: Watching | null = null;
   private raf = 0;
   private toastTimer = 0;
+  /** A shared battle being watched (no run, no shop). */
+  private replayOf: Replay | null = null;
   /** Which gold count-up is running (a newer one stops the older). */
   private goldCount = 0;
   private col = 100;
@@ -215,7 +225,7 @@ export class VodScreen {
   private boardTimer = 0;
   private els: {
     top: HTMLElement; stage: HTMLElement; board: HTMLElement; classes: HTMLElement; line: HTMLElement; shop: HTMLElement;
-    canvas: HTMLCanvasElement; foe: HTMLElement; mine: HTMLElement; result: HTMLElement; toast: HTMLElement; pop: HTMLElement; bar: HTMLElement;
+    canvas: HTMLCanvasElement; foe: HTMLElement; mine: HTMLElement; lineup: HTMLElement; result: HTMLElement; toast: HTMLElement; pop: HTMLElement; bar: HTMLElement;
   };
 
   private tip!: HTMLElement;
@@ -243,12 +253,17 @@ export class VodScreen {
     else if (e.key === 's' && p?.k === 'slot') this.drop(p, { k: 'sell' });
     else if (e.key === 'Enter') this.fight();
     else if (e.key === 'Escape') this.select(null);
+    else if (e.key === 'c') openCompendium();
   };
   private resize = () => { this.sizeCanvas(); this.draw(); };
 
-  constructor(private root: HTMLElement, private onExit: () => void, start: { fresh?: boolean; online?: OnlineRun; round?: number; daily?: DailyOpts } = {}) {
+  constructor(private root: HTMLElement, private onExit: () => void, start: { fresh?: boolean; online?: OnlineRun; round?: number; daily?: DailyOpts; replay?: Replay } = {}) {
     this.daily = start.daily ?? null;
-    if (start.online) {
+    this.replayOf = start.replay ?? null;
+    if (start.replay) {
+      // Watching a shared battle: a stand-in run that's never saved.
+      this.run = newRun(1);
+    } else if (start.online) {
       this.run = this.adopt(start.online.id, start.online.run, pendingFor(start.online.id, start.online.run));
     } else if (start.daily) {
       this.run = loadDaily(start.daily.day) ?? newRun(dailySeed(start.daily.day));
@@ -274,7 +289,11 @@ export class VodScreen {
     const canvas = h('canvas', { className: 'vod-field' });
     canvas.setAttribute('aria-label', 'The battle. Tap to pause or go on.');
     // Tap the field to hold the battle, again to go on.
-    canvas.addEventListener('pointerdown', (e) => { if (this.phase === 'battle' && e.button <= 0) { e.preventDefault(); this.togglePause(); } });
+    canvas.addEventListener('pointerdown', (e) => {
+      if (this.phase !== 'battle' || e.button > 0) return;
+      e.preventDefault();
+      if (this.battle?.lineup) this.closeLineup(); else this.togglePause();
+    });
     this.logEl.setAttribute('aria-live', 'polite');
     const result = h('div', { className: 'vod-result', hidden: true });
     result.setAttribute('role', 'status');
@@ -286,7 +305,24 @@ export class VodScreen {
     const foe = h('aside', { className: 'vod-foe', hidden: true });
     // Your own card, top left, across from the opponent's.
     const mine = h('aside', { className: 'vod-foe vod-me', hidden: true });
-    const stage = h('div', { className: 'vod-stage' }, board, canvas, foe, mine, result, toast, pop);
+    // Both cards in full before the first blow (showLineup); a tap starts the fight.
+    const lineup = h('div', { className: 'vod-lineup', hidden: true });
+    lineup.addEventListener('click', () => this.closeLineup());
+    // In battle a name tag opens to the whole card on a tap (its link waits for the open card), and folds again.
+    for (const card of [foe, mine]) {
+      card.addEventListener('click', (e) => {
+        if (this.phase === 'shop') return;
+        if (card.classList.contains('tag')) {
+          e.preventDefault();
+          card.classList.remove('tag');
+          card.classList.add('peek');
+        } else if (card.classList.contains('peek') && !(e.target as HTMLElement).closest('a')) {
+          card.classList.remove('peek');
+          card.classList.add('tag');
+        }
+      });
+    }
+    const stage = h('div', { className: 'vod-stage' }, board, canvas, foe, mine, lineup, result, toast, pop);
     const bar = h('div', { className: 'vod-bar' });
     // Like Super Auto Pets there is no portrait layout: an upright phone is asked to turn.
     const turn = h('div', { className: 'vod-turn' }, h('p', {}, 'Turn your phone sideways to play.'));
@@ -304,7 +340,7 @@ export class VodScreen {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
       if (t) this.showTip(t, false); else this.hideTip();
     });
-    this.els = { top, stage, board, classes, line, shop, canvas, foe, mine, result, toast, pop, bar };
+    this.els = { top, stage, board, classes, line, shop, canvas, foe, mine, lineup, result, toast, pop, bar };
     // Tapping the board away from anything puts down what was picked.
     stage.addEventListener('pointerdown', (e) => {
       if (this.phase === 'shop' && !(e.target as HTMLElement).closest('.fig, .cell')) this.select(null);
@@ -320,7 +356,8 @@ export class VodScreen {
     void document.fonts?.load(`800 20px ${NUM}`).catch(() => {});
     this.sizeCanvas();
     this.draw();
-    if (this.phase === 'shop') playIcons(this.els.board);
+    if (this.replayOf) this.watchReplay(this.replayOf);
+    else if (this.phase === 'shop') playIcons(this.els.board);
     this.loop();
   }
 
@@ -539,6 +576,7 @@ export class VodScreen {
   }
 
   private persist() {
+    if (this.replayOf) return;
     if (this.online) savePending({ id: this.online.id, base: this.online.base, log: this.online.log });
     else if (this.daily) saveDaily(this.daily.day, this.run);
     else save(this.run);
@@ -596,8 +634,13 @@ export class VodScreen {
   private watch(them: Team, name: string, profile: VodProfile, server: TurnReply | null) {
     const round = this.run.round;
     const before = { lives: this.run.lives, wins: this.run.wins, gold: this.run.gold };
+    const runSeed = this.run.seed;
+    const cpu = opponentSeed(this.run);
     // The round is scored now (so a reload can't undo it); the board then plays it back.
     let { result, battle } = finishRound(this.run, them, name);
+    const share: Watching['share'] = server
+      ? (server.battle ? { battle: server.battle } : null)
+      : { offline: { round, seed: battleSeed(runSeed, round), a: structuredClone(this.run.team), cpu } };
     if (server) {
       // Both through the schema, so key order can't make equal runs look different.
       if (JSON.stringify(VodRunSchema.parse(this.run)) !== JSON.stringify(server.run)) {
@@ -614,7 +657,7 @@ export class VodScreen {
     const fold = battle.frames.map((f, i) => isClassNote(f.note) && isClassNote(battle.frames[i + 1]?.note ?? ''));
     const longest = Math.max(3, Math.min(VOD_SLOTS, Math.max(...battle.frames.map((f) => Math.max(f.lines[0].length, f.lines[1].length)))));
     this.battle = {
-      res: battle, result, name, profile, round, before, speed, vt: 0, last: now, paused: false, holdUntil: 0, shakeAt: -1e9,
+      res: battle, result, name, profile, round, before, speed, share, vt: 0, last: now, paused: false, holdUntil: 0, lineup: now + LINEUP_MS / Math.sqrt(speed), shakeAt: -1e9,
       armedAt: now + SKIP_GUARD_MS, starts: [], fold, longest, i: 0, impacted: false, fx: [], ...knockouts(battle),
     };
     this.battle.starts = this.frameStarts(this.battle);
@@ -624,9 +667,58 @@ export class VodScreen {
     this.showFoe(profile);
     fillCard(this.els.mine, myProfile(runName(this.run)));
     this.els.mine.setAttribute('aria-label', `Your card: ${runName(this.run)}`);
-    this.els.mine.classList.remove('tag');
+    this.els.mine.classList.remove('tag', 'peek');
+    this.showLineup(myProfile(runName(this.run)), profile);
     this.slideBoard('leave');
     this.draw();
+  }
+
+  /** Plays a shared battle: the same lineup and battle as its player saw, from their side. */
+  private watchReplay(rep: Replay) {
+    const battle = runBattle(rep.a, rep.b, rep.seed);
+    const outcome = battle.winner === 0 ? 'win' : battle.winner === 1 ? 'loss' : 'draw';
+    const speed = savedSpeed();
+    const now = performance.now();
+    const fold = battle.frames.map((f, i) => isClassNote(f.note) && isClassNote(battle.frames[i + 1]?.note ?? ''));
+    const longest = Math.max(3, Math.min(VOD_SLOTS, Math.max(...battle.frames.map((f) => Math.max(f.lines[0].length, f.lines[1].length)))));
+    this.battle = {
+      res: battle, result: { round: rep.round, outcome, opponent: rep.right.name }, name: rep.right.name, profile: rep.right, round: rep.round,
+      before: { lives: 0, wins: 0, gold: 0 }, speed, share: null, vt: 0, last: now, paused: false, holdUntil: 0, lineup: now + LINEUP_MS / Math.sqrt(speed),
+      shakeAt: -1e9, armedAt: now + SKIP_GUARD_MS, starts: [], fold, longest, i: 0, impacted: false, fx: [], ...knockouts(battle),
+    };
+    this.battle.starts = this.frameStarts(this.battle);
+    this.phase = 'battle';
+    this.els.board.hidden = true;
+    this.showFoe(rep.right);
+    fillCard(this.els.mine, rep.left);
+    this.els.mine.setAttribute('aria-label', `${rep.left.name}: ${rep.left.runName ?? ''}`);
+    this.showLineup(rep.left, rep.right);
+    this.draw();
+  }
+
+  /** Copies a link to this battle (asking the server for one when it was online). */
+  private async shareBattle() {
+    const b = this.battle;
+    const sh = b?.share;
+    if (!b || !sh) return;
+    let url: string;
+    try {
+      url = 'battle' in sh
+        ? onlineLink((await shareBattle(sh.battle)).token)
+        : await offlineLink({ ...sh.offline, name: runName(this.run), card: myCard() });
+    } catch (e) {
+      this.toast(e instanceof Error ? e.message : 'Could not make a link.', 4000);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      this.toast('Link copied. Anyone with it can watch this battle.', 3200);
+    } catch {
+      const input = document.createElement('input');
+      Object.assign(input, { type: 'text', readOnly: true, value: url, className: 'share-url' });
+      paperDialog('Share this battle', input, h('p', { className: 'small' }, 'Copy the link. Anyone with it can watch this battle.'));
+      input.select();
+    }
   }
 
   /** The shop slides off the bottom as the lines walk in, and back up after the battle. */
@@ -688,12 +780,57 @@ export class VodScreen {
   /** Skip, from the button or the keyboard: not in the first moments, so a double tap on End turn can't. */
   private skip() {
     if (!this.battle || performance.now() < this.battle.armedAt) return;
+    if (this.battle.lineup) { this.closeLineup(); return; }
     this.endBattle();
+  }
+
+  /**
+   * Before the first blow: both lines stand still while both cards show in full with the
+   * team names large, and the announcer calls them ("Cozy Frogs! Versus! Feral Yees!").
+   */
+  private showLineup(left: VodProfile, right: VodProfile) {
+    const b = this.battle;
+    if (!b) return;
+    const side = (p: VodProfile, cls: string) => {
+      const card = h('aside', { className: `vod-foe ${cls}` });
+      fillCard(card, p);
+      return h('div', { className: `side ${cls}` }, h('strong', { className: 'big-name' }, p.runName ?? p.name), card);
+    };
+    const el = this.els.lineup;
+    // The field's own VS sits between them.
+    el.replaceChildren(side(left, 'vod-me'), h('p', { className: 'hint' }, 'Tap to start'), side(right, 'them'));
+    el.hidden = false;
+    el.classList.remove('out');
+    this.els.foe.hidden = true;
+    this.els.mine.hidden = true;
+    const call = (p: VodProfile) => { const k = p.runName ? nameIndex(p.runName) : null; return k ? `team/${k[0]}-${k[1]}` : null; };
+    const ids = [call(left), 'vs', call(right)].filter((x): x is string => !!x);
+    if (ids.length > 1) {
+      void audio.voiceSequence(ids, 0.25, true).then((secs) => {
+        // Long enough to hear both names out.
+        if (this.battle === b && b.lineup && secs) b.lineup = Math.max(b.lineup, performance.now() + secs * 1000 + 700);
+      });
+    }
+  }
+
+  private closeLineup() {
+    const b = this.battle;
+    if (!b || !b.lineup) return;
+    b.lineup = 0;
+    b.armedAt = performance.now() + SKIP_GUARD_MS;
+    const el = this.els.lineup;
+    this.els.foe.hidden = false;
+    this.els.mine.hidden = false;
+    this.els.foe.classList.add('tag');
+    this.els.mine.classList.add('tag');
+    if (reducedMotion()) { el.hidden = true; return; }
+    el.classList.add('out');
+    window.setTimeout(() => { if (el.classList.contains('out')) el.hidden = true; }, 260);
   }
 
   /** Continue after the result; ignored for a moment after the result shows. */
   private leaveResult() {
-    if (!this.battle || this.phase !== 'result' || performance.now() < this.battle.armedAt) return;
+    if (!this.battle || this.phase !== 'result' || performance.now() < this.battle.armedAt || this.replayOf) return;
     this.continueRun();
   }
 
@@ -706,12 +843,13 @@ export class VodScreen {
     const card = this.els.foe;
     fillCard(card, p);
     card.setAttribute('aria-label', `Opponent: ${p.name}`);
-    card.classList.remove('tag');
+    card.classList.remove('tag', 'peek');
   }
 
   private endBattle() {
     const b = this.battle;
     if (!b || this.phase !== 'battle') return;
+    if (b.lineup) this.closeLineup();
     const n = b.res.frames.length;
     b.i = n - 1;
     b.vt = b.starts[n]!;
@@ -725,6 +863,18 @@ export class VodScreen {
     seeDuos([...b.res.duos[0], ...b.res.duos[1]]);
     const r = b.result;
     const run = this.run;
+    if (this.replayOf) {
+      const rep = this.replayOf;
+      const won = (p: VodProfile) => `${p.runName ?? p.name} win`;
+      const res = this.els.result;
+      res.className = `vod-result ${r.outcome}`;
+      res.replaceChildren(h('strong', {}, r.outcome === 'win' ? won(rep.left) : r.outcome === 'loss' ? won(rep.right) : 'Draw'),
+        h('span', { className: 'more' }, `Round ${rep.round}`));
+      res.hidden = false;
+      if (r.outcome !== 'draw') audio.sfx('victory');
+      this.draw();
+      return;
+    }
     const head = run.over === 'won' ? 'Highlight run!' : run.over === 'lost' ? 'Run over' : r.outcome === 'win' ? 'Win' : r.outcome === 'loss' ? 'Loss' : 'Draw';
     let more = r.outcome === 'win' ? `${run.wins}/${VOD_WINS} wins` : r.outcome === 'loss' ? `${run.lives} ${run.lives === 1 ? 'life' : 'lives'} left` : 'nobody loses a life';
     if (run.over === 'won') more = `${VOD_WINS} wins`;
@@ -815,13 +965,13 @@ export class VodScreen {
     const b = this.battle;
     if (!b || this.phase !== 'result') return;
     const now = performance.now();
-    Object.assign(b, { i: 0, vt: 0, last: now, paused: false, holdUntil: 0, shakeAt: -1e9, armedAt: now + SKIP_GUARD_MS, impacted: false, fx: [] });
+    Object.assign(b, { i: 0, vt: 0, last: now, paused: false, holdUntil: 0, lineup: 0, shakeAt: -1e9, armedAt: now + SKIP_GUARD_MS, impacted: false, fx: [] });
     this.phase = 'battle';
     this.els.result.hidden = true;
     this.logEl.textContent = '';
     this.els.foe.querySelector('.taunt')?.remove();
-    this.els.foe.classList.remove('tag');
-    this.els.mine.classList.remove('tag');
+    this.els.foe.classList.remove('tag', 'peek');
+    this.els.mine.classList.remove('tag', 'peek');
     this.draw();
   }
 
@@ -896,6 +1046,8 @@ export class VodScreen {
   }
 
   private async newRun() {
+    // Never from a daily: that would start an ordinary run inside the daily's screen.
+    if (this.daily) return;
     if (this.online) {
       if (this.busy) return;
       this.busy = true;
@@ -1068,8 +1220,10 @@ export class VodScreen {
     // While the shop slides away it stays in view under the canvas.
     board.hidden = !!watching && !board.classList.contains('leave');
     canvas.hidden = !watching;
-    this.els.foe.hidden = !watching;
-    this.els.mine.hidden = !watching;
+    const lined = !!watching && !!this.battle?.lineup;
+    this.els.foe.hidden = !watching || lined;
+    this.els.mine.hidden = !watching || lined;
+    if (!lined && !this.els.lineup.classList.contains('out')) this.els.lineup.hidden = true;
 
     // Top: the run.
     const shown = this.phase === 'battle' ? this.battle!.before : run;
@@ -1078,9 +1232,11 @@ export class VodScreen {
       h('button', { type: 'button', className: 'back', textContent: 'Menu', onclick: () => this.onExit() }),
       ...(this.daily ? [tipped(h('button', { type: 'button', className: 'daily-tag' }, 'Daily'), this.online ? TIPS.daily : `${TIPS.daily} Played signed out, it isn't on the board.`)] : []),
       tipped(h('button', { type: 'button', className: 'round' }, `Round ${watching ? this.battle!.round : run.round}`), TIPS.round),
-      ...(watching ? [] : [tipped(h('button', { type: 'button', className: 'help', textContent: '?' }), TIPS.help, 'How to play')]),
-      stat('lives', 'Lives', `${shown.lives}`, `${shown.lives} of ${VOD_LIVES} lives left`, TIPS.lives),
-      stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`, TIPS.wins),
+      ...(watching ? [] : [tipped(h('button', { type: 'button', className: 'help', textContent: '?' }), TIPS.help, 'How to play'),
+        h('button', { type: 'button', className: 'book', textContent: 'Compendium', title: 'Every emote, item, class and duo (C)', onclick: () => openCompendium() })]),
+      ...(this.replayOf ? [h('span', { className: 'replay-tag' }, 'Replay')] : [
+        stat('lives', 'Lives', `${shown.lives}`, `${shown.lives} of ${VOD_LIVES} lives left`, TIPS.lives),
+        stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`, TIPS.wins)]),
       ...(watching ? [] : [stat('gold', 'Gold', `${shown.gold}`, `${shown.gold} gold`, TIPS.gold)]),
       // The team's name, once it's been picked before the first battle.
       ...(watching || !run.name ? [] : [h('span', { className: 'team-name' }, runName(run))]),
@@ -1257,8 +1413,11 @@ export class VodScreen {
       zone.onclick = () => { this.drop(p, { k: 'freeze' }); this.hidePop(); };
     } else zone = h('span', { className: 'zone idle' });
 
+    // A finished daily can't be played again today: its way on is the boards.
     const end = run.over
-      ? h('button', { type: 'button', className: 'big primary end', textContent: 'New run', onclick: () => this.newRun() })
+      ? this.daily
+        ? h('button', { type: 'button', className: 'big primary end', textContent: 'Boards', onclick: () => this.daily!.onBoards() })
+        : h('button', { type: 'button', className: 'big primary end', textContent: 'New run', onclick: () => this.newRun() })
       : h('button', { type: 'button', className: 'big primary end', disabled: this.busy, onclick: () => this.fight() }, this.busy ? 'Waiting…' : 'End turn');
     end.title = 'Fight this round (Enter)';
     // Gold left that could still buy something: say so on the button, so a turn isn't wasted by mistake.
@@ -1322,12 +1481,17 @@ export class VodScreen {
     const feedback = h('button', { type: 'button', className: 'link feedback', textContent: 'Feedback',
       onclick: () => openFeedback({ screen: 'vod', round: b.round, online: !!this.online }) });
     const replay = h('button', { type: 'button', className: 'big', textContent: 'Replay', onclick: () => this.replay() });
+    if (this.replayOf) {
+      bar.replaceChildren(this.logEl, replay, h('button', { type: 'button', className: 'big primary end', textContent: 'Play Age of Emotes', onclick: () => this.onExit() }));
+      return;
+    }
+    const share = b.share ? [h('button', { type: 'button', className: 'big share', textContent: 'Share', title: 'Copy a link to watch this battle', onclick: () => void this.shareBattle() })] : [];
     const next = this.run.over
-      ? [h('button', { type: 'button', className: 'big', textContent: 'Menu', onclick: () => this.onExit() }), replay,
+      ? [h('button', { type: 'button', className: 'big', textContent: 'Menu', onclick: () => this.onExit() }), ...share, replay,
         this.daily
           ? h('button', { type: 'button', className: 'big primary end', textContent: 'Boards', onclick: () => this.daily!.onBoards() })
           : h('button', { type: 'button', className: 'big primary end', textContent: 'New run', onclick: () => this.newRun() })]
-      : [replay, h('button', { type: 'button', className: 'big primary end', textContent: 'Continue', title: 'Back to the shop (Enter)', onclick: () => this.leaveResult() })];
+      : [...share, replay, h('button', { type: 'button', className: 'big primary end', textContent: 'Continue', title: 'Back to the shop (Enter)', onclick: () => this.leaveResult() })];
     bar.replaceChildren(feedback, this.logEl, ...next);
   }
 
@@ -1559,12 +1723,18 @@ export class VodScreen {
     b.last = now;
     // Battle time runs at the chosen speed, holds while paused and for a moment on each hit.
     if (this.phase === 'result' || (!b.paused && now >= b.holdUntil)) b.vt += dt * b.speed;
+    // The lineup holds the lines where they stopped walking until it's over (or tapped away).
+    if (b.lineup && this.phase === 'battle') {
+      if (b.vt >= INTRO_MS) b.vt = INTRO_MS;
+      if (b.paused) b.lineup = Math.max(b.lineup, now + 600);
+      else if (now >= b.lineup) this.closeLineup();
+    }
     if (this.phase === 'battle') {
       const n = b.res.frames.length;
       if (b.vt >= b.starts[n]!) { this.paint(now); this.endBattle(); return; }
       while (b.i < n - 1 && b.vt >= b.starts[b.i + 1]!) { b.i += 1; this.enterFrame(b.i); }
       // After the walk-in the opponent's card folds down to a name tag.
-      if (b.vt >= INTRO_MS) { this.els.foe.classList.add('tag'); this.els.mine.classList.add('tag'); }
+      if (b.vt >= INTRO_MS && !b.lineup) for (const c of [this.els.foe, this.els.mine]) if (!c.classList.contains('peek')) c.classList.add('tag');
     }
     this.paint(now);
   };
@@ -2011,7 +2181,7 @@ export class VodScreen {
     const ly = bandBot + lab + 2;
     c.fillStyle = COLORS.me;
     c.textAlign = 'left';
-    c.fillText('you', Math.max(L.margin, w / 2 - outer), ly);
+    c.fillText(this.replayOf ? fitText(c, this.replayOf.left.runName ?? this.replayOf.left.name, w / 2 - gapHalf - 16) : 'you', Math.max(L.margin, w / 2 - outer), ly);
     c.fillStyle = COLORS.them;
     c.textAlign = 'right';
     c.fillText(fitText(c, b.name, w / 2 - gapHalf - 16), Math.min(w - 10, w / 2 + outer), ly);

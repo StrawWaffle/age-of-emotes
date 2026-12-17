@@ -88,7 +88,8 @@ export function openDb(dir: string) {
       line_id INTEGER NOT NULL REFERENCES vod_lines(id),   -- the line that fought
       against_line INTEGER,                                -- the opponent's line, NULL for a CPU
       outcome TEXT NOT NULL,                               -- win, loss or draw, for the run's player
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL,
+      share TEXT                                           -- the replay link's token, once the player shares it
     );
   `);
   // Databases from before teams: add the columns (the data is still disposable test data).
@@ -112,7 +113,9 @@ export function openDb(dir: string) {
         finished_at = CASE WHEN json_extract(run, '$.over') IS NOT NULL THEN updated_at END;
     `);
   }
+  if (!cols('vod_battles').includes('share')) db.exec('ALTER TABLE vod_battles ADD COLUMN share TEXT;');
   db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS vod_battles_share ON vod_battles(share) WHERE share IS NOT NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS vod_runs_daily_once ON vod_runs(user_id, daily) WHERE daily IS NOT NULL;
     CREATE INDEX IF NOT EXISTS vod_runs_board ON vod_runs(rules, daily);
     CREATE INDEX IF NOT EXISTS vod_runs_daily_board ON vod_runs(daily, finished_at);

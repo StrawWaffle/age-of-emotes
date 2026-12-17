@@ -13,6 +13,10 @@ For VoiceWorkshop. Voices are aliases from the `dgg` roster (see emotegate/tts/v
 game callouts in each person's manner, nothing that puts a real opinion or claim in
 someone's mouth.
 
+Team names (`src/sim/run-names.ts`, 900 pairs) are called in the announcer's voice before
+each VOD battle, one MP3 per pair in `public/audio/voice/team/<a>-<b>.mp3`, with `vs` between
+them: `node scripts/render-voice.mjs --teams` renders the missing ones.
+
 VOD uses a few of them after a battle (`src/client/vod.ts`, endBattle): the era line when
 a new era opens in the shop, a win or lose line at the end of a run and sometimes after a
 round. The rest are for Live.
@@ -38,6 +42,7 @@ when it doesn't, so lines can be rendered in any order.
 | win-2 | you win | GG. Never in doubt. |
 | lose-1 | you lose | Okay, that one's on the units, not on me. |
 | lose-2 | you lose | I'd like to see the replay before anyone says anything. |
+| vs | VOD battle intro, between the two team names | Versus! |
 
 ## Era announcements (the era's own emote master)
 

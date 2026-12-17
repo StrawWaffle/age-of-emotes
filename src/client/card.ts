@@ -41,6 +41,9 @@ export async function loadMyCard() {
   }
 }
 
+/** What you picked for your card. */
+export const myCard = (): Card => card;
+
 /** Your card as the battle shows it, named for the run's team. */
 export function myProfile(runName?: string): VodProfile {
   const base: VodProfile = server ?? {

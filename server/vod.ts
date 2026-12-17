@@ -14,7 +14,7 @@ import { Hono, type Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { z } from 'zod';
 import {
-  cpuTeam, finishRound, newRun, opponentSeed, vodApply, TeamSchema, VodActionSchema, VodRunSchema, VOD_RULES,
+  battleSeed, cpuTeam, finishRound, newRun, opponentSeed, vodApply, TeamSchema, VodActionSchema, VodRunSchema, VOD_RULES,
   type Team, type VodProfile, type VodRun,
 } from '../src/sim/vod';
 import { dailySeed, dayBefore, utcDay } from '../src/sim/daily';
@@ -140,6 +140,49 @@ export function vodRoutes(db: Db) {
     return c.json({ card: body.data });
   });
 
+  /**
+   * A link to watch one of your battles: a token made the first time it's asked for.
+   * Anyone with the link sees both lines and both cards (see /replays/:token).
+   */
+  app.post('/battles/:id/share', (c) => {
+    const user = me(c);
+    if (!user) return c.json({ error: 'Sign in first.' }, 401);
+    const b = db.prepare(`SELECT b.id, b.share, r.user_id FROM vod_battles b JOIN vod_runs r ON r.id = b.run_id WHERE b.id = ?`)
+      .get(Number(c.req.param('id'))) as { id: number; share: string | null; user_id: string } | undefined;
+    if (!b || b.user_id !== user.id) return c.json({ error: 'No such battle.' }, 404);
+    let token = b.share;
+    if (!token) {
+      token = randomBytes(9).toString('base64url');
+      db.prepare('UPDATE vod_battles SET share = ? WHERE id = ?').run(token, b.id);
+    }
+    return c.json({ token });
+  });
+
+  /** A shared battle: both lines as they fought, the battle's seed and both cards. */
+  app.get('/replays/:token', async (c) => {
+    const r = db.prepare(`
+      SELECT b.outcome, l.team AS a, l.round, l.rules, ru.run, ru.user_id, u.name, u.team AS user_team, u.card, u.hide_from_boards AS hidden,
+        al.team AS b, al.user_id AS foe_id, fu.name AS foe_name, fu.team AS foe_team, fu.card AS foe_card, fu.hide_from_boards AS foe_hidden, fr.run AS foe_run
+      FROM vod_battles b JOIN vod_lines l ON l.id = b.line_id JOIN vod_runs ru ON ru.id = b.run_id JOIN users u ON u.id = ru.user_id
+      LEFT JOIN vod_lines al ON al.id = b.against_line LEFT JOIN users fu ON fu.id = al.user_id LEFT JOIN vod_runs fr ON fr.id = al.run_id
+      WHERE b.share = ?`).get(c.req.param('token')) as ReplayRow | undefined;
+    if (!r) return c.json({ error: 'There is no battle at this link.' }, 404);
+    const run = JSON.parse(r.run) as VodRun;
+    const seed = battleSeed(run.seed, r.round);
+    const left = await playerCard(r.user_id, r.name, r.user_team, r.card, r.hidden, run);
+    let right: VodProfile;
+    let b: Team;
+    if (r.b && r.foe_id) {
+      b = JSON.parse(r.b) as Team;
+      right = await playerCard(r.foe_id, r.foe_name ?? '', r.foe_team, r.foe_card, r.foe_hidden ?? 0, r.foe_run ? (JSON.parse(r.foe_run) as VodRun) : null);
+    } else {
+      const cpu = cpuTeam(opponentSeed({ ...run, round: r.round }), r.round);
+      b = cpu.team;
+      right = cpu.profile;
+    }
+    return c.json({ rules: r.rules, round: r.round, seed, a: JSON.parse(r.a) as Team, b, left, right, outcome: r.outcome });
+  });
+
   /** One shop turn and its battle. */
   app.post('/runs/:id/turn', async (c) => {
     const user = me(c);
@@ -184,19 +227,37 @@ export function vodRoutes(db: Db) {
     const now = Date.now();
     const line = db.prepare(`INSERT INTO vod_lines (run_id, user_id, rules, round, wins, lives, team, created_at, daily) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(row.id, user.id, row.rules, record.round, record.wins, record.lives, JSON.stringify(run.team), now, row.daily);
-    db.prepare(`INSERT INTO vod_battles (run_id, line_id, against_line, outcome, created_at) VALUES (?, ?, ?, ?, ?)`)
+    const fought = db.prepare(`INSERT INTO vod_battles (run_id, line_id, against_line, outcome, created_at) VALUES (?, ?, ?, ?, ?)`)
       .run(row.id, Number(line.lastInsertRowid), foe?.id ?? null, result.outcome, now);
     db.prepare(`UPDATE vod_runs SET run = ?, faced = ?, updated_at = ?, wins = ?, lives = ?, rounds = ?, finished_at = ? WHERE id = ?`)
       .run(JSON.stringify(run), JSON.stringify(faced), now, run.wins, run.lives, run.history.length, run.over ? now : null, row.id);
     // A finished daily says where it placed on the day's board.
     const daily = row.daily && run.over ? dailyPlace(db, row.daily, user.id) : null;
-    const reply = { run, them, profile, result, winner: battle.winner, ...(row.daily ? { daily } : {}) };
+    const reply = { run, them, profile, result, winner: battle.winner, battle: Number(fought.lastInsertRowid), ...(row.daily ? { daily } : {}) };
     const lastTurn = JSON.stringify({ round: body.data.round, actions: JSON.stringify(body.data.actions), reply });
     db.prepare(`UPDATE vod_runs SET last_turn = ? WHERE id = ?`).run(lastTurn, row.id);
     return c.json(reply);
   });
 
   return app;
+}
+
+type ReplayRow = {
+  outcome: string; a: string; round: number; rules: number; run: string; user_id: string; name: string; user_team: string | null; card: string | null; hidden: number;
+  b: string | null; foe_id: string | null; foe_name: string | null; foe_team: string | null; foe_card: string | null; foe_hidden: number | null; foe_run: string | null;
+};
+
+/**
+ * A player's card on a shared battle: their profile, card picks and team name. Someone
+ * who hides from the boards is "A player" there too, with only their picks showing.
+ */
+async function playerCard(id: string, name: string, team: string | null, card: string | null, hidden: number, run: VodRun | null): Promise<VodProfile> {
+  const picks = parseCard(card);
+  const runName = run ? nameText(run.name ?? seedName(run.seed)) : undefined;
+  if (hidden) {
+    return { name: 'A player', url: null, photo: picks.photo ?? 'Chatting', tier: null, since: null, bio: null, team: null, signature: null, cpu: false, bg: picks.bg, runName };
+  }
+  return { ...withCard(await profileFor(id, name, team), picks), runName };
 }
 
 type LineRow = { id: number; user_id: string; team: string; name: string; team_name: string | null; card: string | null; run_name: string | null; run_seed: number | null };

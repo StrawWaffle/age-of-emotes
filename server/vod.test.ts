@@ -97,6 +97,30 @@ describe('VOD online', () => {
     expect((await b(`/runs/${rb.id}/turn`, { round: 2, actions: [{ t: 'name', a: 99, b: 0 }] })).status).toBe(400);
   });
 
+  test('a battle can be shared by its player only, and the link replays the same battle', async () => {
+    const { as, db } = setup();
+    const a = as('dev:alice', 'alice');
+    const b = as('dev:bob', 'bob');
+    const { runBattle } = await import('../src/sim/vod');
+    const { Hono: H } = await import('hono');
+    const app = new H().route('/api/vod', vodRoutes(db));
+    const ra = (await (await a('/runs', {})).json()) as { id: string; run: VodRun };
+    await a(`/runs/${ra.id}/turn`, { round: 1, actions: shopActions(ra.run) });
+    const rb = (await (await b('/runs', {})).json()) as { id: string; run: VodRun };
+    const turn = (await (await b(`/runs/${rb.id}/turn`, { round: 1, actions: shopActions(rb.run) })).json()) as { battle: number; result: { outcome: string } };
+    expect((await a(`/battles/${turn.battle}/share`, {})).status).toBe(404);
+    const { token } = (await (await b(`/battles/${turn.battle}/share`, {})).json()) as { token: string };
+    expect(((await (await b(`/battles/${turn.battle}/share`, {})).json()) as { token: string }).token).toBe(token);
+    const rep = (await (await app.request(`/api/vod/replays/${token}`)).json()) as { a: never; b: never; seed: number; left: { name: string }; right: { name: string; cpu: boolean }; outcome: string };
+    expect(rep.left.name).toBe('bob');
+    expect(rep.right).toMatchObject({ name: 'alice', cpu: false });
+    const again = runBattle(rep.a, rep.b, rep.seed);
+    expect(again.winner === 0 ? 'win' : again.winner === 1 ? 'loss' : 'draw').toBe(turn.result.outcome);
+    db.prepare("UPDATE users SET hide_from_boards = 1 WHERE id = 'dev:alice'").run();
+    expect(((await (await app.request(`/api/vod/replays/${token}`)).json()) as { right: { name: string } }).right.name).toBe('A player');
+    expect((await app.request('/api/vod/replays/nope')).status).toBe(404);
+  });
+
   test('moves the rules refuse, other players\' runs and replayed rounds are turned away; a resent turn gets its battle again', async () => {
     const { as } = setup();
     const a = as('dev:alice', 'alice');

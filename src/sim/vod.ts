@@ -324,9 +324,12 @@ export function endTurn(run: VodRun) {
 }
 
 /** Ends the shop: end-of-turn abilities, fight `them`, score the round and open the next shop. */
+/** The seed of a round's battle (who acts first when both can, and other draws). */
+export const battleSeed = (runSeed: number, round: number) => (runSeed ^ Math.imul(round, 2654435761)) >>> 0;
+
 export function finishRound(run: VodRun, them: Team, opponent: string, record = true): { result: RoundResult; battle: BattleResult } {
   endTurn(run);
-  const battle = runBattle(run.team, them, (run.seed ^ Math.imul(run.round, 2654435761)) >>> 0, record);
+  const battle = runBattle(run.team, them, battleSeed(run.seed, run.round), record);
   const outcome = battle.winner === 0 ? 'win' : battle.winner === 1 ? 'loss' : 'draw';
   const result: RoundResult = { round: run.round, outcome, opponent };
   run.history.push(result);
