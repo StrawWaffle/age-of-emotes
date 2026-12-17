@@ -67,6 +67,26 @@ same battle back from the same data. If the two disagree, the server's count sta
 the browser sends an error report. At most 60 new runs a player a day. Bump
 `VOD_RULES` with every balance patch so lines from older rules stop being picked.
 
+**Daily challenge** (`src/sim/daily.ts`, `GET`/`POST /api/vod/daily`): one run a UTC day
+from the day's seed, so everyone opens the same shop, and each round's opponent is the CPU
+line `cpuTeam(opponentSeed(run), round)`, which depends only on the run's seed and the
+round, so everyone meets the same lines. Signed in it's played on the server like an online
+run (a `vod_runs` row with `daily` set), one attempt per player and day: starting again
+picks the attempt up, a finished one is refused. An attempt from yesterday can still be
+finished; one that a balance patch interrupted starts over. Daily lines are kept (for the
+balance report) but never picked as opponents: they all grow from one shop. Signed out it
+plays in the browser (`aoe-vod-daily-v1`) and isn't ranked. The daily board ranks finished
+runs by wins, then lives left, then fewer rounds, then who finished first; the last turn's
+reply says where the run placed. `?daily=1` opens it.
+
+**Boards** (`server/boards.ts`, `/api/vod/boards/daily`, `/season`, `/hide`; the Boards dialog in
+`src/client/boards.ts`): today's daily, and the season, which is one rules version: each
+player's best online run (not dailies), 10-win runs first by fewest losses then earliest,
+then everyone else's best record. The season tab has the YEE vs PEPE tally: rounds won this
+season by each team's players. Top 50, plus your own place when it's lower. Names show by
+default; "Hide me from boards" (`users.hide_from_boards`) takes a player off every board for
+everyone else, and they still see their own place. Readable signed out.
+
 **A balance patch**: bump `VOD_RULES` in `src/sim/vod.ts` and add its notes at the top of
 `src/client/patch-notes.ts`. Players see the new notes once on the menu (`aoe.patch-seen`;
 the footer's Patch notes shows them any time); an online run on older rules ends, and

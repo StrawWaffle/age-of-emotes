@@ -6,7 +6,9 @@ const API = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 const KEY = 'aoe-vod-online-v1';
 
 export type OnlineRun = { id: string; run: VodRun };
-export type TurnReply = { run: VodRun; them: Team; profile: VodProfile; result: RoundResult };
+/** Where a finished daily run placed on the day's board (only on the reply that finishes it). */
+export type DailyPlace = { day: string; rank: number; of: number };
+export type TurnReply = { run: VodRun; them: Team; profile: VodProfile; result: RoundResult; daily?: DailyPlace | null };
 
 /** Why a call failed: `stale` carries the server's run to adopt. */
 export class VodApiError extends Error {
@@ -81,3 +83,31 @@ export function pendingFor(id: string, server: VodRun): VodAction[] {
     return [];
   }
 }
+
+/* ---------------------------------------------------------------- daily challenge and boards */
+
+/** A signed-in player's daily attempt: `place` once it's finished. */
+export type DailyRun = { id: string; day: string; run: VodRun; finished: boolean; place: DailyPlace | null };
+/** Today's daily for the menu; `carry` is yesterday's attempt still to finish. */
+export type DailyStatus = { day: string; mine: DailyRun | null; carry: DailyRun | null };
+
+export async function dailyStatus(): Promise<DailyStatus> {
+  const got = await call<DailyStatus>('/daily');
+  const fix = (d: DailyRun | null) => (d ? { ...d, run: VodRunSchema.parse(d.run) } : null);
+  return { day: got.day, mine: fix(got.mine), carry: fix(got.carry) };
+}
+
+/** Starts today's daily on the server, or picks up the attempt already started. */
+export async function startDaily(): Promise<DailyRun> {
+  const got = await call<DailyRun>('/daily', {});
+  return { ...got, run: VodRunSchema.parse(got.run) };
+}
+
+export type BoardRow = { rank: number; name: string; team: 'yee' | 'pepe' | null; wins: number; lives: number; rounds: number; you?: true };
+type BoardBase = { total: number; top: BoardRow[]; mine: BoardRow | null; hidden: boolean | null };
+export type DailyBoard = BoardBase & { day: string };
+export type SeasonBoard = BoardBase & { rules: number; wins: number; war: { yee: number; pepe: number } };
+
+export const dailyBoard = (day?: string) => call<DailyBoard>(`/boards/daily${day ? `?day=${encodeURIComponent(day)}` : ''}`);
+export const seasonBoard = () => call<SeasonBoard>('/boards/season');
+export const hideFromBoards = (hide: boolean) => call<{ hidden: boolean }>('/boards/hide', { hide });

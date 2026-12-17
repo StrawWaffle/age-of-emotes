@@ -1,4 +1,4 @@
-// The menu's paper dialogs: feedback and patch notes.
+// The menu's paper dialogs: feedback and patch notes (the boards are in boards.ts).
 import { VOD_RULES } from '../sim/vod';
 import { PATCHES, type Change, type ChangeKind, type Patch } from './patch-notes';
 import { emoteIcon } from './hud';
@@ -9,14 +9,14 @@ const API = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 const RELEASE = (import.meta.env.VITE_RELEASE as string | undefined) || 'dev';
 const SEEN_KEY = 'aoe.patch-seen';
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = Object.assign(document.createElement(tag), props) as HTMLElementTagNameMap[K];
   e.append(...kids);
   return e;
 }
 
 /** A modal on paper; removed from the page when closed. */
-function paperDialog(title: string, ...body: Node[]) {
+export function paperDialog(title: string, ...body: Node[]) {
   const close = el('button', { type: 'button', className: 'close', textContent: '\u00d7', ariaLabel: 'Close' });
   const d = el('dialog', { className: 'paper-dialog' }, el('h2', { textContent: title }), close, ...body);
   close.onclick = () => d.close();
