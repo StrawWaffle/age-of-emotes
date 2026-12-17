@@ -196,7 +196,9 @@ from DGG DVR's emote history (`EMOTE_HISTORY`, default
 emote in each theme. Where destiny.gg's CSS shows only part of a picture, the build
 cuts that part out (`windowOf`, `scripts/cut_strip.py`): Christmas PARDNER and YEEHAW
 share a 100 px snowball-fight scene a frame and each shows its own half; glorp's and
-Cabge's pictures are sheets of looks with one shown. Usage numbers come from `scripts/emote_usage.py`, run on the
+Cabge's pictures are sheets of looks with one shown. `BY_HAND` covers one-off
+transformations: Halloween GIGACHAD morphs into a masked hero, so only the masked part
+loops. A cut picture is saved under its own name (`<file>-<x>-<w>x<frames>.png`). Usage numbers come from `scripts/emote_usage.py`, run on the
 home server against dgg-archive:
 
 ```sh
