@@ -54,30 +54,6 @@
    "ms": 30
   }
  },
- "ApeHands": {
-  "1": {
-   "file": "66eb86786120d.png",
-   "w": 30,
-   "h": 30,
-   "frameW": 30,
-   "frames": 1
-  },
-  "2": {
-   "file": "674c1c27e08de.png",
-   "w": 3496,
-   "h": 32,
-   "frameW": 38,
-   "frames": 92,
-   "ms": 35
-  },
-  "3": {
-   "file": "66fb82fceca1b.png",
-   "w": 29,
-   "h": 26,
-   "frameW": 29,
-   "frames": 1
-  }
- },
  "BINGQILIN": {
   "1": {
    "file": "691926a52c4e6.avif",
@@ -545,6 +521,22 @@
    "frames": 1
   }
  },
+ "OBJECTION": {
+  "1": {
+   "file": "61a01c294da2e.png",
+   "w": 86,
+   "h": 30,
+   "frameW": 86,
+   "frames": 1
+  },
+  "2": {
+   "file": "61ada3622b387.png",
+   "w": 86,
+   "h": 30,
+   "frameW": 86,
+   "frames": 1
+  }
+ },
  "OMEGALUL": {
   "1": {
    "file": "5dc74d7a33e54.png",
@@ -737,30 +729,6 @@
    "h": 32,
    "frameW": 32,
    "frames": 1
-  }
- },
- "RapThis": {
-  "1": {
-   "file": "66937d4109172.png",
-   "w": 28,
-   "h": 28,
-   "frameW": 28,
-   "frames": 1
-  },
-  "3": {
-   "file": "66fb8f5caf707.png",
-   "w": 32,
-   "h": 32,
-   "frameW": 32,
-   "frames": 1
-  },
-  "4": {
-   "file": "6672a4bf7759b.png",
-   "w": 112,
-   "h": 28,
-   "frameW": 28,
-   "frames": 4,
-   "ms": 138
   }
  },
  "RaveDoge": {
@@ -1101,6 +1069,23 @@
    "frameW": 32,
    "frames": 161,
    "ms": 47
+  }
+ },
+ "PepoPunch": {
+  "1": {
+   "file": "6900117b76697.png",
+   "w": 896,
+   "h": 32,
+   "frameW": 47,
+   "frames": 19,
+   "ms": 125
+  },
+  "2": {
+   "file": "674c0d5d0e791.png",
+   "w": 43,
+   "h": 32,
+   "frameW": 43,
+   "frames": 1
   }
  },
  "RIPBOZO": {

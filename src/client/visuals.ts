@@ -30,13 +30,16 @@ export function tremble(now: number, seed: number, h: number) {
 }
 
 /**
- * Strips to cut short: only the first N frames are the emote. RaveDoge's picture
- * holds a second, green version after its 27 frames; MMMM's second frame is the
- * crowned one destiny.gg shows only for one chatter.
+ * Strip fixes, checked by eye: the frame width when the CSS has it wrong for our
+ * picture, and how many frames are the emote. RaveDoge's picture holds a second,
+ * green version after its 27 frames; MMMM's second frame is the crowned one
+ * destiny.gg shows only for one chatter; PepoPunch is 16 frames of 56 px, the
+ * second 8 a recoloured version.
  */
-export const STRIP_FRAMES: Record<string, number> = {
-  RaveDoge: 27,
-  MMMM: 1,
+export const STRIP_FIX: Record<string, { frameW?: number; frames?: number }> = {
+  RaveDoge: { frames: 27 },
+  MMMM: { frames: 1 },
+  PepoPunch: { frameW: 56, frames: 8 },
 };
 
 /**
@@ -62,7 +65,7 @@ export const SHOTS: Record<string, ShotLook> = {
   BLICKY: { kind: 'bullet', color: '#f2d36b' },
   GameOfThrows: { kind: 'throw', emote: 'team', size: 22, spin: true },
   Abathur: { kind: 'beam', color: '#9bd24a' },                          // zerg spit
-  RapThis: { kind: 'bullet', color: '#f0d36b' },
+  OBJECTION: { kind: 'bullet', color: '#f4f1e8' },                       // the pointing finger
   RaveDoge: { kind: 'beam', color: '#ff5fd2' },                         // rave laser
   CINEMA: { kind: 'beam', color: '#fff3c0' },                           // the projector
   FISHIES: { kind: 'throw', emote: 'FISHIES', size: 18, spin: true },

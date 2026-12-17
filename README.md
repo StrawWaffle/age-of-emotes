@@ -14,7 +14,7 @@ in the page, or against another chatter online with a destiny.gg sign-in.
   | Age | Melee | Ranged | Heavy | Turret | Special |
   |---|---|---|---|---|---|
   | Ancient | GRUG | Klappa | BOOMER | OverRustle | AngelThump |
-  | Igor | ApeHands | DCOLON | GIGACHAD | COPIUM | MALARKEY |
+  | Igor | PepoPunch | DCOLON | GIGACHAD | COPIUM | MALARKEY |
   | cyver | BONK | monkaGun | LETHIMCOOK | Stare | RIPBOZO |
   | PRSEK | SCHIZO | BLICKY | JARVIS | glorp | ALARMA |
 

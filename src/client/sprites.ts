@@ -1,6 +1,6 @@
 import { HOLIDAY_THEME, type Holiday } from '../sim/schema';
 import data from './sprites.generated.json';
-import { STRIP_FRAMES } from './visuals';
+import { STRIP_FIX } from './visuals';
 
 /** ms: time per frame from destiny.gg's own animation or the GIF, when known. */
 type SpriteInfo = { file: string; w: number; h: number; frameW: number; frames: number; ms?: number };
@@ -24,7 +24,10 @@ export function sprite(emote: string, look: Holiday | null = null): Sprite | nul
   if (!s) {
     const img = new Image();
     img.decoding = 'async';
-    s = { ...info, frames: Math.min(info.frames, STRIP_FRAMES[emote] ?? info.frames), img, ready: false };
+    const fix = STRIP_FIX[emote];
+    const frameW = fix?.frameW ?? info.frameW;
+    const frames = Math.min(Math.max(1, Math.round(info.w / frameW)), fix?.frames ?? Infinity);
+    s = { ...info, frameW, frames, img, ready: false };
     const made = s;
     img.onload = () => { made.ready = true; };
     img.src = spriteUrl(info.file);

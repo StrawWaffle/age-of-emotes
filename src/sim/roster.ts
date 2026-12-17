@@ -35,7 +35,7 @@ export const AGES: AgeDef[] = [
   },
   {
     name: 'Igor', era: '2020 to 2023',
-    pool: { melee: ['ApeHands', 'NAHH', 'SMASHit'], ranged: ['DCOLON', 'RapThis', 'RaveDoge'], heavy: ['GIGACHAD', 'MMMM', 'BINGQILIN'] },
+    pool: { melee: ['PepoPunch', 'NAHH', 'SMASHit'], ranged: ['DCOLON', 'OBJECTION', 'RaveDoge'], heavy: ['GIGACHAD', 'MMMM', 'BINGQILIN'] },
     turret: 'COPIUM', special: 'MALARKEY', xpToNext: 20000, baseHp: 3000,
   },
   {

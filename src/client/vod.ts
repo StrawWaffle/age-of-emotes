@@ -6,7 +6,7 @@
  * Shop: click an offer, then a slot, to buy it there (onto the same emote to merge).
  * Click a slot, then another, to move or merge. Dragging works too.
  */
-import { AGES } from '../sim/roster';
+import { AGES, ROLES } from '../sim/roster';
 import {
   BUY_COST, cpuTeam, ERA_ROUND, fighterStats, ITEM_COST, laneOf, levelOf, MAX_COPIES, newBattle, battleStep, battleOver, battleResult,
   finishRound, newRun, roleOf, ROLL_COST, topEra, vodApply, VOD_ITEMS, VOD_LANE, VOD_LIVES, VOD_SLOTS, VOD_WINS,
@@ -498,6 +498,9 @@ function load(): VodRun | null {
     if (!raw) return null;
     const run = JSON.parse(raw) as VodRun;
     if (!Array.isArray(run.team) || run.team.length !== VOD_SLOTS || typeof run.round !== 'number') return null;
+    // A run saved before an era's emotes changed can't go on: start fresh.
+    const inEra = (u: { emote: string; era: number } | null) => !u || (u.era >= 0 && u.era < AGES.length && ROLES.some((r) => AGES[u.era]!.pool[r].includes(u.emote)));
+    if (!run.team.every(inEra) || !run.shop.every(inEra)) return null;
     return run;
   } catch {
     return null;
