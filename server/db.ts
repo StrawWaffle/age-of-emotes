@@ -17,7 +17,8 @@ export function openDb(dir: string) {
       created_at INTEGER NOT NULL,
       last_seen_at INTEGER NOT NULL,
       team TEXT,                    -- 'yee', 'pepe' or NULL, from the chat archive (team.ts)
-      team_checked_at INTEGER
+      team_checked_at INTEGER,
+      hide_from_boards INTEGER NOT NULL DEFAULT 0   -- 1: left off the public boards (boards.ts)
     );
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,
@@ -50,7 +51,12 @@ export function openDb(dir: string) {
       faced TEXT NOT NULL,          -- JSON list of user ids already fought this run
       last_turn TEXT,               -- JSON reply to the last turn, sent again if it's asked for again
       created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
+      updated_at INTEGER NOT NULL,
+      daily TEXT,                   -- the UTC day (YYYY-MM-DD) for a daily challenge run, NULL for a normal one
+      wins INTEGER,                 -- the record after the last battle, for the boards
+      lives INTEGER,
+      rounds INTEGER,               -- battles fought
+      finished_at INTEGER           -- when it reached 10 wins or ran out of lives
     );
     CREATE INDEX IF NOT EXISTS vod_runs_user ON vod_runs(user_id, updated_at);
     CREATE TABLE IF NOT EXISTS vod_lines (
@@ -62,7 +68,8 @@ export function openDb(dir: string) {
       wins INTEGER NOT NULL,        -- the record when this line fought
       lives INTEGER NOT NULL,
       team TEXT NOT NULL,           -- the line as JSON, as it went into battle
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL,
+      daily TEXT                    -- set for a daily run's line, which other players never meet
     );
     CREATE INDEX IF NOT EXISTS vod_lines_match ON vod_lines(rules, round, created_at);
     -- Bug reports and emote suggestions sent from the game (server/feedback.ts).
@@ -88,6 +95,27 @@ export function openDb(dir: string) {
   if (!cols('users').includes('team')) db.exec('ALTER TABLE users ADD COLUMN team TEXT; ALTER TABLE users ADD COLUMN team_checked_at INTEGER;');
   if (!cols('matches').includes('winner_team')) db.exec('ALTER TABLE matches ADD COLUMN winner_team TEXT;');
   if (!cols('vod_runs').includes('last_turn')) db.exec('ALTER TABLE vod_runs ADD COLUMN last_turn TEXT;');
+  // Daily challenge and boards (17 Dec): the record kept in columns so the boards can sort on it.
+  if (!cols('users').includes('hide_from_boards')) db.exec('ALTER TABLE users ADD COLUMN hide_from_boards INTEGER NOT NULL DEFAULT 0;');
+  if (!cols('vod_lines').includes('daily')) db.exec('ALTER TABLE vod_lines ADD COLUMN daily TEXT;');
+  if (!cols('vod_runs').includes('daily')) {
+    db.exec(`
+      ALTER TABLE vod_runs ADD COLUMN daily TEXT;
+      ALTER TABLE vod_runs ADD COLUMN wins INTEGER;
+      ALTER TABLE vod_runs ADD COLUMN lives INTEGER;
+      ALTER TABLE vod_runs ADD COLUMN rounds INTEGER;
+      ALTER TABLE vod_runs ADD COLUMN finished_at INTEGER;
+      UPDATE vod_runs SET wins = json_extract(run, '$.wins'), lives = json_extract(run, '$.lives'),
+        rounds = json_array_length(run, '$.history'),
+        finished_at = CASE WHEN json_extract(run, '$.over') IS NOT NULL THEN updated_at END;
+    `);
+  }
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS vod_runs_daily_once ON vod_runs(user_id, daily) WHERE daily IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS vod_runs_board ON vod_runs(rules, daily);
+    CREATE INDEX IF NOT EXISTS vod_runs_daily_board ON vod_runs(daily, finished_at);
+    CREATE INDEX IF NOT EXISTS vod_battles_run ON vod_battles(run_id);
+  `);
   return db;
 }
 

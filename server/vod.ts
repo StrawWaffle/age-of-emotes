@@ -4,6 +4,11 @@
 // from another player in the same round, rules version and a similar record, or a CPU
 // line when there's none. The battle is fought here and counted here; the browser
 // replays the same battle from the same data to show it.
+//
+// The daily challenge is a run of the same kind with the day's seed (src/sim/daily.ts):
+// one per player and UTC day, always against the day's CPU line for that round, so
+// everyone meets the same opponents. Its lines stay out of the pool other players meet:
+// they all grow from one shared shop, so the pool would fill with near copies of one line.
 import { randomBytes, randomInt } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { getCookie } from 'hono/cookie';
@@ -12,13 +17,15 @@ import {
   cpuTeam, finishRound, newRun, opponentSeed, vodApply, TeamSchema, VodActionSchema, VodRunSchema, VOD_RULES,
   type Team, type VodProfile, type VodRun,
 } from '../src/sim/vod';
+import { dailySeed, dayBefore, utcDay } from '../src/sim/daily';
 import { SESSION_COOKIE, userForSession } from './auth';
+import { boardRoutes, dailyPlace } from './boards';
 import type { Db } from './db';
 import { cachedDggProfile, DGG_NAME, profileUrl } from './dgg-profile';
 
 const TurnSchema = z.object({ round: z.number().int().min(1).max(200), actions: z.array(VodActionSchema).max(300) });
 
-type RunRow = { id: string; user_id: string; rules: number; run: string; faced: string; last_turn: string | null };
+type RunRow = { id: string; user_id: string; rules: number; run: string; faced: string; last_turn: string | null; daily: string | null };
 
 export function vodRoutes(db: Db) {
   const app = new Hono();
@@ -37,7 +44,7 @@ export function vodRoutes(db: Db) {
   app.get('/current', (c) => {
     const user = me(c);
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
-    const row = db.prepare(`SELECT id, rules, run FROM vod_runs WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1`)
+    const row = db.prepare(`SELECT id, rules, run FROM vod_runs WHERE user_id = ? AND daily IS NULL ORDER BY updated_at DESC LIMIT 1`)
       .get(user.id) as { id: string; rules: number; run: string } | undefined;
     const run = row ? (JSON.parse(row.run) as VodRun) : null;
     if (!row || !run || run.over) return c.json(null);
@@ -56,16 +63,68 @@ export function vodRoutes(db: Db) {
     const id = randomBytes(12).toString('base64url');
     const run = newRun(randomInt(0, 2 ** 31));
     const now = Date.now();
-    db.prepare(`INSERT INTO vod_runs (id, user_id, rules, run, faced, created_at, updated_at) VALUES (?, ?, ?, ?, '[]', ?, ?)`)
-      .run(id, user.id, VOD_RULES, JSON.stringify(run), now, now);
+    db.prepare(`INSERT INTO vod_runs (id, user_id, rules, run, faced, created_at, updated_at, wins, lives, rounds) VALUES (?, ?, ?, ?, '[]', ?, ?, 0, ?, 0)`)
+      .run(id, user.id, VOD_RULES, JSON.stringify(run), now, now, run.lives);
     return c.json({ id, run });
   });
+
+  type DailyRow = { id: string; rules: number; run: string; daily: string; finished_at: number | null };
+  const dailyRow = (userId: string, day: string) => db.prepare(`SELECT id, rules, run, daily, finished_at FROM vod_runs WHERE user_id = ? AND daily = ?`)
+    .get(userId, day) as DailyRow | undefined;
+  const dailyView = (userId: string, r: DailyRow) => ({
+    id: r.id, day: r.daily, run: JSON.parse(r.run) as VodRun, finished: r.finished_at !== null,
+    place: r.finished_at !== null ? dailyPlace(db, r.daily, userId) : null,
+  });
+
+  /**
+   * Today's daily for the menu: the day, and the player's attempt if they have one. An
+   * attempt from yesterday that isn't finished can still be finished (`carry`): the day
+   * turns over at midnight UTC, and nobody should lose a run they were playing then.
+   */
+  app.get('/daily', (c) => {
+    const day = utcDay();
+    const user = me(c);
+    if (!user) return c.json({ day, mine: null, carry: null });
+    const mine = dailyRow(user.id, day);
+    const y = dailyRow(user.id, dayBefore(day));
+    const carry = y && y.finished_at === null && y.rules === VOD_RULES ? dailyView(user.id, y) : null;
+    // An attempt a balance patch interrupted is played again from the start (see POST).
+    const live = mine && (mine.finished_at !== null || mine.rules === VOD_RULES) ? dailyView(user.id, mine) : null;
+    return c.json({ day, mine: live, carry });
+  });
+
+  /** Starts today's daily: one attempt a day. */
+  app.post('/daily', (c) => {
+    const user = me(c);
+    if (!user) return c.json({ error: 'Sign in first.' }, 401);
+    const day = utcDay();
+    const had = dailyRow(user.id, day);
+    const run = newRun(dailySeed(day));
+    const now = Date.now();
+    if (had && (had.finished_at !== null || had.rules === VOD_RULES)) {
+      // Already started: carry on with it. Finished: that was today's go.
+      if (had.finished_at !== null) return c.json({ error: 'You have played today\u2019s daily. A new one opens at midnight UTC.', played: true }, 409);
+      return c.json(dailyView(user.id, had));
+    }
+    if (had) {
+      // A balance patch came out mid-attempt: the old rules' run can't go on, so it starts over on the new ones.
+      db.prepare(`UPDATE vod_runs SET rules = ?, run = ?, faced = '[]', last_turn = NULL, wins = 0, lives = ?, rounds = 0, updated_at = ? WHERE id = ?`)
+        .run(VOD_RULES, JSON.stringify(run), run.lives, now, had.id);
+      return c.json(dailyView(user.id, dailyRow(user.id, day)!));
+    }
+    const id = randomBytes(12).toString('base64url');
+    db.prepare(`INSERT INTO vod_runs (id, user_id, rules, run, faced, created_at, updated_at, daily, wins, lives, rounds) VALUES (?, ?, ?, ?, '[]', ?, ?, ?, 0, ?, 0)`)
+      .run(id, user.id, VOD_RULES, JSON.stringify(run), now, now, day, run.lives);
+    return c.json(dailyView(user.id, dailyRow(user.id, day)!));
+  });
+
+  app.route('/boards', boardRoutes(db));
 
   /** One shop turn and its battle. */
   app.post('/runs/:id/turn', async (c) => {
     const user = me(c);
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
-    const row = db.prepare(`SELECT id, user_id, rules, run, faced, last_turn FROM vod_runs WHERE id = ?`).get(c.req.param('id')) as RunRow | undefined;
+    const row = db.prepare(`SELECT id, user_id, rules, run, faced, last_turn, daily FROM vod_runs WHERE id = ?`).get(c.req.param('id')) as RunRow | undefined;
     if (!row || row.user_id !== user.id) return c.json({ error: 'No such run.' }, 404);
     const body = TurnSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'That turn makes no sense.' }, 400);
@@ -76,6 +135,7 @@ export function vodRoutes(db: Db) {
     if (last && last.round === body.data.round && last.actions === JSON.stringify(body.data.actions)) return c.json(last.reply);
     const stale = (error: string) => c.json({ error, run }, 409);
     if (run.over) return stale('This run is over.');
+    if (row.daily && row.rules !== VOD_RULES) return stale('A balance patch came out during this daily. Start it again from the menu.');
     if (body.data.round !== run.round) return stale('That turn was already played.');
     for (const a of body.data.actions) {
       const refused = vodApply(run, a);
@@ -85,7 +145,8 @@ export function vodRoutes(db: Db) {
 
     const record = { wins: run.wins, lives: run.lives, round: run.round };
     const faced = JSON.parse(row.faced) as string[];
-    const foe = pickLine(db, user.id, record, faced);
+    // A daily run always meets the day's CPU line for the round.
+    const foe = row.daily ? null : pickLine(db, user.id, record, faced);
     let them: Team;
     let profile: VodProfile;
     if (foe) {
@@ -100,13 +161,17 @@ export function vodRoutes(db: Db) {
     const { result, battle } = finishRound(run, them, profile.name);
     // finishRound ran the end of the shop turn first: run.team is the line as it fought.
     const now = Date.now();
-    const line = db.prepare(`INSERT INTO vod_lines (run_id, user_id, rules, round, wins, lives, team, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(row.id, user.id, row.rules, record.round, record.wins, record.lives, JSON.stringify(run.team), now);
+    const line = db.prepare(`INSERT INTO vod_lines (run_id, user_id, rules, round, wins, lives, team, created_at, daily) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(row.id, user.id, row.rules, record.round, record.wins, record.lives, JSON.stringify(run.team), now, row.daily);
     db.prepare(`INSERT INTO vod_battles (run_id, line_id, against_line, outcome, created_at) VALUES (?, ?, ?, ?, ?)`)
       .run(row.id, Number(line.lastInsertRowid), foe?.id ?? null, result.outcome, now);
-    const reply = { run, them, profile, result, winner: battle.winner };
+    db.prepare(`UPDATE vod_runs SET run = ?, faced = ?, updated_at = ?, wins = ?, lives = ?, rounds = ?, finished_at = ? WHERE id = ?`)
+      .run(JSON.stringify(run), JSON.stringify(faced), now, run.wins, run.lives, run.history.length, run.over ? now : null, row.id);
+    // A finished daily says where it placed on the day's board.
+    const daily = row.daily && run.over ? dailyPlace(db, row.daily, user.id) : null;
+    const reply = { run, them, profile, result, winner: battle.winner, ...(row.daily ? { daily } : {}) };
     const lastTurn = JSON.stringify({ round: body.data.round, actions: JSON.stringify(body.data.actions), reply });
-    db.prepare(`UPDATE vod_runs SET run = ?, faced = ?, last_turn = ?, updated_at = ? WHERE id = ?`).run(JSON.stringify(run), JSON.stringify(faced), lastTurn, now, row.id);
+    db.prepare(`UPDATE vod_runs SET last_turn = ? WHERE id = ?`).run(lastTurn, row.id);
     return c.json(reply);
   });
 
@@ -123,7 +188,7 @@ type LineRow = { id: number; user_id: string; team: string; name: string; team_n
 function pickLine(db: Db, userId: string, rec: { wins: number; lives: number; round: number }, faced: string[]): LineRow | null {
   const rows = db.prepare(`
     SELECT l.id, l.user_id, l.team, u.name, u.team AS team_name FROM vod_lines l JOIN users u ON u.id = l.user_id
-    WHERE l.rules = ? AND l.round = ? AND l.user_id != ?
+    WHERE l.rules = ? AND l.round = ? AND l.user_id != ? AND l.daily IS NULL
     ORDER BY ABS(l.wins - ?) * 2 + ABS(l.lives - ?), l.created_at DESC
     LIMIT 40`).all(VOD_RULES, rec.round, userId, rec.wins, rec.lives) as LineRow[];
   const seen = new Set<string>();

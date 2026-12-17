@@ -16,8 +16,10 @@ import { preload } from './sprites';
 import { Stream, type StreamEls } from './stream';
 import { audio, audioControls } from './audio';
 import { Cues } from './cues';
-import { VodScreen, savedRun } from './vod';
-import { clearPending, currentOnlineRun, startOnlineRun, VodApiError, type OnlineRun, type RetiredRun } from './vod-online';
+import { VodScreen, savedDaily, savedRun } from './vod';
+import { clearPending, currentOnlineRun, dailyStatus, startDaily, startOnlineRun, VodApiError, type DailyStatus, type OnlineRun, type RetiredRun } from './vod-online';
+import { dayLabel, openBoards, untilNextDaily } from './boards';
+import { utcDay } from '../sim/daily';
 import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
 import { holdViewport } from './viewport';
@@ -59,6 +61,7 @@ function showMenu() {
   vod = null;
   audio.music('menu');
   showSavedVod();
+  showDaily();
   checkForUpdate();
   $('game').hidden = true;
   $('menu').hidden = false;
@@ -339,6 +342,7 @@ async function setupOnline() {
   $('login-link').hidden = true;
   signedIn = true;
   void refreshOnlineRun();
+  void refreshDaily();
   const mine = teamEmote(me.team);
   status.replaceChildren(`Signed in as ${me.name}. `, ...(mine
     ? ['Chat says you are ', emoteIcon(mine, null, 22), ` Team ${mine}.`]
@@ -435,6 +439,78 @@ async function playOnlineVod(fresh: boolean) {
   }
 }
 
+/* ---------------------------------------------------------------- daily challenge */
+
+/** Signed in: today's daily from the server (null until it answers, or when it can't). */
+let daily: DailyStatus | null = null;
+let dailyFailed = false;
+
+async function refreshDaily() {
+  if (!signedIn) { showDaily(); return; }
+  try { daily = await dailyStatus(); dailyFailed = false; } catch { dailyFailed = true; }
+  showDaily();
+}
+
+const record = (r: { wins: number; lives: number }) => `${r.wins} ${r.wins === 1 ? 'win' : 'wins'}, ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`;
+
+/** The Daily challenge card: today's date, and whether you've played it. */
+function showDaily() {
+  const day = daily?.day ?? utcDay();
+  $('daily-date').textContent = dayLabel(day);
+  const status = $('daily-status');
+  const play = $<HTMLButtonElement>('play-daily');
+  // Once played, the main button opens the board, so the second one would say the same.
+  const set = (text: string, button: string) => { status.textContent = text; play.textContent = button; $('boards').hidden = button === 'See the board'; };
+  if (!signedIn) {
+    const s = savedDaily(day);
+    if (s?.over) set(`Played signed out: ${record(s)}. Sign in to get on the board. A new one in ${untilNextDaily()}.`, 'See the board');
+    else if (s) set(`Round ${s.round}, ${record(s)}. Played signed out, so it isn't on the board.`, 'Continue daily');
+    else set("Everyone gets the same shop and meets the same CPU lines. You can play it signed out, but only signed-in runs go on the board.", "Play today's daily");
+    return;
+  }
+  const mine = daily?.mine;
+  if (dailyFailed && !daily) set("Couldn't reach the server for today's daily.", "Play today's daily");
+  else if (mine?.finished) set(`Played: ${record(mine.run)}${mine.place ? `, #${mine.place.rank} of ${mine.place.of}` : ''}. A new one in ${untilNextDaily()}.`, 'See the board');
+  else if (mine) set(`Round ${mine.run.round}, ${record(mine.run)}.`, 'Continue daily');
+  else if (daily?.carry) set(`Yesterday's daily is still open: round ${daily.carry.run.round}, ${record(daily.carry.run)}. Finish it, then play today's.`, "Finish yesterday's");
+  else set('Everyone gets the same shop and meets the same CPU lines. One go a day, ranked on the daily board.', "Play today's daily");
+}
+
+async function playDaily() {
+  if (starting) return;
+  const day = daily?.day ?? utcDay();
+  const exit = () => { showMenu(); void refreshDaily(); if (signedIn) void refreshOnlineRun(); };
+  if (!signedIn) {
+    const offline = () => savedDaily(day);
+    const onBoards = () => openBoards({ tab: 'daily', signedIn, offline: offline() });
+    if (offline()?.over) { onBoards(); return; }
+    landscape();
+    $('menu').hidden = true;
+    $('game').hidden = true;
+    vod = new VodScreen($('vod'), exit, { daily: { day, onBoards } });
+    return;
+  }
+  if (daily?.mine?.finished) { openBoards({ tab: 'daily', signedIn }); return; }
+  starting = true;
+  landscape();
+  try {
+    const d = daily?.carry && !daily.mine ? daily.carry : await startDaily();
+    $('menu').hidden = true;
+    $('game').hidden = true;
+    vod = new VodScreen($('vod'), exit, { online: { id: d.id, run: d.run }, daily: { day: d.day, onBoards: () => openBoards({ tab: 'daily', signedIn, day: d.day }) } });
+  } catch (e) {
+    if (e instanceof VodApiError && e.update) { update(); return; }
+    toast(e instanceof Error ? e.message : "Could not start the daily.");
+    void refreshDaily();
+  } finally {
+    starting = false;
+  }
+}
+
+$('play-daily').onclick = () => void playDaily();
+$('boards').onclick = () => openBoards({ signedIn, offline: signedIn ? null : savedDaily(utcDay()) });
+showDaily();
+
 $('feedback').onclick = () => openFeedback({ screen: 'menu', round: null, online: signedIn });
 $('patch-notes').textContent = `Patch notes (rules ${VOD_RULES})`;
 $('patch-notes').onclick = openPatchNotes;
@@ -454,7 +530,7 @@ showSavedVod();
 $('play-cpu').onclick = () => playCpu($<HTMLSelectElement>('difficulty').value as Difficulty, { team: $<HTMLSelectElement>('team').value as Team });
 $('leave').onclick = showMenu;
 $('result-menu').onclick = showMenu;
-void setupOnline();
+const signInKnown = setupOnline();
 // The war meter counts Live wins; hidden while Live is on ice.
 void showWar;
 
@@ -466,6 +542,8 @@ if (params.get('vod')) {
   const round = Math.min(20, Math.floor(Number(params.get('vod')) || 1));
   playVod(params.get('fresh') === '1', round > 1, round > 1 ? round : undefined);
 }
+// `?daily=1` opens today's daily (signed out: the offline one) once sign-in is known.
+if (params.get('daily')) void signInKnown.then(playDaily);
 const quick = params.get('cpu');
 if (quick === 'easy' || quick === 'normal' || quick === 'hard') {
   playCpu(quick, { auto: params.get('auto') === '1', pick: params.get('pick') === '1', skipSeconds: Math.min(3600, Number(params.get('ff')) || 0) });

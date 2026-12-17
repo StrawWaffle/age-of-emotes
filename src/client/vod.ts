@@ -28,9 +28,15 @@ import { audio, ERA_TRACKS } from './audio';
 import { reportError } from './errors';
 import { openFeedback } from './dialogs';
 import { update } from './update';
-import { pendingFor, playTurn, savePending, startOnlineRun, VodApiError, type OnlineRun, type TurnReply } from './vod-online';
+import { pendingFor, playTurn, savePending, startOnlineRun, VodApiError, type DailyPlace, type OnlineRun, type TurnReply } from './vod-online';
+import { dailySeed } from '../sim/daily';
 
 const SAVE_KEY = 'aoe-vod-run-v2';
+/** A signed-out daily run: { day, run }, kept apart from the normal run. */
+const DAILY_KEY = 'aoe-vod-daily-v1';
+
+/** A daily challenge run (online when `start.online` is given too); `onBoards` opens the boards. */
+export type DailyOpts = { day: string; onBoards: () => void };
 const ROLE_NAME = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' } as const;
 /** Marker colours on paper, the same as the board's CSS. */
 const COLORS = {
@@ -176,6 +182,9 @@ export class VodScreen {
    * moves made on top of it this turn (sent with End turn). Null for an offline run.
    */
   private online: { id: string; base: VodRun; log: VodAction[] } | null = null;
+  /** A daily challenge run, and where it placed once it's over (signed in). */
+  private daily: DailyOpts | null = null;
+  private dailyPlace: DailyPlace | null = null;
   /** The battle whose voice line has been said, so replays stay quiet. */
   private spoke: Watching | null = null;
   /** First-run tips (COACH): the step showing, or COACH.length when done or skipped. */
@@ -216,9 +225,12 @@ export class VodScreen {
   };
   private resize = () => { this.sizeCanvas(); this.draw(); };
 
-  constructor(private root: HTMLElement, private onExit: () => void, start: { fresh?: boolean; online?: OnlineRun; round?: number } = {}) {
+  constructor(private root: HTMLElement, private onExit: () => void, start: { fresh?: boolean; online?: OnlineRun; round?: number; daily?: DailyOpts } = {}) {
+    this.daily = start.daily ?? null;
     if (start.online) {
       this.run = this.adopt(start.online.id, start.online.run, pendingFor(start.online.id, start.online.run));
+    } else if (start.daily) {
+      this.run = loadDaily(start.daily.day) ?? newRun(dailySeed(start.daily.day));
     } else {
       const saved = start.fresh ? null : load();
       this.run = saved && !saved.over ? saved : newRun((Math.random() * 2 ** 32) >>> 0);
@@ -401,6 +413,7 @@ export class VodScreen {
 
   private persist() {
     if (this.online) savePending({ id: this.online.id, base: this.online.base, log: this.online.log });
+    else if (this.daily) saveDaily(this.daily.day, this.run);
     else save(this.run);
   }
 
@@ -464,6 +477,7 @@ export class VodScreen {
         result = server.result;
       }
       this.run = this.adopt(this.online!.id, server.run, []);
+      if (server.daily) this.dailyPlace = server.daily;
     }
     this.persist();
     const speed = this.battle?.speed ?? savedSpeed();
@@ -564,6 +578,9 @@ export class VodScreen {
       ...(marks ? [marks] : []),
       h('span', { className: 'more' }, more),
       ...(era ? [h('span', { className: 'era-note' }, era)] : []),
+      ...(this.daily && run.over ? [h('span', { className: 'daily-note' }, this.dailyPlace
+        ? `#${this.dailyPlace.rank} of ${this.dailyPlace.of} today`
+        : this.online ? 'On today\u2019s board' : 'Played signed out: not on the board')] : []),
     );
     res.hidden = false;
     // The opponent has the last word, on its name tag.
@@ -770,6 +787,7 @@ export class VodScreen {
     // In the battle the shop's gold and "?" are put away; the opponent's name is on its tag and the field.
     top.replaceChildren(
       h('button', { type: 'button', className: 'back', textContent: 'Menu', onclick: () => this.onExit() }),
+      ...(this.daily ? [tipped(h('button', { type: 'button', className: 'daily-tag' }, 'Daily'), this.online ? TIPS.daily : `${TIPS.daily} Played signed out, it isn't on the board.`)] : []),
       tipped(h('button', { type: 'button', className: 'round' }, `Round ${watching ? this.battle!.round : run.round}`), TIPS.round),
       ...(watching ? [] : [tipped(h('button', { type: 'button', className: 'help', textContent: '?' }), TIPS.help, 'How to play')]),
       stat('lives', 'Lives', `${shown.lives}`, `${shown.lives} of ${VOD_LIVES} lives left`, TIPS.lives),
@@ -1013,7 +1031,9 @@ export class VodScreen {
     const replay = h('button', { type: 'button', className: 'big', textContent: 'Replay', onclick: () => this.replay() });
     const next = this.run.over
       ? [h('button', { type: 'button', className: 'big', textContent: 'Menu', onclick: () => this.onExit() }), replay,
-        h('button', { type: 'button', className: 'big primary end', textContent: 'New run', onclick: () => this.newRun() })]
+        this.daily
+          ? h('button', { type: 'button', className: 'big primary end', textContent: 'Boards', onclick: () => this.daily!.onBoards() })
+          : h('button', { type: 'button', className: 'big primary end', textContent: 'New run', onclick: () => this.newRun() })]
       : [replay, h('button', { type: 'button', className: 'big primary end', textContent: 'Continue', title: 'Back to the shop (Enter)', onclick: () => this.leaveResult() })];
     bar.replaceChildren(feedback, this.logEl, ...next);
   }
@@ -1884,6 +1904,7 @@ function tipped<T extends HTMLElement>(el: T, tip: string, label?: string) {
 
 /** Plain-words notes for the parts of the board, shown when you tap or hover them. */
 const TIPS = {
+  daily: `Today's daily challenge: everyone starts from the same shop and meets the same CPU lines, round by round. One go a day, ranked by wins, then lives left, then fewer rounds. A new one opens at midnight UTC.`,
   round: `Each round you shop, then your line fights someone else's line from the same round. New eras open in the shop on rounds ${ERA_ROUND.join(', ')}.`,
   lives: `Lose a battle and you lose a life. At 0 the run ends. A draw costs nothing.`,
   wins: `Win ${VOD_WINS} battles and the run is a highlight.`,
@@ -2084,6 +2105,28 @@ function load(): VodRun | null {
   } catch {
     return null;
   }
+}
+
+function saveDaily(day: string, run: VodRun) {
+  try { localStorage.setItem(DAILY_KEY, JSON.stringify({ day, run })); } catch { /* private mode */ }
+}
+
+/** The signed-out daily run saved for `day`, or none (another day's, or other rules). */
+function loadDaily(day: string): VodRun | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(DAILY_KEY) ?? 'null') as { day?: string; run?: unknown } | null;
+    if (!raw || raw.day !== day) return null;
+    const parsed = VodRunSchema.safeParse(raw.run);
+    return parsed.success && parsed.data.seed === dailySeed(day) ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The signed-out daily for the menu: today's record, if started. */
+export function savedDaily(day: string): { round: number; wins: number; lives: number; over: boolean } | null {
+  const run = loadDaily(day);
+  return run ? { round: run.round, wins: run.wins, lives: run.lives, over: !!run.over } : null;
 }
 
 /** A saved run to continue, for the menu. */

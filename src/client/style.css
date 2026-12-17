@@ -904,3 +904,56 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .fig.pair .tape { display: none; }
 /* The item's price sits under its name, clear of the era die. */
 .fig.item .tag { top: auto; bottom: 3px; left: 0; right: 0; text-align: center; font-size: 14px; }
+
+/* ---- Daily challenge and the boards (src/client/boards.ts). */
+.menu .go-card + .go-card { margin-top: 16px; transform: rotate(-0.3deg); }
+.menu .daily-card h2 { font-size: 28px; }
+.menu .daily-card h2 .date { font-size: 20px; color: var(--soft); margin-left: 4px; }
+.menu .daily-card .row { display: flex; flex-wrap: wrap; gap: 8px; }
+/* "Daily" in the run's top bar: a highlighter sticker next to Menu. */
+.vod .vod-top button.daily-tag, .vod .vod-top button.daily-tag:hover:not(:disabled) {
+  min-height: 0; padding: 1px 9px; font-size: 17px; line-height: 1.2; background: var(--hi); border: 2px solid var(--ink);
+  border-radius: 6px 4px 7px 5px; box-shadow: none; transform: rotate(-3deg); cursor: help;
+}
+.vod-result .daily-note { font-family: var(--hand); color: var(--blue-ink); }
+@media (orientation: landscape) and (max-height: 520px) {
+  .menu .go-card + .go-card { margin-top: 10px; }
+  .menu .daily-card { padding: 10px 16px; }
+  .menu .daily-card h2 { font-size: 22px; }
+  .menu .daily-card h2 .date { font-size: 16px; }
+  .menu .daily-card p { font-size: 14px; margin: 2px 0 6px; }
+  .menu .daily-card button { font-size: 17px; min-height: 36px; }
+}
+.paper-dialog.boards { width: min(560px, calc(100vw - 24px)); }
+.boards .tabs { display: flex; gap: 6px; margin: 0 0 8px; border-bottom: 2.5px solid var(--ink); }
+.paper-dialog.boards .tabs button {
+  min-height: 38px; padding: 2px 14px; font-size: 19px; border-bottom: 0; border-radius: 9px 7px 0 0; box-shadow: none;
+  margin-bottom: -2.5px; background: var(--paper); color: var(--soft);
+}
+.paper-dialog.boards .tabs button.on { background: var(--card); color: var(--ink); border-bottom: 2.5px solid var(--card); }
+.boards .bd-panel { min-height: 120px; }
+.boards .bd-panel > p:first-child { margin-top: 0; }
+.boards ol.board { list-style: none; margin: 4px 0 8px; padding: 0; }
+.boards .board li { display: grid; align-items: center; gap: 2px 8px; padding: 3px 6px; border-radius: 6px; }
+.boards .board.daily li { grid-template-columns: 34px 24px minmax(0, 1fr) 46px 46px 56px; }
+.boards .board.season li { grid-template-columns: 34px 24px minmax(0, 1fr) 46px 56px; }
+.boards .board li:nth-child(even):not(.heads) { background: color-mix(in srgb, var(--rule) 45%, transparent); }
+.boards .board .heads { font-size: 15px; color: var(--soft); padding-bottom: 0; }
+.boards .board .heads span:nth-child(n+4), .boards .board .n { text-align: right; }
+.boards .board .rank { font-family: var(--num); font-weight: 800; font-size: 15px; text-align: right; }
+.boards .board li:nth-child(2) .rank { font-size: 18px; }
+.boards .board .team { display: grid; place-items: center; height: 24px; overflow: hidden; }
+.boards .board .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.boards .board .who small { color: var(--soft); font-size: 15px; }
+.boards .board .n { font-family: var(--num); font-weight: 600; font-size: 15px; }
+.boards .board li.you { background: var(--hi); outline: 2px solid var(--ink); outline-offset: -1px; }
+.boards .board .gap { display: block; text-align: center; color: var(--soft); padding: 0; }
+.boards .tally { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin: 4px 0 2px; }
+.boards .tally .side { display: inline-flex; align-items: center; gap: 6px; }
+.boards .tally .n { font-family: var(--num); font-weight: 800; font-size: 18px; }
+.boards .tally .track { height: 14px; border: 2px solid var(--ink); border-radius: 8px; background: var(--me-ink); overflow: hidden; }
+.boards .tally .yee { display: block; height: 100%; background: var(--coin); border-right: 2px solid var(--ink); }
+.boards .foot { border-top: 2px dashed color-mix(in srgb, var(--ink) 30%, transparent); margin-top: 8px; padding-top: 8px; }
+.boards .foot .hide { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.boards .foot input[type=checkbox] { width: 20px; height: 20px; margin: 0; accent-color: var(--go); }
+.boards .foot p { margin: 4px 0 0; }
