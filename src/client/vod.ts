@@ -186,6 +186,8 @@ export class VodScreen {
   private battle: Watching | null = null;
   private raf = 0;
   private toastTimer = 0;
+  /** Which gold count-up is running (a newer one stops the older). */
+  private goldCount = 0;
   private col = 100;
   /** Shop places emptied by buying this shop turn, so the other offers stay where they were. */
   private holes: number[] = [];
@@ -265,7 +267,8 @@ export class VodScreen {
     const shop = h('div', { className: 'vod-shop' });
     const board = h('div', { className: 'vod-board' },
       h('div', { className: 'vod-linewrap' }, classes, line),
-      h('div', { className: 'vod-shopwrap' }, tipped(h('button', { type: 'button', className: 'label' }, 'Shop'), TIPS.shop), shop));
+      h('div', { className: 'vod-shopwrap' }, tipped(h('button', { type: 'button', className: 'label' }, 'Shop'), TIPS.shop), shop),
+      deskToys());
     const canvas = h('canvas', { className: 'vod-field' });
     canvas.setAttribute('aria-label', 'The battle. Tap to pause or go on.');
     // Tap the field to hold the battle, again to go on.
@@ -449,10 +452,7 @@ export class VodScreen {
       if (from && !calm) fly(el, from);
       if (j < 0) playIcons(el);
     });
-    if (this.run.gold !== before.gold) {
-      const g = this.els.top.querySelector<HTMLElement>('.stat.gold');
-      if (g) replay(g, 'down');
-    }
+    if (this.run.gold !== before.gold) this.countGold(before.gold);
     return true;
   }
 
@@ -832,6 +832,29 @@ export class VodScreen {
     this.draw();
     if (was !== 'shop') this.slideBoard('enter');
     this.animateShop();
+    // The round's gold counts up into the purse, like mana filling.
+    if (was !== 'shop' && !this.run.over) this.countGold(0, 200);
+  }
+
+  /**
+   * The gold counter ticks from `from` to the gold there is now, a step at a time, after
+   * `delay` ms; a coin sound on the way up. Shown at once with reduced motion.
+   */
+  private countGold(from: number, delay = 0) {
+    const b = this.els.top.querySelector<HTMLElement>('.stat.gold b');
+    const to = this.run.gold;
+    if (!b || from === to || reducedMotion()) return;
+    const id = ++this.goldCount;
+    b.textContent = String(from);
+    const steps = Math.abs(to - from);
+    const each = Math.max(28, Math.min(70, 420 / steps));
+    for (let k = 1; k <= steps; k++) {
+      window.setTimeout(() => {
+        if (this.goldCount !== id || !b.isConnected) return;
+        b.textContent = String(from + Math.sign(to - from) * k);
+        if (k === steps) replay(b.parentElement!, to > from ? 'up' : 'down');
+      }, delay + k * each);
+    }
   }
 
   private async newRun() {
@@ -1289,7 +1312,8 @@ export class VodScreen {
     const pic = h('span', { className: 'pic' }, fitIcon(u.emote, u.look, picH, this.col - 10));
     if (u.item) pic.append(Object.assign(faceRight(emoteIcon(u.item, null, Math.round(picH * 0.42)), u.item, sprite(u.item)), { className: 'held' }));
     // The holiday look is a strip of patterned tape across the top (it counts toward its class).
-    if (u.look) f.append(h('span', { className: `tape ${u.look}`, title: `${lookDef(u.look).name} look` }));
+    // A sheen sweeps across it now and then, like a golden card.
+    if (u.look) f.append(h('span', { className: `tape ${u.look}`, title: `${lookDef(u.look).name} look` }), h('span', { className: 'sheen' }));
     f.append(pic, eraDie(vodDef(u.emote).era),
       h('span', { className: 'stats' }, h('span', { className: 'badge atk' }, String(st.atk)), h('span', { className: 'badge hp' }, String(st.hp))),
       h('span', { className: 'name' }, u.emote));
@@ -1449,10 +1473,7 @@ export class VodScreen {
       const el = this.els.line.querySelector<HTMLElement>(`[data-src="slot:${a.slot}"]`);
       if (el) { replay(el, 'merged'); playIcons(el); }
     }
-    if (run.gold !== before.gold) {
-      const g = this.els.top.querySelector<HTMLElement>('.stat.gold');
-      if (g) window.setTimeout(() => replay(g, run.gold > before.gold ? 'up' : 'down'), a.t === 'sell' && !calm ? 380 : 0);
-    }
+    if (run.gold !== before.gold) this.countGold(before.gold, a.t === 'sell' && !calm ? 380 : 0);
   }
 
   /** A new shop: fresh notes slap down one after another (frozen ones stay put). */
@@ -1578,7 +1599,12 @@ export class VodScreen {
         }
       }
     }
-    if (f.actor !== null && f.hits.some((x) => x.from === f.actor)) audio.sfx('throw');
+    if (f.actor !== null) {
+      // An ability goes off: a chime from where it fires, then the throw if it throws.
+      const qa = this.positions(f, this.layout(b)).find((q) => q.v.id === f.actor);
+      audio.sfx('trigger', { power: heft(maxDmg(f)), pan: qa ? ((qa.x / this.w) * 2 - 1) * 0.7 : 0 });
+      if (f.hits.some((x) => x.from === f.actor)) window.setTimeout(() => audio.sfx('throw'), 90);
+    }
     // A win throws ink stars around the banner.
     if (f.last && b.res.winner === 0 && !reducedMotion()) {
       const cy = this.bannerY(this.layout(b));
@@ -1776,6 +1802,7 @@ export class VodScreen {
         c.ellipse(x, q.y, unitH * 0.6, unitH * 0.15, 0, 0, Math.PI * 2);
         c.fill();
         c.restore();
+        if (!reduced) triggerBurst(c, x, y - unitH * 0.5, unitH, t, heft(maxDmg(f)), q.side === 0 ? COLORS.me : COLORS.them);
       }
       const hit = f.hits.find((hh) => hh.id === q.v.id);
       const was = prevPos.get(q.v.id)?.v;
@@ -2572,6 +2599,80 @@ function gainText(a: number, hp: number) {
   return a > 0 && hp > 0 ? `+${a}/+${hp}` : a > 0 ? `+${a} attack` : `+${hp} health`;
 }
 
+/**
+ * Things to fiddle with on the shop page while thinking, like the toys in the corners of
+ * a Hearthstone board: a die to roll and a ballpoint to click. They do nothing to the
+ * game, so they're left out of the keyboard order and hidden from screen readers.
+ */
+function deskToys() {
+  const PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+  const face = (n: number) => {
+    die.replaceChildren(...Array.from({ length: 9 }, (_, k) => h('i', { className: PIPS[n - 1]!.includes(k) ? 'on' : '' })));
+  };
+  const die = h('button', { type: 'button', className: 'toy toy-die', tabIndex: -1 });
+  face(5);
+  let rolling = 0;
+  die.addEventListener('click', () => {
+    if (rolling) return;
+    audio.sfx('dice', { pan: 0.6 });
+    const calm = reducedMotion();
+    if (!calm) replay(die, 'tumble');
+    let k = 0;
+    const n = calm ? 1 : 6;
+    rolling = window.setInterval(() => {
+      face(1 + Math.floor(Math.random() * 6));
+      if (++k >= n) { clearInterval(rolling); rolling = 0; }
+    }, 80);
+  });
+  const pen = h('button', { type: 'button', className: 'toy toy-pen', tabIndex: -1 });
+  pen.innerHTML = `<svg viewBox="0 0 120 24" width="120" height="24" aria-hidden="true">
+    <path class="tip" d="M3 12 L14 9 L14 15 Z"/><rect class="grip" x="14" y="7" width="22" height="10" rx="2"/>
+    <rect class="body" x="35" y="6" width="70" height="12" rx="4"/><rect class="clip" x="62" y="2" width="38" height="4" rx="2"/>
+    <rect class="button" x="104" y="8" width="12" height="8" rx="2"/></svg>`;
+  let clicks: number[] = [];
+  pen.addEventListener('click', () => {
+    pen.classList.toggle('out');
+    audio.sfx('penClick', { pan: 0.7 });
+    // Clicked over and over: it spins once in the fingers.
+    const now = performance.now();
+    clicks = [...clicks.filter((t) => now - t < 1500), now];
+    if (clicks.length >= 6 && !reducedMotion()) { clicks = []; replay(pen, 'spin'); }
+  });
+  const toys = h('div', { className: 'vod-toys' }, die, pen);
+  toys.setAttribute('aria-hidden', 'true');
+  return toys;
+}
+
+/**
+ * An ability going off, like a card triggering: an ink ring snaps out from the emote and
+ * short pen strokes fly off it, wider for a bigger effect. Over in the first third of the beat.
+ */
+function triggerBurst(c: CanvasRenderingContext2D, x: number, y: number, unitH: number, t: number, hv: number, color: string) {
+  const k = clamp01(t / (0.3 + 0.1 * hv));
+  if (k >= 1) return;
+  const e = easeOut(k);
+  const r = unitH * (0.45 + (0.5 + 0.3 * hv) * e);
+  c.save();
+  c.globalAlpha = (1 - k) * 0.9;
+  c.strokeStyle = color;
+  c.lineCap = 'round';
+  c.lineWidth = Math.max(3, unitH * (0.045 + 0.02 * hv)) * (1 - 0.6 * k);
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.stroke();
+  const n = 8;
+  for (let j = 0; j < n; j++) {
+    const a = (j / n) * Math.PI * 2 + 0.3;
+    const r0 = r * 1.08;
+    const len = unitH * (0.12 + 0.1 * hv) * (1 - k);
+    c.beginPath();
+    c.moveTo(x + Math.cos(a) * r0, y + Math.sin(a) * r0);
+    c.lineTo(x + Math.cos(a) * (r0 + len), y + Math.sin(a) * (r0 + len));
+    c.stroke();
+  }
+  c.restore();
+}
+
 /** An ability's frame in a word or two ("Throws 4", "+2 health"), for the sticker over whoever did it. */
 function keyword(f: Frame, prev: Frame | null): string | null {
   const note = f.note;
@@ -2611,7 +2712,8 @@ function keyword(f: Frame, prev: Frame | null): string | null {
   }
   // Otherwise the note itself, without the emote's name, in a few words.
   const self = f.lines.flat().find((v) => v.id === f.actor)?.emote;
-  let rest = note;
+  // Notes name the side first ("Your PARDNER shoots…"): the sticker sits on the emote, so neither is needed.
+  let rest = note.replace(/^(Your|Their) /, '');
   if (self && rest.startsWith(self)) rest = rest.slice(self.length).replace(/^('s)?[:!]?\s*/, '');
   rest = rest.replace(/[.!]+$/, '');
   if (!rest) return null;

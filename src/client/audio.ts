@@ -18,10 +18,12 @@ export type Sfx =
   | 'hit' | 'throw' | 'shot' | 'death' | 'turret' | 'baseHit' | 'train' | 'deny'
   | 'ageUp' | 'victory' | 'defeat' | 'taunt'
   // The shop and the heavier battle moments (VOD).
-  | 'heavy' | 'buy' | 'slide' | 'roll' | 'sell' | 'coin' | 'merge' | 'levelUp' | 'pen';
+  | 'heavy' | 'buy' | 'slide' | 'roll' | 'sell' | 'coin' | 'merge' | 'levelUp' | 'pen'
+  // An ability going off, and the toys on the shop page.
+  | 'trigger' | 'penClick' | 'dice';
 
 /** Every effect, for the dev sound board (sfx.html). */
-export const SFX_NAMES: Sfx[] = ['hit', 'heavy', 'throw', 'shot', 'death', 'buy', 'slide', 'roll', 'sell', 'coin', 'merge', 'levelUp', 'pen', 'deny', 'train', 'baseHit', 'turret', 'taunt', 'ageUp', 'victory', 'defeat'];
+export const SFX_NAMES: Sfx[] = ['hit', 'heavy', 'throw', 'shot', 'death', 'buy', 'slide', 'roll', 'sell', 'coin', 'merge', 'levelUp', 'pen', 'trigger', 'penClick', 'dice', 'deny', 'train', 'baseHit', 'turret', 'taunt', 'ageUp', 'victory', 'defeat'];
 
 type Settings = { muted: boolean; music: number; sfx: number };
 const KEY = 'aoe.audio';
@@ -349,6 +351,21 @@ class AudioSystem {
       }
       // A pen stroke (a life crossed out, a tally mark).
       case 'pen': this.sweepNoise(out, t, 0.11, 5200, 3400, 0.12); break;
+      // An ability goes off: a quick rising two-note chime, brighter with power.
+      case 'trigger':
+        this.blip(out, t, 'triangle', 880 * vary, 1320 * vary, 0.07, 0.1 + 0.06 * p);
+        this.bell(out, t + 0.05, 1760 * vary, 0.18 + 0.1 * p, 0.05 + 0.04 * p);
+        break;
+      // The ballpoint on the shop page: click down, click up.
+      case 'penClick': this.click(out, t, 0.35); this.click(out, t + 0.09, 0.22); break;
+      // The die on the shop page tumbling to a stop: knocks closer together and softer.
+      case 'dice':
+        for (let k = 0, at = 0; k < 5; k++) {
+          this.click(out, t + at, 0.4 * Math.pow(0.72, k));
+          this.thump(out, t + at, 520 * vary, 300, 0.03, 0.12 * Math.pow(0.7, k));
+          at += 0.11 * Math.pow(0.78, k);
+        }
+        break;
       // A whoosh: rising, then falling away.
       case 'throw':
         this.sweepNoise(out, t, 0.1, 700 * vary, 2600, 0.2);

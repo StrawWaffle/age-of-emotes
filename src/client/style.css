@@ -796,6 +796,17 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .fig .tape.halloween { background: repeating-linear-gradient(-45deg, #ff8a1f 0 7px, #1b1b1b 7px 12px); }
 .fig .tape.pride { background: linear-gradient(#e63b3b 0 17%, #f5902a 17% 33%, #f3d23b 33% 50%, #3fa54a 50% 67%, #3a6fd8 67% 83%, #8a3fc8 83%); }
 .fig.pair .tape, .fig.frozen .tape { left: 8%; right: 60%; }
+/* A holiday card catches the light now and then: a pale band sweeps across it. */
+.fig .sheen {
+  position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2;
+  background: linear-gradient(105deg, transparent 40%, #ffffff00 43%, #fffbe680 48%, #ffffffb3 50%, #fffbe680 52%, #ffffff00 57%, transparent 60%) no-repeat;
+  background-size: 300% 100%; background-position: 120% 0;
+  animation: sheen 5.5s ease-in-out infinite;
+}
+.vod-line .cell:nth-child(2n) .fig .sheen { animation-delay: 1.6s; }
+.vod-line .cell:nth-child(3n) .fig .sheen { animation-delay: 3.1s; }
+@keyframes sheen { 0%, 62% { background-position: 120% 0; } 88%, 100% { background-position: -20% 0; } }
+@media (prefers-reduced-motion: reduce) { .fig .sheen { display: none; } }
 
 /* One front marker: a flag under the front slot. */
 .vod .cell .front-tag { position: absolute; top: auto; right: auto; left: 50%; bottom: -26px; transform: translateX(-50%) rotate(-2deg); padding: 0 8px; min-height: 0; font-family: var(--num); font-weight: 800; font-size: 12px; letter-spacing: 0.08em; color: #fff; background: var(--them-ink); border: 2px solid var(--ink); border-radius: 2px; text-decoration: none; box-shadow: none; }
@@ -1063,3 +1074,33 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 /* While dragging, cards an insert would move slide toward their new spot (previewShift in vod.ts). */
 .vod-line .fig { transition: translate 140ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .vod-line .fig { transition: none; } }
+
+/* Toys on the shop page (deskToys in vod.ts): a die and a ballpoint, top right of the page. */
+.vod-toys { position: absolute; top: 56px; right: 40px; display: flex; align-items: center; gap: 22px; z-index: 1; }
+.vod-toys .toy { padding: 0; min-height: 0; border: 0; background: none; box-shadow: none; cursor: pointer; }
+.vod-toys .toy-die {
+  width: 38px; height: 38px; padding: 6px; box-sizing: border-box; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center;
+  background: var(--card); border: 2.5px solid var(--ink); border-radius: 8px; box-shadow: 2px 3px 0 var(--shadow); transform: rotate(-8deg);
+}
+.vod-toys .toy-die i { width: 5px; height: 5px; border-radius: 50%; }
+.vod-toys .toy-die i.on { background: var(--ink); }
+.vod-toys .toy-die.tumble { animation: die-tumble 520ms cubic-bezier(.2, .7, .3, 1); }
+@keyframes die-tumble {
+  0% { transform: rotate(-8deg) translate(0, 0); }
+  30% { transform: rotate(160deg) translate(-26px, -10px); }
+  60% { transform: rotate(300deg) translate(-8px, 2px); }
+  80% { transform: rotate(342deg) translate(-3px, 0); }
+  100% { transform: rotate(352deg) translate(0, 0); }
+}
+.vod-toys .toy-pen { transform: rotate(-24deg); }
+.vod-toys .toy-pen svg { display: block; overflow: visible; }
+.vod-toys .toy-pen .body, .vod-toys .toy-pen .clip { fill: var(--sig); stroke: var(--ink); stroke-width: 2; }
+.vod-toys .toy-pen .grip { fill: var(--card); stroke: var(--ink); stroke-width: 2; }
+.vod-toys .toy-pen .button { fill: var(--ink); transition: transform 80ms; }
+.vod-toys .toy-pen .tip { fill: var(--ink); transition: transform 80ms; transform: translateX(8px); }
+.vod-toys .toy-pen.out .tip { transform: none; }
+.vod-toys .toy-pen.out .button { transform: translateX(-4px); }
+.vod-toys .toy-pen.spin { animation: pen-spin 700ms ease-in-out; }
+@keyframes pen-spin { from { transform: rotate(-24deg); } to { transform: rotate(336deg); } }
+.vod-toys .toy:hover { filter: brightness(1.05); }
+@media (max-height: 620px), (max-width: 760px) { .vod-toys { display: none; } }
