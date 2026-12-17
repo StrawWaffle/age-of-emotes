@@ -202,10 +202,26 @@ GIGACHAD doubles any item. Named pairs: SOY holding Clap gets both effects twice
 holding Chatting repeats its knockout hit. Looking is not a hand and ChokeDank is a unit
 (owner, 17 Dec).
 
+## Plan after the UI pass (owner, 17 Dec)
+
+- Live is on ice; VOD is the game.
+- **Beta**: VOD online first (players' saved lines, matchmaking, the server replays
+  battles; it keeps lines and results, which is where the balance numbers come from).
+  Errors go to PostHog's EU cloud, errors only (privacy page in the same change). The
+  owner takes emote suggestions.
+- After the beta, a **balance patch every 2 weeks**. Saved lines carry the rules version,
+  so you only meet lines from the current patch; patch notes show in the game.
+- **Packs over time**: new emote selections come out as packs. Each pack is a smaller
+  set, which keeps balance and per-emote tweaks simple. In a match everyone plays the
+  same pack, as in Super Auto Pets.
+- **Tournaments**: 6-hour, daily and weekly ones, with rewards to match. You enter a
+  line, the server plays the bracket; tiers by rating keep new players apart from the
+  top. Rewards are **tokens for cosmetics** (Super Auto Pets style backgrounds on your
+  side of the board, variant pictures), not power.
+
 ## Open questions
 
-1. PARDNER is new in draft 2 (for the YEEHAW pair): one Christmas picture to sort.
-2. Once built, the added emotes need their facing picked in the facing tool.
+None open. Done: PARDNER's Christmas picture sorted; facing picked for the added emotes.
 
 Settled (owner, 17 Dec): no poll; the statuses (Muted, JAQ'd, Banned, Sus, Cooked) are
 OK; JARVIS copying, Chatting repeating, GIGACHAD doubling items and Klappa throwing the

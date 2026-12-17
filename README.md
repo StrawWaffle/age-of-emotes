@@ -1,9 +1,8 @@
 # Age of Emotes
 
-A destiny.gg lane-battle game in the browser, in the spirit of the old flash game
-Age of War: train emotes, they walk the lane and fight, kills give gold and XP, XP
-takes you to the next age, and the first base to fall loses. Play against the CPU
-in the page, or against another chatter online with a destiny.gg sign-in.
+A destiny.gg emote auto-battler in the browser. **VOD mode** (below) is the game for
+now; the live lane battle in the spirit of the flash game Age of War is on ice (owner,
+17 Dec): hidden from the menu, still reachable with the test links (`/?cpu=normal`).
 
 ## The game
 
@@ -53,6 +52,15 @@ For now the other side is a CPU line. Design and the owner's notes:
 `content/vod-abilities.md`; rules in `src/sim/vod.ts` and `src/sim/vod-roster.ts`;
 `npx tsx scripts/vod-balance.ts` checks balance. `/?vod=1` opens it (`&fresh=1` starts
 a new run).
+
+The screen (`src/client/vod.ts`) is one board after Super Auto Pets and Hearthstone:
+your line on top with the front on the right, the shop under it, Roll / Sell or Freeze /
+End turn along the bottom, and the battle plays in the same box. Drag a shop emote onto
+the line to buy it (onto the same emote to merge), drag the line to reorder, drag onto
+Sell or Freeze; or tap a thing and then where it goes. Hover, or a long press on touch,
+shows a card with the ability, what its keywords mean and the level. On a tall phone
+screen the battle stands the two lines one above the other. Keys: R roll, F freeze, S
+sell, Enter end turn, Space skip the battle.
 
 ## Sound
 

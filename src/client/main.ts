@@ -370,7 +370,8 @@ $('play-cpu').onclick = () => playCpu($<HTMLSelectElement>('difficulty').value a
 $('leave').onclick = showMenu;
 $('result-menu').onclick = showMenu;
 void setupOnline();
-void showWar();
+// The war meter counts Live wins; hidden while Live is on ice.
+void showWar;
 
 // ?cpu=easy|normal|hard starts a CPU game straight away (handy for testing).
 // &auto=1 lets a CPU play your side (&pick=1: but not the pauses between eras), &ff=<seconds> skips ahead.
