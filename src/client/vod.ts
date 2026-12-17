@@ -19,11 +19,12 @@ import {
 } from '../sim/vod';
 import { ITEMS, VOD_ROSTER, vodDef, type ItemId } from '../sim/vod-roster';
 import type { Holiday } from '../sim/schema';
-import { emoteIcon } from './hud';
+import { emoteIcon, playIcons } from './hud';
 import { numbered } from './numbers';
-import { frameX, preload, sprite, type Sprite } from './sprites';
+import { cssMotion } from './emote-motion';
+import { frameX, idleFrameX, preload, sprite, type Sprite } from './sprites';
 import { mirrorFor } from './facing';
-import { TREMBLE, tremble, WALK_FRAMES } from './visuals';
+import { CSS_IDLE, WALK_FRAMES } from './visuals';
 import { audio, ERA_TRACKS } from './audio';
 import { reportError } from './errors';
 import { openFeedback } from './dialogs';
@@ -284,6 +285,7 @@ export class VodScreen {
     void document.fonts?.load(`800 20px ${NUM}`).catch(() => {});
     this.sizeCanvas();
     this.draw();
+    if (this.phase === 'shop') playIcons(this.els.board);
     this.loop();
   }
 
@@ -1165,6 +1167,8 @@ export class VodScreen {
       const el = this.els.line.querySelector<HTMLElement>(`[data-src="slot:${i}"]`);
       if (!u || !el) return;
       const st = unitStats(u);
+      // The picture plays once where a card lands (bought or moved) or merges.
+      if (!was || was.emote !== u.emote || u.copies > was.copies) playIcons(el);
       if (!was || (was.emote !== u.emote && a.t !== 'move')) { if (!flew.has(i)) replay(el, 'pop'); return; }
       if (was.emote !== u.emote) return;
       if (u.copies > was.copies) {
@@ -1180,7 +1184,7 @@ export class VodScreen {
     });
     if (a.t === 'buyItem') {
       const el = this.els.line.querySelector<HTMLElement>(`[data-src="slot:${a.slot}"]`);
-      if (el) replay(el, 'merged');
+      if (el) { replay(el, 'merged'); playIcons(el); }
     }
     if (run.gold !== before.gold) {
       const g = this.els.top.querySelector<HTMLElement>('.stat.gold');
@@ -1193,6 +1197,7 @@ export class VodScreen {
     this.els.shop.querySelectorAll<HTMLElement>('.fig:not(.frozen):not(.hole)').forEach((el, k) => {
       el.style.animationDelay = `${k * 60}ms`;
       replay(el, 'slap');
+      playIcons(el);
     });
   }
 
@@ -1492,7 +1497,9 @@ export class VodScreen {
       const pulse = (changed: boolean) => (changed && t > impactAt * 0.8 ? 1 + 0.4 * Math.sin(clamp01((t - impactAt * 0.8) * 4) * Math.PI) : 1);
       this.drawFighter(c, q.v, x, y, L, q.side, tm, {
         flash: !settled && !!hit && hit.dmg > 0 && t >= impactAt && t < impactAt + 0.14,
-        acting, walking, squash, rot,
+        acting, walking, squash, rot, calm: reduced,
+        // Fighting: an ability firing or the front pair's clash.
+        busy: acting || (f.clash && q.i === 0 && !intro && !settled),
         pulse: [pulse(!!was && was.atk !== q.v.atk), pulse(!!was && was.hp !== q.v.hp)],
         // Until the hit lands, show the numbers from before it.
         shown: was && t < impactAt && !settled ? { atk: was.atk, hp: was.hp } : undefined,
@@ -1516,7 +1523,7 @@ export class VodScreen {
       const dist = x.side === 0 ? x.x + unitH * 1.5 : w - x.x + unitH * 1.5;
       const fx = x.x + back * dist * (easeIn(k) * 0.4 + k * 0.6);
       const fy = x.y - 4 * unitH * 1.3 * k * (1 - k) + k * k * unitH * 0.6;
-      this.drawFighter(c, x.v, fx, fy, L, x.side, tm, { rot: back * k * 8, flash: k < 0.18, bare: true });
+      this.drawFighter(c, x.v, fx, fy, L, x.side, tm, { rot: back * k * 8, flash: k < 0.18, bare: true, calm: reduced });
     }
 
     // Shots in flight: a paper ball or an ink blot with a short trail (Klappa still throws the mascot).
@@ -1751,7 +1758,7 @@ export class VodScreen {
   }
 
   private drawFighter(c: CanvasRenderingContext2D, v: FighterView, x: number, ground: number, L: Layout, side: 0 | 1, tm: number,
-    o: { alpha?: number; flash?: boolean; acting?: boolean; walking?: boolean; rot?: number; squash?: number; bare?: boolean; pulse?: [number, number]; shown?: { atk: number; hp: number } } = {}) {
+    o: { alpha?: number; flash?: boolean; acting?: boolean; busy?: boolean; calm?: boolean; walking?: boolean; rot?: number; squash?: number; bare?: boolean; pulse?: [number, number]; shown?: { atk: number; hp: number } } = {}) {
     const { unitH, slotW } = L;
     const alpha = o.alpha ?? 1;
     const s = sprite(v.emote, v.look);
@@ -1762,24 +1769,32 @@ export class VodScreen {
     c.globalAlpha = alpha;
     if (s?.ready) {
       const ww = hh * s.frameW / s.h;
-      const j = TREMBLE.has(v.emote) ? tremble(tm, v.id, hh) : { dx: 0, dy: 0, rot: 0 };
       c.save();
-      c.translate(x + j.dx, ground + j.dy);
+      c.translate(x, ground);
       if (o.rot) { c.translate(0, -hh / 2); c.rotate(o.rot); c.translate(0, hh / 2); }
-      if (j.rot) c.rotate(j.rot);
       // Squash: pressed sideways on a hit (positive), flattened on a landing (negative).
       const sq = o.squash ?? 0;
       if (sq > 0) c.scale(1 - 0.2 * sq, 1 + 0.1 * sq);
       else if (sq < 0) c.scale(1 - 0.15 * sq, 1 + 0.18 * sq);
       // Yours face right (toward the enemy), theirs left.
       if (mirrorFor(v.emote, side === 1, s)) c.scale(-1, 1);
-      // Attacks play the whole strip; strips that also hold a walk loop it while sliding forward.
+      // Attacks play the whole strip; strips that also hold a walk loop it while sliding forward;
+      // standing, a strip loops slowly (each fighter at its own place in it).
       const walk = WALK_FRAMES[v.emote];
       const fx = o.acting ? frameX(s, tm, v.id)
         : o.walking && walk ? (walk[0] + (Math.floor(tm / 100 + v.id) % (walk[1] - walk[0]))) * s.frameW
-          : (s.still ?? 0) * s.frameW;
+          : o.calm ? (s.still ?? 0) * s.frameW : idleFrameX(s, tm, v.id, walk);
       // A little bob while walking.
       const bob = o.walking ? -Math.abs(Math.sin(tm / 90 + v.id)) * hh * 0.06 : 0;
+      // destiny.gg's CSS motion: its hover loop while fighting, and for a few emotes all the time.
+      const mo = o.calm ? null : cssMotion(v.emote, o.busy ? 'loop' : 'play', tm + v.id * 137);
+      if (mo && (o.busy || CSS_IDLE.has(v.emote))) {
+        // The matrix is about the top left of the picture's box, in units of its height.
+        c.translate(-ww / 2, -hh + bob);
+        c.transform(mo.m[0], mo.m[1], mo.m[2], mo.m[3], mo.m[4] * hh, mo.m[5] * hh);
+        c.translate(ww / 2, hh - bob);
+        c.globalAlpha = alpha * mo.o;
+      }
       // An ink outline, so pale emotes show on cream paper and dark ones on black.
       const line = this.inked(s, fx, ww, hh, COLORS.ink, true);
       c.drawImage(line.cv, -ww / 2 - line.pad, -hh + bob - line.pad, ww + 2 * line.pad, hh + 2 * line.pad);
