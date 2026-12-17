@@ -1,6 +1,9 @@
 // The menu's paper dialogs: feedback and patch notes.
 import { VOD_RULES } from '../sim/vod';
-import { PATCHES } from './patch-notes';
+import { PATCHES, type Change, type ChangeKind, type Patch } from './patch-notes';
+import { emoteIcon } from './hud';
+import { numbered } from './numbers';
+import { sprite } from './sprites';
 
 const API = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 const RELEASE = (import.meta.env.VITE_RELEASE as string | undefined) || 'dev';
@@ -61,31 +64,49 @@ export function openFeedback(ctx: FeedbackContext) {
   };
 }
 
-export function openPatchNotes() {
-  try { localStorage.setItem(SEEN_KEY, String(VOD_RULES)); } catch { /* private mode */ }
-  paperDialog('Patch notes', ...PATCHES.map((p) => el('section', {},
-    el('h3', { textContent: `Rules ${p.rules} \u00b7 ${p.date}` }),
-    el('ul', { className: 'notes' }, ...noteItems(p.notes)))));
+const MARKS: Record<ChangeKind, { mark: string; label: string }> = {
+  fix: { mark: '\u2713', label: 'Fix' },
+  up: { mark: '\u25b2', label: 'Stronger' },
+  down: { mark: '\u25bc', label: 'Weaker' },
+  new: { mark: '\u2605', label: 'New' },
+  note: { mark: '\u2022', label: '' },
+};
+
+/** One change: the emote's picture, a mark, and what changed, with numbers in the number font. */
+function changeRow(c: Change) {
+  const pic = el('span', { className: 'pic' });
+  if (c.who && sprite(c.who)) pic.append(emoteIcon(c.who, null, 30));
+  const m = MARKS[c.kind];
+  const text = el('span', { className: 'text' });
+  const label = c.label ?? c.who;
+  if (label) text.append(el('b', { textContent: label }), ': ');
+  text.append(...numbered(c.text));
+  const mark = el('span', { className: 'mark', textContent: m.mark, title: m.label });
+  mark.setAttribute('aria-label', m.label);
+  return el('li', { className: `row ${c.kind}` }, pic, mark, text);
 }
 
-/** Notes as list items. "Stronger:", "Weaker:" and "Items:" notes become a marked heading
- *  (one for a run of the same kind) with each sentence on its own line. */
-function noteItems(notes: string[]) {
-  const out: HTMLLIElement[] = [];
-  let last = null as { label: string; list: HTMLUListElement } | null;
-  for (const n of notes) {
-    const m = /^(Stronger|Weaker|Items):\s*(.*)$/.exec(n);
-    if (!m) { out.push(el('li', { textContent: n })); last = null; continue; }
-    const label = m[1]!;
-    if (last?.label !== label) {
-      const kind = label.toLowerCase();
-      const mark = kind === 'stronger' ? '\u25b2' : kind === 'weaker' ? '\u25bc' : '\u25c6';
-      last = { label, list: el('ul') };
-      out.push(el('li', { className: `change ${kind}` }, el('b', {}, el('span', { className: 'mark', ariaHidden: 'true' }, mark), ` ${label}`), last.list));
-    }
-    for (const l of m[2]!.split(/(?<=\.)\s+(?=[A-Z])/)) last.list.append(el('li', { textContent: l }));
-  }
-  return out;
+function patchBody(p: Patch) {
+  return el('ul', { className: 'changes' }, ...p.changes.map(changeRow));
+}
+
+export function openPatchNotes() {
+  let seen = 0;
+  try { seen = Number(localStorage.getItem(SEEN_KEY)) || 0; localStorage.setItem(SEEN_KEY, String(VOD_RULES)); } catch { /* private mode */ }
+  // The newest patch open; older ones folded, except those new to this player.
+  const parts = PATCHES.map((p, i) => {
+    const fresh = seen > 0 && p.rules > seen;
+    const head = el('span', { className: 'head' },
+      el('span', { className: 'rules', textContent: `Rules ${p.rules}` }),
+      el('span', { className: 'title', textContent: p.title }),
+      ...(fresh ? [el('span', { className: 'fresh', textContent: 'new' })] : []),
+      el('span', { className: 'date', textContent: p.date.replace(/ \d{4}$/, '') }));
+    if (i === 0) return el('section', { className: 'patch latest' }, head, patchBody(p));
+    const d = el('details', { className: 'patch', open: fresh }, el('summary', {}, head));
+    d.append(patchBody(p));
+    return d;
+  });
+  paperDialog('Patch notes', ...parts).classList.add('patch-notes');
 }
 
 /** Shows the notes once after a new patch. A first visit just remembers the current one. */

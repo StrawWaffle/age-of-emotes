@@ -3,7 +3,7 @@
  * real lines and fights the changed and the unchanged line against the same opponents with
  * the same seeds, so the difference is that one thing's worth (a paired test).
  */
-import { endTurn, ERA_ROUND, runBattle, VOD_SLOTS, type Team, type VodRun, type VodUnit } from '../../src/sim/vod';
+import { cheer, endTurn, ERA_ROUND, levelOf, runBattle, VOD_SLOTS, type Team, type VodRun, type VodUnit } from '../../src/sim/vod';
 import { vodDef, type ItemId } from '../../src/sim/vod-roster';
 import { eraOf, rng, type Line, type Pool } from './bot';
 
@@ -57,6 +57,13 @@ export function emoteWorth(lines: Line[], pool: Pool, X: string, n: number, seed
     mod[at] = { ...mod[at]!, emote: X, look: null, copy: X === 'JARVIS' ? (at > 0 ? mod[at - 1]!.emote : null) : null };
     // One end of shop turn for both, so emotes that grow in the shop get to.
     const s = Math.floor(r() * 1e9);
+    // FISHIES works in the shop, before any battle: credit the cheers it would have given
+    // in this line, one per copy bought and one per friend's level-up.
+    if (X === 'FISHIES') {
+      const n = mod[at]!.copies + mod.reduce((k, u, i) => k + (i === at ? 0 : levelOf(u.copies) - 1), 0);
+      const run = { team: pad(mod), rng: (s ^ 0x5bd1e995) >>> 0 } as unknown as VodRun;
+      for (let k = 0; k < n; k++) cheer(run, at);
+    }
     return { base: shopEnd(pad(us), s), mod: shopEnd(pad(mod), s), opp };
   }, seed);
 }

@@ -2,47 +2,79 @@
  * What changed in each VOD rules version (VOD_RULES in src/sim/vod.ts). With a balance
  * patch: bump VOD_RULES and add its notes at the top. Players see new notes once, on
  * the menu; old online runs end, since lines only meet lines on the same rules.
+ *
+ * Each change is one row in the dialog, in this order: `who` is the emote (or item) whose
+ * picture leads the row, `label` what the row is about (default `who`), `kind` its mark,
+ * `text` the change in a few words.
  */
-export const PATCHES: { rules: number; date: string; notes: string[] }[] = [
+export type ChangeKind = 'up' | 'down' | 'new' | 'fix' | 'note';
+export type Change = { kind: ChangeKind; who?: string; label?: string; text: string };
+export type Patch = { rules: number; date: string; title: string; changes: Change[] };
+
+const ENDED: Change = { kind: 'note', text: 'Runs started before this patch have ended.' };
+
+export const PATCHES: Patch[] = [
   {
     rules: 4,
     date: '17 December 2026',
-    notes: [
-      'Fairer battles: when both lines act at once, who goes first is now drawn for each battle. Before, your line always went first, which won it about 5 battles in 100 more than it should have.',
-      'Stronger: Pepe classes (4 Pepes +2/+3, 6 Pepes +3/+5). BLICKY hits for 8/12/16. GLIZZY gives every friend +2/+2 (L2 +3/+3, L3 +4/+4). FISHIES grows with its level (L2 +2/+3, L3 +3/+4).',
-      'Items: they cost 2 gold now.',
-      'The CPU lines of rounds 1 to 3 have one emote less, so a new run starts a bit gentler.',
-      'Runs started before this patch have ended.',
+    title: 'Fair seats, Pepe lines and cheaper items',
+    changes: [
+      { kind: 'fix', text: 'When both lines act at once, who goes first is drawn for each battle. Your line always went first before, which won it about 5 battles in 100 more than it should have.' },
+      { kind: 'up', who: 'PEPE', label: 'Pepe class', text: '4 Pepes +2/+3, 6 Pepes +3/+5.' },
+      { kind: 'up', who: 'BLICKY', text: '10/15/20 damage to the last enemy.' },
+      { kind: 'up', who: 'GLIZZY', text: 'Every friend +2/+2 at the start of battle (L2 +3/+3, L3 +4/+4).' },
+      { kind: 'down', who: 'Susge', text: 'Sus is +1 damage taken (L3 +2).' },
+      { kind: 'down', label: 'Pride class', text: '4 Pride emotes +2/+3.' },
+      { kind: 'up', who: 'Clap', label: 'Items', text: 'Cost 2 gold.' },
+      { kind: 'new', text: 'CPU lines in rounds 1 to 3 have one emote less, so a run starts gentler.' },
+      ENDED,
     ],
   },
   {
     rules: 3,
     date: '17 December 2026',
-    notes: [
-      'The first balance patch, tested by bots that taught themselves the game over thousands of runs.',
-      'Weaker: SCHIZO hits for a third of its attack. temmieDank passes on a third (two thirds at level 3). NAILS hits back for 1/2/3. guh\u2019s smolguh is 1/1, 2/2, 3/3. Susge makes Sus +1/+2/+3. Smadge grows at most 3 times. REE goes off once at level 1.',
-      'Stronger: Yee emotes no longer need a full Yee line. YAM always grows (twice as fast with another Yee), diNOWAY counts itself, TeddYEE gives Yee friends attack too, FeelsPeekMan copies health as well, KYEK cheers every friend.',
-      'Stronger: GRUG, SWEATSTINY, Klappa, OBJECTION, LETHIMCOOK, CORNPOP (hits who it pulls), FISHIES (also when bought), SNIFFA, omgBruh, BLICKY, GLIZZY (now at the start of battle too) and ChokeDank. ChokeDank, PepoPunch, SMASHit and BONK work even if they fall in the same clash.',
-      'Items: Clap +2/+2, RapThis +1/+1, TeaTime heals 3, BLADE +4 attack.',
-      'CPU opponents now shop and line up like the best bot, so they play more like people do.',
-      'Runs started before this patch have ended.',
+    title: 'The first balance patch',
+    changes: [
+      { kind: 'note', text: 'Tested by bots that taught themselves the game over thousands of runs.' },
+      { kind: 'up', who: 'YEE', label: 'Yee class', text: 'Yee emotes no longer need a full Yee line.' },
+      { kind: 'up', who: 'YAM', text: 'Always grows, twice as fast with another Yee.' },
+      { kind: 'up', who: 'diNOWAY', text: 'Counts itself.' },
+      { kind: 'up', who: 'TeddYEE', text: 'Gives Yee friends attack too.' },
+      { kind: 'up', who: 'FeelsPeekMan', text: 'Copies health as well.' },
+      { kind: 'up', who: 'KYEK', text: 'Cheers every friend.' },
+      { kind: 'up', who: 'CORNPOP', text: 'Also hits the enemy it pulls.' },
+      { kind: 'up', who: 'FISHIES', text: 'Also cheers when bought.' },
+      { kind: 'up', who: 'GLIZZY', text: 'Now at the start of battle too.' },
+      { kind: 'up', who: 'ChokeDank', text: 'Works even if it falls in the same clash, as do PepoPunch, SMASHit and BONK.' },
+      { kind: 'up', who: 'GRUG', text: 'Stronger, as are SWEATSTINY, Klappa, OBJECTION, LETHIMCOOK, SNIFFA, omgBruh and BLICKY.' },
+      { kind: 'down', who: 'SCHIZO', text: 'Hits for a third of its attack.' },
+      { kind: 'down', who: 'temmieDank', text: 'Passes on a third (two thirds at L3).' },
+      { kind: 'down', who: 'NAILS', text: 'Hits back for 1/2/3.' },
+      { kind: 'down', who: 'guh', text: 'smolguh is 1/1, 2/2, 3/3.' },
+      { kind: 'down', who: 'Smadge', text: 'Grows at most 3 times.' },
+      { kind: 'down', who: 'REE', text: 'Goes off once at level 1.' },
+      { kind: 'up', who: 'Clap', label: 'Items', text: 'Clap +2/+2, RapThis +1/+1, TeaTime heals 3, BLADE +4 attack.' },
+      { kind: 'new', text: 'CPU opponents shop and line up like the best bot, so they play more like people do.' },
+      ENDED,
     ],
   },
   {
     rules: 2,
     date: '17 December 2026',
-    notes: [
-      'Duos: some emotes stand stronger next to one particular other emote, the way they combine in chat. PARDNER and YEEHAW have company now. A card says when an emote has a duo; who with, you find out in a battle.',
-      'Runs started before this patch have ended.',
+    title: 'Duos',
+    changes: [
+      { kind: 'new', who: 'PARDNER', label: 'Duos', text: 'Some emotes stand stronger next to one particular other emote, the way they combine in chat. A card says when an emote has a duo; who with, you find out in a battle.' },
+      ENDED,
     ],
   },
   {
     rules: 1,
     date: '17 December 2026',
-    notes: [
-      'The beta. Signed in, your line fights other players\u2019 lines from the same round, and theirs fight yours; signed out, you play CPU lines.',
-      '57 emotes in four eras, nine held items, Yee, Pepe and holiday classes.',
-      'Balance changes come every two weeks or so, from how the lines do. Send bugs and emote ideas with Feedback.',
+    title: 'The beta',
+    changes: [
+      { kind: 'new', text: 'Signed in, your line fights other players\u2019 lines from the same round, and theirs fight yours; signed out, you play CPU lines.' },
+      { kind: 'new', text: '57 emotes in four eras, nine held items, Yee, Pepe and holiday classes.' },
+      { kind: 'note', text: 'Balance changes come every two weeks or so, from how the lines do. Send bugs and emote ideas with Feedback.' },
     ],
   },
 ];

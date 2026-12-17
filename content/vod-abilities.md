@@ -90,7 +90,7 @@ start of each battle.
 | **Pepe** (common) | Pepe emotes +1 health | Pepe emotes +2/+3 | Pepe emotes +3/+5 |
 | **Christmas** | End of shop turn: a random Christmas emote +1 health for good | every Christmas emote | |
 | **Halloween** | When a Halloween emote faints, 1 damage to the enemy front | 2 damage | |
-| **Pride** (rare) | Start of battle: Pride emotes +2 attack | Pride emotes +3/+3 | |
+| **Pride** (rare) | Start of battle: Pride emotes +2 attack | Pride emotes +2/+3 | |
 
 **The feud.** Yee emotes deal +1 damage to Pepe emotes, and Pepe to Yee.
 
@@ -152,7 +152,7 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 | GAGAGA | melee | | Friend faints: +2/+3/+4 attack, at most 4 times. | guh, smolguh |
 | monkaGun | ranged | Pepe | Start of battle: 2/4/6 damage to the enemy with the least health. Hurt: runs to the back, once. | Klappa first |
 | CINEMA | ranged | | A friend knocks out: every friend +1 attack (L3 +1/+1), at most 3 times. | OMEGALUL, SMASHit |
-| FISHIES | ranged | | Buy, or any friend levels up: two random friends +1/+2 for good (L2 +2/+3, L3 +3/+4). | merging |
+| FISHIES | ranged | | Buy, or any friend levels up: two random friends +1/+2 for good (L3 +2/+3). | merging |
 | LETHIMCOOK | tank | | End of shop turn: +2/+1 for good (L2 +3/+2, L3 +4/+3), only if you sold nothing that turn. | patience |
 | CORNPOP | tank | | Start of battle: pulls the enemy with the most attack to their front and hits it for 2/4/6. "Corn Pop was a bad dude." | snipers, OBJECTION |
 | temmieDank | tank | | Faint: the friend behind gets a third of its attack and health (L3 two thirds). | big buffs |
@@ -160,7 +160,7 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 | TeddYEE | tank | Yee | Hurt: every Yee friend +1/+1 (L2 +2/+2, L3 +3/+3), at most 2 times. | REE on the other side |
 | diNOWAY | melee | Yee | Start of battle: +1/+1, and +2/+2 more per Yee friend (L2 +3/+3, L3 +4/+4). | Yee lines |
 | Smadge | melee | Pepe | Friend faints: +1/+1 (L2 +2/+2, L3 +3/+3), at most 3 times. | guh |
-| Susge | ranged | Pepe | Start of battle: makes the enemy with the most health Sus (+1/+2/+3 damage taken). | GameOfThrows, snipers |
+| Susge | ranged | Pepe | Start of battle: makes the enemy with the most health Sus (+1 damage taken, L3 +2). | GameOfThrows, snipers |
 | guh | tank | Pepe | Faint: summons a smolguh (1/1, 2/2, 3/3) in its place. | RaveDoge, Smadge |
 | ChokeDank | melee | Pepe | Its hits also take 3/4/5 attack off whatever it hits (double on a Yee), even if it falls in that clash. | front line |
 
@@ -171,7 +171,7 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 | SCHIZO | melee | | Start of battle: hits 1/2/3 random enemies for a third of its attack. | buffs before battle |
 | SNIFFA | melee | | Start of battle: +2/+1 for each Halloween friend (L2 +3/+2, L3 +4/+3). | Halloween lines |
 | omgBruh | melee | | Hurt: the friend behind +2/+1 (L2 +3/+1, L3 +4/+1). | REE |
-| BLICKY | ranged | | Start of battle: 8/12/16 damage to the last enemy. | answers back lines |
+| BLICKY | ranged | | Start of battle: 10/15/20 damage to the last enemy. | answers back lines |
 | GLIZZY | ranged | | Start of battle: every friend +2/+2 (L2 +3/+3, L3 +4/+4). Sell: every friend +1 health for good (L2 +1/+1, L3 +2/+2). A snack for the team. | rolling |
 | Skip | ranged | | Start of battle: the enemy front skips its first 1/2/3 attacks. | ranged lines |
 | JARVIS | tank | | End of shop turn: copies the ability of the friend ahead for the next battle, at its own level. Imported from 7TV, like PRSEK's first emotes. | anything strong ahead |
@@ -210,12 +210,16 @@ The tables above have the new numbers; the patch notes list them.
 suggestions): the side that acts first when both act at once (the clash, hurt and faint
 triggers, ranged chip, end of turn, class bonuses) is drawn by lot each battle, as start
 of battle already was; side 0 had won 4.8 points more with the same lines and seed, now
-0.3. Pepe 4: +2/+3, Pepe 6: +3/+5. Items cost 2. BLICKY 8/12/16; GLIZZY every friend
-+2/+2 to +4/+4; FISHIES scales with level. CPUs in rounds 1–3 shop with one emote's gold
-less (a CPU-level player wins 64–69% of those rounds, was 44–55%). Lab
-(`content/balance/lab-rules-4.md`): plan wins from 5.1 (holiday) to 3.9 (economy), was
-5.6 to 3.5; five of eight plans viable. Still out: Susge strong (+8.5); FISHIES −9 but
-its buy trigger isn't in the swap test; Holiday beats every other plan head to head.
+0.3. Pepe 4: +2/+3, Pepe 6: +3/+5. Items cost 2. BLICKY 10/15/20; GLIZZY every friend
++2/+2 to +4/+4. Second pass (owner: not shared yet, "if you think another pass is worth
+it go ahead"): Susge's Sus +1 (L3 +2), was +L; Pride 4: +2/+3, was +3/+3. The lab now
+credits FISHIES with the cheers it gives in the shop (one per copy bought and per
+friend's level-up): with them it measures strong (+8), not a trap (−9), so its first-pass
+buff was taken back. CPUs in rounds 1–3 shop with one emote's gold less (a CPU-level
+player wins 64–69% of those rounds, was 44–55%). Lab (`content/balance/lab-rules-4.md`):
+plan wins 5.5 (Yee) to 3.8 (items, economy), was 5.6 to 3.5; Susge +2.6, Skip +4.8,
+GLIZZY −1.6, BLICKY −3.3. Which plan comes out on top moves by about a win between
+evolutions, so further tuning waits for real runs.
 
 **Duos** (rules 2, 17 Dec; owner: "do 5"): emotes that combine in destiny.gg's CSS get a
 bonus standing side by side, either order. PARDNER and YEEHAW: both +2/+2. GIGACHAD and

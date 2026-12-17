@@ -872,13 +872,33 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 
 /* Numbers in ability text in the number font; patch notes as marked lists. */
 .vod-pop .ability .n, .vod-bar .pickinfo .n { font-family: var(--num); font-size: 0.86em; font-weight: 500; letter-spacing: -0.01em; }
-.paper-dialog .notes > li { margin: 4px 0; }
-.paper-dialog .notes > li.change { list-style: none; margin-left: -20px; }
-.paper-dialog .notes li.change > b { font-weight: 400; font-size: 19px; }
-.paper-dialog .notes li.change ul { padding-left: 22px; }
-.paper-dialog .notes .mark { display: inline-block; width: 16px; font-size: 13px; }
-.paper-dialog .notes .stronger .mark { color: var(--me-ink); }
-.paper-dialog .notes .weaker .mark { color: var(--them-ink); }
+/* Patch notes: one row per change, the newest patch open, older ones folded. */
+.paper-dialog.patch-notes { width: min(560px, calc(100vw - 24px)); }
+.patch-notes .patch { margin: 0 0 10px; }
+.patch-notes .patch + .patch { border-top: 2px dashed color-mix(in srgb, var(--ink) 30%, transparent); padding-top: 8px; }
+.patch-notes .head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.patch-notes .rules { font-family: var(--num); font-size: 13px; font-weight: 600; padding: 1px 6px; border: 2px solid var(--ink); border-radius: 5px; }
+.patch-notes .title { font-size: 21px; }
+.patch-notes .latest .title { font-size: 24px; }
+.patch-notes .date { font-size: 15px; color: var(--soft); margin-left: auto; }
+.patch-notes .fresh { font-family: var(--num); font-size: 12px; font-weight: 600; padding: 0 6px; background: var(--hi); color: var(--ink); border-radius: 4px; }
+.patch-notes summary { cursor: pointer; list-style: none; padding: 4px 0; }
+.patch-notes summary::-webkit-details-marker { display: none; }
+.patch-notes summary::before { content: '\25b8'; display: inline-block; width: 16px; transition: rotate 120ms; }
+.patch-notes details[open] summary::before { rotate: 90deg; }
+.patch-notes summary .head { display: inline-flex; width: calc(100% - 16px); }
+.patch-notes .changes { list-style: none; margin: 6px 0 0; padding: 0; }
+.patch-notes .row { display: grid; grid-template-columns: 34px 18px 1fr; align-items: start; gap: 6px; padding: 3px 0; line-height: 1.25; }
+.patch-notes .row .pic { display: grid; place-items: center; height: 30px; overflow: hidden; }
+.patch-notes .row .pic > * { max-width: 34px; }
+.patch-notes .row .mark { font-size: 14px; text-align: center; line-height: 30px; }
+.patch-notes .row .text { padding-top: 3px; }
+.patch-notes .row.up .mark { color: var(--me-ink); }
+.patch-notes .row.down .mark { color: var(--them-ink); }
+.patch-notes .row.fix .mark, .patch-notes .row.new .mark { color: var(--gold-ink); }
+.patch-notes .row.note { color: var(--soft); font-size: 16px; }
+.patch-notes .row .text b { font-weight: 400; text-decoration: underline 2px var(--hi); text-underline-offset: 3px; }
+.patch-notes .n { font-family: var(--num); font-size: 0.86em; font-weight: 500; }
 .vod .fig .tag { white-space: nowrap; }
 /* The merge tag takes the tape's place on a holiday card. */
 .fig.pair .tape { display: none; }

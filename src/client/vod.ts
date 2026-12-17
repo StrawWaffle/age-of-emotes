@@ -20,6 +20,7 @@ import {
 import { ITEMS, VOD_ROSTER, vodDef, type ItemId } from '../sim/vod-roster';
 import type { Holiday } from '../sim/schema';
 import { emoteIcon } from './hud';
+import { numbered } from './numbers';
 import { frameX, preload, sprite, type Sprite } from './sprites';
 import { mirrorFor } from './facing';
 import { TREMBLE, tremble, WALK_FRAMES } from './visuals';
@@ -87,7 +88,7 @@ const CLASSES: { name: string; tiers: number[]; count: (t: Team) => number; text
   { name: 'Pepe', tiers: [2, 4, 6], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'pepe').length, text: '2: Pepe emotes +1 health at the start of battle. 4: +2/+3. 6: +3/+5.', short: ['+0/+1', '+2/+3', '+3/+5'] },
   { name: 'Christmas', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'christmas').length, text: '2: at the end of the shop turn a random Christmas emote gets +1 health for good. 4: every one does.', short: ['one +1 health', 'all +1 health'] },
   { name: 'Halloween', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'halloween').length, text: '2: when a Halloween emote faints, 1 damage to the enemy front. 4: 2 damage.', short: ['faint: 1 dmg', 'faint: 2 dmg'] },
-  { name: 'Pride', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'pride').length, text: '2: Pride emotes +2 attack at the start of battle. 4: +3/+3.', short: ['+2/+0', '+3/+3'] },
+  { name: 'Pride', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'pride').length, text: '2: Pride emotes +2 attack at the start of battle. 4: +2/+3.', short: ['+2/+0', '+2/+3'] },
 ];
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) {
@@ -1957,19 +1958,6 @@ function replay(el: HTMLElement, cls: string) {
 type Snap = { gold: number; team: ({ emote: string; copies: number; atk: number; hp: number } | null)[] };
 function snapshot(run: VodRun): Snap {
   return { gold: run.gold, team: run.team.map((u) => (u ? { emote: u.emote, copies: u.copies, ...unitStats(u) } : null)) };
-}
-
-/** Text with its numbers ("+1/+1", "3", "1/2/3") set in the number font, whose 4 and 1 read clearly. */
-export function numbered(text: string): (Node | string)[] {
-  const out: (Node | string)[] = [];
-  let at = 0;
-  for (const m of text.matchAll(/[+\u2212-]?\d+(?:\/[+\u2212-]?\d+)*/g)) {
-    if (m.index! > at) out.push(text.slice(at, m.index));
-    out.push(h('span', { className: 'n' }, m[0]));
-    at = m.index! + m[0].length;
-  }
-  if (at < text.length) out.push(text.slice(at));
-  return out;
 }
 
 /** An ability's text with its trigger in bold, plus what the keywords in it mean. */

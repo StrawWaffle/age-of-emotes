@@ -256,11 +256,11 @@ function addCopies(run: VodRun, at: number, n: number) {
   }
 }
 
-/** FISHIES at `at`: two random friends +1/+1 for good (level 3: +2/+2). */
-function cheer(run: VodRun, at: number) {
+/** FISHIES at `at`: two random friends +L/+(L+1) for good. Exported for the balance lab. */
+export function cheer(run: VodRun, at: number) {
   const fish = run.team[at]!;
   const others = run.team.map((f, i) => (f && i !== at ? i : -1)).filter((i) => i >= 0);
-  const g = levelOf(fish.copies);
+  const g = levelOf(fish.copies) === 3 ? 2 : 1;
   for (let k = 0; k < 2 && others.length; k++) {
     const i = others.splice(Math.floor(next(run) * others.length), 1)[0]!;
     run.team[i]!.atk += g;
@@ -552,7 +552,7 @@ class Battle {
       else if (pepe.length >= 4) { for (const f of pepe) this.buff(f, 2, 3); notes.push('Pepe'); }
       else if (pepe.length >= 2) { for (const f of pepe) this.buff(f, 0, 1); notes.push('Pepe'); }
       const pride = mine.filter((f) => f.look === 'pride');
-      if (pride.length >= 4) { for (const f of pride) this.buff(f, 3, 3); notes.push('Pride'); }
+      if (pride.length >= 4) { for (const f of pride) this.buff(f, 2, 3); notes.push('Pride'); }
       else if (pride.length >= 2) { for (const f of pride) this.buff(f, 2, 0); notes.push('Pride'); }
       for (const d of DUOS) {
         const i = mine.findIndex((f, k) => f.emote === d.a && [mine[k - 1], mine[k + 1]].some((x) => x?.emote === d.b));
@@ -602,10 +602,10 @@ class Battle {
           this.buff(f, (L + 1) * yee + 1, (L + 1) * yee + 1); note = `${f.emote}: no way.`;
           break;
         }
-        case 'Susge': this.setStatus(this.most(foes(), 'hp'), 'sus', L); note = `${f.emote} finds the biggest enemy sus.`; break;
+        case 'Susge': this.setStatus(this.most(foes(), 'hp'), 'sus', L === 3 ? 2 : 1); note = `${f.emote} finds the biggest enemy sus.`; break;
         case 'SCHIZO': for (let i = 0; i < L; i++) { const t = foes(); if (t.length) this.damage(pickOf(this.rng, t), Math.floor(f.atk / 3), f); } note = `${f.emote} lashes out.`; break;
         case 'SNIFFA': { const n = this.friends(f).filter((x) => x.look === 'halloween').length; if (n) { this.buff(f, n * (L + 1), n * L); note = `${f.emote} sniffs out ${n} Halloween friend${n > 1 ? 's' : ''}.`; } break; }
-        case 'BLICKY': this.damage(foes().at(-1), [8, 12, 16][L - 1]!, f); note = `${f.emote} hits the last enemy.`; break;
+        case 'BLICKY': this.damage(foes().at(-1), [10, 15, 20][L - 1]!, f); note = `${f.emote} hits the last enemy.`; break;
         case 'Skip': { const t = foes()[0]; if (t) { t.skips += L; note = `${f.emote}: the enemy front skips ${L === 1 ? 'its first attack' : `${L} attacks`}.`; } break; }
         case 'GLIZZY': for (const x of this.friends(f)) this.buff(x, L + 1, L + 1); note = `${f.emote} shares snacks.`; break;
         case 'peepoHug': this.buff(this.ahead(f), 0, 2 * L); this.buff(this.behind(f), 0, 2 * L); note = `${f.emote} hugs its neighbours.`; break;
