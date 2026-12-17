@@ -204,7 +204,22 @@ Your own card sits across from it, top left. **Your card** on the menu
 (`src/client/card.ts`, `src/sim/card.ts`) picks its picture, any emote or item in the
 game, and a background from a fixed list; there are no uploads. Signed in, it's your
 destiny.gg profile with those picks, saved on the server and shown to whoever meets your
-line; signed out it stays in the browser. Each run has a **team name** of two words from
+line; signed out it stays in the browser.
+
+Every card piece is **earned, never sold** (`src/sim/cosmetics.ts`), with a rarity (common,
+rare, epic, legendary). Two backgrounds are yours from the start; the rest come from goals
+(5 battles, a run with 5 wins, a won run, a finished daily...), from a drop (a chance after
+a run with 3+ wins, rarer pieces less often), or only from placing first (the Gold leaf
+background: first on a finished day's daily board). A picture unlocks once that emote or
+item has won a battle in your line. Signed in, `server/unlocks.ts` works the goals out from
+the runs and battles each time and keeps drops and placings in `user_unlocks`; the card
+editor shows the locked pieces and how to get them, and a battle's result says what it
+just earned. Signed out the browser keeps its own tally (`aoe.progress`) for the card only
+you see. To spot one person with many accounts, `server/ips.ts` notes a keyed hash of each
+signed-in account's address (Cloudflare's CF-Connecting-IP) for 30 days; the admin page
+lists addresses shared by more than one account.
+
+Each run has a **team name** of two words from
 the lists in `src/sim/run-names.ts`, picked like in Super Auto Pets: the first End turn of a
 run offers three words for each half (the seed's pick among them, no reroll), and the name stays for the run (the
 `name` action, sent with the turn like any other move).

@@ -32,7 +32,7 @@ import { update } from './update';
 import { pendingFor, playTurn, savePending, shareBattle, startOnlineRun, VodApiError, type DailyPlace, type OnlineRun, type TurnReply } from './vod-online';
 import { dailySeed } from '../sim/daily';
 import { nameIndex, nameText, RUN_FIRST, RUN_SECOND, seedName } from '../sim/run-names';
-import { myCard, myProfile } from './card';
+import { countOfflineBattle, loadMyCard, myCard, myProfile, openCardEditor, unlockName } from './card';
 import { offlineLink, onlineLink, type Replay } from './replay';
 import { openCompendium } from './compendium';
 
@@ -148,6 +148,8 @@ type Watching = {
   share: { battle: number } | { offline: { round: number; seed: number; a: Team; cpu: number } } | null;
   /** The lineup before the first blow (both cards, the team names called): real time it holds until, 0 once it's over. */
   lineup: number;
+  /** Card pieces this battle earned, shown with the result. */
+  unlocked: string[];
   /** Real time the board last shook. */
   shakeAt: number;
   /** How hard the last impact shakes, in px, and for how long (ms). */
@@ -654,12 +656,17 @@ export class VodScreen {
       if (server.daily) this.dailyPlace = server.daily;
     }
     this.persist();
+    // What it earned for the card: counted by the server signed in, by this browser signed out.
+    const unlocked = server ? server.unlocked ?? [] : countOfflineBattle({
+      team: structuredClone(this.run.team), outcome: result.outcome, over: this.run.over, wins: this.run.wins, daily: this.daily?.day ?? null,
+    });
+    if (server && unlocked.length) void loadMyCard();
     const speed = this.battle?.speed ?? savedSpeed();
     const now = performance.now();
     const fold = battle.frames.map((f, i) => isClassNote(f.note) && isClassNote(battle.frames[i + 1]?.note ?? ''));
     const longest = Math.max(3, Math.min(VOD_SLOTS, Math.max(...battle.frames.map((f) => Math.max(f.lines[0].length, f.lines[1].length)))));
     this.battle = {
-      res: battle, result, name, profile, round, before, speed, share, vt: 0, last: now, paused: false, holdUntil: 0, lineup: now + LINEUP_MS / Math.sqrt(speed), shakeAt: -1e9,
+      res: battle, result, name, profile, round, before, speed, share, unlocked, vt: 0, last: now, paused: false, holdUntil: 0, lineup: now + LINEUP_MS / Math.sqrt(speed), shakeAt: -1e9,
       armedAt: now + SKIP_GUARD_MS, starts: [], fold, longest, i: 0, impacted: false, fx: [], ...knockouts(battle),
     };
     this.battle.starts = this.frameStarts(this.battle);
@@ -685,7 +692,7 @@ export class VodScreen {
     const longest = Math.max(3, Math.min(VOD_SLOTS, Math.max(...battle.frames.map((f) => Math.max(f.lines[0].length, f.lines[1].length)))));
     this.battle = {
       res: battle, result: { round: rep.round, outcome, opponent: rep.right.name }, name: rep.right.name, profile: rep.right, round: rep.round,
-      before: { lives: 0, wins: 0, gold: 0 }, speed, share: null, vt: 0, last: now, paused: false, holdUntil: 0, lineup: now + LINEUP_MS / Math.sqrt(speed),
+      before: { lives: 0, wins: 0, gold: 0 }, speed, share: null, unlocked: [], vt: 0, last: now, paused: false, holdUntil: 0, lineup: now + LINEUP_MS / Math.sqrt(speed),
       shakeAt: -1e9, armedAt: now + SKIP_GUARD_MS, starts: [], fold, longest, i: 0, impacted: false, fx: [], ...knockouts(battle),
     };
     this.battle.starts = this.frameStarts(this.battle);
@@ -894,6 +901,8 @@ export class VodScreen {
       ...(this.daily && run.over ? [h('span', { className: 'daily-note' }, this.dailyPlace
         ? `#${this.dailyPlace.rank} of ${this.dailyPlace.of} today`
         : this.online ? 'On today\u2019s board' : 'Played signed out: not on the board')] : []),
+      ...(b.unlocked.length ? [h('button', { type: 'button', className: 'link unlock-note', onclick: () => openCardEditor() },
+        `New for your card: ${b.unlocked.map(unlockName).join(', ')}`)] : []),
     );
     res.hidden = false;
     if (r.outcome === 'loss') this.throwAtLife(b);

@@ -6,6 +6,7 @@ import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { VOD_RULES } from '../src/sim/vod';
 import type { Db } from './db';
+import { sharedAddresses } from './ips';
 import { FEW, STAGES, vodReport, winRate, type Row, type Tally } from './vod-report';
 
 const KEY_HASH = process.env.ADMIN_KEY_SHA256 || 'f349b1b0077af8fb81c138b36ef6ee0ed55d21eab762635c8c57b85b131d513a';
@@ -28,7 +29,7 @@ const page = (title: string, body: string) => `<!doctype html><meta charset="utf
   nav a { margin-right: 14px; }
   button { font: inherit; }
 </style>
-<nav><a href="/api/admin">Feedback</a><a href="/api/admin/balance">Balance</a><a href="/api/admin/logout">Sign out</a></nav>
+<nav><a href="/api/admin">Feedback</a><a href="/api/admin/balance">Balance</a><a href="/api/admin/accounts">Shared addresses</a><a href="/api/admin/logout">Sign out</a></nav>
 <h1>${esc(title)}</h1>${body}`;
 
 export function adminRoutes(db: Db) {
@@ -93,6 +94,16 @@ export function adminRoutes(db: Db) {
       <p>Win rate of lines with it in, over won and lost battles (draws left out); each counted once per line. Pale rows: under ${FEW} battles. Against CPU lines, everything wins more often.</p>
       ${table('Emotes', r.emotes)}${table('Items', r.items)}${table('Classes (how many in the line)', r.classes)}`;
     return c.html(page('VOD balance', body));
+  });
+
+  /** Accounts seen from the same address in the last 30 days (server/ips.ts): maybe one person, maybe a household or a school. */
+  app.get('/accounts', (c) => {
+    const rows = sharedAddresses(db);
+    const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+    const body = `<p>Accounts that signed in from the same address in the last 30 days. Only a hash of the address is kept. A shared address can also be a household, a school or a phone network.</p>
+      ${rows.length ? `<table><tr><th>Address</th><th class="n">Accounts</th><th>Names</th><th>Last seen</th></tr>
+      ${rows.map((r) => `<tr><td><code>${esc(r.ip_hash.slice(0, 8))}</code></td><td class="n">${r.n}</td><td>${esc(r.names)}</td><td>${day(r.last_seen)}</td></tr>`).join('')}</table>` : '<p>None.</p>'}`;
+    return c.html(page('Shared addresses', body));
   });
 
   return app;

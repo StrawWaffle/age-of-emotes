@@ -1,14 +1,20 @@
 // Your player card (src/sim/card.ts): the picture emote and background you picked, on top
 // of your destiny.gg profile when you're signed in. Kept in this browser, and on the
-// server when signed in, where other players see it on your line's card.
+// server when signed in, where other players see it on your line's card. Each pick is
+// earned (src/sim/cosmetics.ts): signed in, the server counts what you've done; signed
+// out, this browser does, for the card only you see.
 import { CARD_BG_NAMES, CARD_BGS, CardSchema, DEFAULT_CARD, type Card } from '../sim/card';
+import { cardOwned, COSMETIC_BY_ID, COSMETICS, lineIds, newlyOwned, NO_PROGRESS, owned, RARITY_NAMES, rollDrop, type Progress } from '../sim/cosmetics';
+import type { Team } from '../sim/vod';
 import { ITEM_IDS, VOD_ROSTER } from '../sim/vod-roster';
 import type { VodProfile } from '../sim/vod';
 import { paperDialog } from './dialogs';
 import { fetchCard, saveCard } from './vod-online';
 import { fillCard, fitIcon } from './vod';
 
-const KEY = 'aoe.card';
+// v2 since picks became earned (18 Dec): cards from before then start over.
+const KEY = 'aoe.card.v2';
+const PROGRESS_KEY = 'aoe.progress';
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const el = Object.assign(document.createElement(tag), attrs);
@@ -25,9 +31,75 @@ function loadLocal(): Card {
   }
 }
 
+function loadProgress(): Progress {
+  try {
+    const v = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? 'null') as Partial<Progress> & { days?: string[] } | null;
+    return v ? { ...NO_PROGRESS, ...v } : { ...NO_PROGRESS };
+  } catch {
+    return { ...NO_PROGRESS };
+  }
+}
+
+/** This browser's own tally, for signed-out play. */
+let local: Progress & { days?: string[] } = loadProgress();
+/** The server's tally once signed in; this browser's otherwise. */
+let progress: Progress = local;
 let card: Card = loadLocal();
+if (!cardOwned(card, progress)) card = DEFAULT_CARD;
 /** The signed-in player's profile from the server (with their card), or null signed out. */
 let server: VodProfile | null = null;
+
+/** What you've earned so far. */
+export const myProgress = (): Progress => progress;
+
+/**
+ * A signed-out battle counted towards this browser's unlocks: the line as it fought, how
+ * it went, and the run's state after it. Returns what it newly earned.
+ */
+export function countOfflineBattle(o: { team: Team; outcome: 'win' | 'loss' | 'draw'; over: 'won' | 'lost' | null; wins: number; daily: string | null }): string[] {
+  const before = structuredClone(local);
+  local.battles++;
+  if (o.outcome === 'win') {
+    local.battleWins++;
+    local.wonWith = [...new Set([...local.wonWith, ...lineIds(o.team)])];
+  }
+  local.bestWins = Math.max(local.bestWins, o.wins);
+  if (o.over) {
+    if (o.over === 'won') local.runWins++;
+    if (o.daily) {
+      const days = [...new Set([...(local.days ?? []), o.daily])].sort();
+      local.days = days;
+      local.dailies = days.length;
+      local.dailyStreak = Math.max(local.dailyStreak, streak(days));
+    }
+    const got = rollDrop(local, o.wins, Math.random);
+    if (got) local.given = [...local.given, got];
+  }
+  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(local)); } catch { /* private mode */ }
+  if (server) return [];
+  progress = local;
+  return newlyOwned(before, local);
+}
+
+function streak(days: string[]) {
+  let best = 0;
+  let run = 0;
+  let prev = NaN;
+  for (const d of days) {
+    const t = Date.parse(`${d}T00:00:00Z`);
+    run = t - prev === 86_400_000 ? run + 1 : 1;
+    prev = t;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
+/** Names for "new for your card" notes. */
+export function unlockName(id: string) {
+  const c = COSMETIC_BY_ID.get(id);
+  if (!c) return id;
+  return `${c.kind === 'bg' ? `${c.name} background` : `${c.name} picture`} (${RARITY_NAMES[c.rarity]})`;
+}
 
 /** After sign-in: the server's card wins over this browser's, and the profile comes with it. */
 export async function loadMyCard() {
@@ -35,6 +107,7 @@ export async function loadMyCard() {
     const got = await fetchCard();
     card = got.card;
     server = got.profile;
+    progress = got.progress;
     localStorage.setItem(KEY, JSON.stringify(card));
   } catch {
     // Offline or signed out: this browser's card it is.
@@ -59,6 +132,21 @@ export function openCardEditor() {
   status.setAttribute('role', 'status');
   const draw = () => fillCard(preview, myProfile());
   let saving = 0;
+  const have = owned(progress);
+  const cosmetic = (id: string) => COSMETIC_BY_ID.get(id)!;
+  /** A locked piece says how to get it instead of being picked. */
+  const locked = (id: string) => {
+    if (have.has(id)) return false;
+    const c = cosmetic(id);
+    status.textContent = `${unlockName(id)}: ${c.how}${c.exclusive ? ' Only for that.' : ''}`;
+    return true;
+  };
+  const tag = (b: HTMLElement, id: string) => {
+    const c = cosmetic(id);
+    b.classList.add(`r-${c.rarity}`);
+    if (!have.has(id)) { b.classList.add('locked'); b.title = `${b.title}: ${RARITY_NAMES[c.rarity]}. ${c.how}`; }
+    else b.title = `${b.title} (${RARITY_NAMES[c.rarity]})`;
+  };
   const pick = (next: Partial<Card>) => {
     card = { ...card, ...next };
     localStorage.setItem(KEY, JSON.stringify(card));
@@ -78,7 +166,8 @@ export function openCardEditor() {
     const b = h('button', { type: 'button', className: `swatch bg-${bg}`, title: CARD_BG_NAMES[bg] });
     b.setAttribute('aria-label', CARD_BG_NAMES[bg]);
     b.dataset.bg = bg;
-    b.onclick = () => pick({ bg });
+    tag(b, `bg:${bg}`);
+    b.onclick = () => { if (!locked(`bg:${bg}`)) pick({ bg }); };
     bgs.append(b);
   }
 
@@ -95,7 +184,8 @@ export function openCardEditor() {
     const b = h('button', { type: 'button', className: 'photo-pick', title: id }, fitIcon(id, null, 34, 44));
     b.setAttribute('aria-label', id);
     b.dataset.id = id;
-    b.onclick = () => pick({ photo: id });
+    tag(b, `photo:${id}`);
+    b.onclick = () => { if (!locked(`photo:${id}`)) pick({ photo: id }); };
     grid.append(b);
   }
   find.oninput = () => {
@@ -107,12 +197,13 @@ export function openCardEditor() {
     grid.querySelectorAll<HTMLElement>('.photo-pick').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.id || null) === card.photo)));
   };
 
+  const count = h('p', { className: 'small collected' }, `${have.size} of ${COSMETICS.length} collected. Nothing is sold: every piece is earned by playing, and the rarest only by placing first.`);
   const note = server
     ? 'Your destiny.gg profile, with the picture and background you pick. Players who meet your line see it.'
     : 'Signed out, the card stays in this browser and only you see it. Sign in to put your destiny.gg profile on it and show it to the players you meet.';
   const d = paperDialog('Your card',
     h('div', { className: 'card-editor' },
-      h('div', { className: 'preview' }, preview, h('p', { className: 'small' }, note), status),
+      h('div', { className: 'preview' }, preview, h('p', { className: 'small' }, note), count, status),
       h('div', { className: 'picks' },
         h('h3', {}, 'Background'), bgs,
         h('h3', {}, 'Picture'), find, grid)));

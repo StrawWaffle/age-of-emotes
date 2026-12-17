@@ -23,6 +23,8 @@ import { nameText, seedName } from '../src/sim/run-names';
 import { SESSION_COOKIE, userForSession } from './auth';
 import { boardRoutes, dailyPlace } from './boards';
 import type { Db } from './db';
+import { dropFor, progressFor } from './unlocks';
+import { cardOwned, newlyOwned } from '../src/sim/cosmetics';
 import { cachedDggProfile, DGG_NAME, profileUrl } from './dgg-profile';
 
 const TurnSchema = z.object({ round: z.number().int().min(1).max(200), actions: z.array(VodActionSchema).max(300) });
@@ -127,8 +129,9 @@ export function vodRoutes(db: Db) {
     const user = me(c);
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
     const card = readCard(db, user.id);
-    // The profile without the picks, so the editor can show the team emote again when the picture is cleared.
-    return c.json({ card, profile: await profileFor(user.id, user.name, user.team) });
+    // The profile without the picks, so the editor can show the team emote again when the
+    // picture is cleared; and what they've earned, for the collection.
+    return c.json({ card, profile: await profileFor(user.id, user.name, user.team), progress: progressFor(db, user.id) });
   });
 
   app.put('/card', async (c) => {
@@ -136,6 +139,7 @@ export function vodRoutes(db: Db) {
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
     const body = CardSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'That card makes no sense.' }, 400);
+    if (!cardOwned(body.data, progressFor(db, user.id))) return c.json({ error: 'You haven\u2019t earned that one yet.' }, 403);
     db.prepare('UPDATE users SET card = ? WHERE id = ?').run(JSON.stringify(body.data), user.id);
     return c.json({ card: body.data });
   });
@@ -207,6 +211,7 @@ export function vodRoutes(db: Db) {
     if (run.team.every((u) => !u)) return stale('Put at least one emote in your line first.');
 
     const record = { wins: run.wins, lives: run.lives, round: run.round };
+    const before = progressFor(db, user.id);
     const faced = JSON.parse(row.faced) as string[];
     // A daily run always meets the day's CPU line for the round.
     const foe = row.daily ? null : pickLine(db, user.id, record, faced);
@@ -233,7 +238,10 @@ export function vodRoutes(db: Db) {
       .run(JSON.stringify(run), JSON.stringify(faced), now, run.wins, run.lives, run.history.length, run.over ? now : null, row.id);
     // A finished daily says where it placed on the day's board.
     const daily = row.daily && run.over ? dailyPlace(db, row.daily, user.id) : null;
-    const reply = { run, them, profile, result, winner: battle.winner, battle: Number(fought.lastInsertRowid), ...(row.daily ? { daily } : {}) };
+    // A finished run of 3+ wins may drop a piece for the card; then whatever this battle earned.
+    if (run.over) dropFor(db, user.id, progressFor(db, user.id), run.wins);
+    const unlocked = newlyOwned(before, progressFor(db, user.id));
+    const reply = { run, them, profile, result, winner: battle.winner, battle: Number(fought.lastInsertRowid), unlocked, ...(row.daily ? { daily } : {}) };
     const lastTurn = JSON.stringify({ round: body.data.round, actions: JSON.stringify(body.data.actions), reply });
     db.prepare(`UPDATE vod_runs SET last_turn = ? WHERE id = ?`).run(lastTurn, row.id);
     return c.json(reply);

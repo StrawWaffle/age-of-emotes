@@ -50,6 +50,7 @@ export const PATCHES: Patch[] = [
       { kind: 'new', label: 'Lineup', text: 'Before each battle both cards show in full with the team names called out. Tap a name tag in battle to open its card.' },
       { kind: 'new', label: 'Share', text: 'Share on the result copies a link that plays the battle for anyone.' },
       { kind: 'new', label: 'Compendium', text: 'Also in the shop, at the top (or press C).' },
+      { kind: 'new', label: 'Earned cards', text: 'Card backgrounds and pictures are earned now, never sold: goals, drops after good runs, and the rarest for placing first. Your card shows what is locked and how to get it. Cards start over at plain.' },
       { kind: 'new', label: 'Sound', text: 'A Sound button in the shop and in battle, and the announcer has its own volume.' },
       { kind: 'note', label: 'Team name', text: 'Three words offered for each half, like Super Auto Pets, not the whole list.' },
       { kind: 'fix', label: 'Enter', text: 'Enter on the first End turn opens the team name and a second Enter fights, even after clicking a word.' },

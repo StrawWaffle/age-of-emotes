@@ -1137,6 +1137,7 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .vod-foe.bg-mint { background: color-mix(in srgb, #8fd6b0 45%, var(--card)); }
 .vod-foe.bg-rose { background: color-mix(in srgb, #f0a3b6 45%, var(--card)); }
 .vod-foe.bg-night { background: #1d2230; color: #ecebe6; }
+.vod-foe.bg-gold { background: linear-gradient(135deg, #f3dc8c, #e2b84f 45%, #f6e7a8 60%, #d6a93c); }
 .vod-foe.bg-night .tags { color: #b8b6ae; }
 .vod-foe.bg-night .run-name { color: #ecebe6; }
 .vod-foe.bg-night .sig { stroke: #8fb0ff; }
@@ -1173,6 +1174,7 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .card-editor .swatch.bg-rose, .card-editor .swatch.bg-rose:hover { background: color-mix(in srgb, #f0a3b6 45%, var(--card)); }
 .card-editor .swatch.bg-night, .card-editor .swatch.bg-night:hover { background: #1d2230; }
 .card-editor .swatch.bg-emote, .card-editor .swatch.bg-emote:hover { background: var(--card); }
+.card-editor .swatch.bg-gold, .card-editor .swatch.bg-gold:hover { background: linear-gradient(135deg, #f3dc8c, #e2b84f 45%, #f6e7a8 60%, #d6a93c); }
 .card-editor .swatch.bg-emote::after { content: '\2726'; font-size: 16px; color: var(--soft); }
 .card-editor .swatch[aria-pressed='true'], .card-editor .photo-pick[aria-pressed='true'] { outline: 3px solid var(--focus); outline-offset: 2px; }
 .card-editor .find { width: 100%; box-sizing: border-box; margin-bottom: 8px; font: inherit; font-size: 16px; padding: 4px 8px; border: 2px solid var(--ink); border-radius: 6px; background: var(--card); color: var(--ink); }
@@ -1229,3 +1231,13 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .vod-lineup .side.vod-me { grid-column: 1; grid-row: 1; }
 .vod-lineup .hint { grid-column: 2; grid-row: 1; }
 .vod-lineup .side.them { grid-column: 3; grid-row: 1; }
+
+/* Earned card picks (src/sim/cosmetics.ts): rarity as a coloured edge, locked ones faded. */
+.card-editor .r-rare { outline: 2px solid #3f7fc9; outline-offset: 1px; }
+.card-editor .r-epic { outline: 2px solid #8e4fc4; outline-offset: 1px; }
+.card-editor .r-legendary { outline: 2px solid #d39b12; outline-offset: 1px; }
+.card-editor .locked { opacity: 0.45; cursor: help; }
+.card-editor .photo-pick.locked { opacity: 0.35; filter: grayscale(1); }
+.card-editor .locked:hover { opacity: 0.7; }
+.card-editor .collected { margin-top: 10px; }
+.vod-result .unlock-note { display: block; margin-top: 4px; font-size: 16px; color: var(--ink); }

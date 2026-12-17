@@ -114,6 +114,30 @@ export function openDb(dir: string) {
     `);
   }
   if (!cols('vod_battles').includes('share')) db.exec('ALTER TABLE vod_battles ADD COLUMN share TEXT;');
+  // Earned card picks (18 Dec, src/sim/cosmetics.ts): drops and placings are kept here, goals
+  // are worked out from the runs. Cards picked before then go back to plain, since their
+  // picks were free.
+  const fresh = !db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'user_unlocks'`).get();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS user_unlocks (
+      user_id TEXT NOT NULL REFERENCES users(id),
+      item TEXT NOT NULL,           -- a cosmetic id, such as bg:mint
+      reason TEXT NOT NULL,         -- drop, daily-first, tournament
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, item)
+    );
+    -- Where accounts sign in and play from, to spot one person playing many accounts
+    -- (server/ips.ts). Only a keyed hash of the address, kept 30 days after it was last seen.
+    CREATE TABLE IF NOT EXISTS user_ips (
+      user_id TEXT NOT NULL REFERENCES users(id),
+      ip_hash TEXT NOT NULL,
+      first_seen INTEGER NOT NULL,
+      last_seen INTEGER NOT NULL,
+      PRIMARY KEY (user_id, ip_hash)
+    );
+    CREATE INDEX IF NOT EXISTS user_ips_hash ON user_ips(ip_hash);
+  `);
+  if (fresh) db.exec('UPDATE users SET card = NULL;');
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS vod_battles_share ON vod_battles(share) WHERE share IS NOT NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS vod_runs_daily_once ON vod_runs(user_id, daily) WHERE daily IS NOT NULL;

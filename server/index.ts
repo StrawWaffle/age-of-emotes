@@ -12,6 +12,7 @@ import { refreshTeam, warTally } from './team';
 import { vodRoutes } from './vod';
 import { feedbackRoutes } from './feedback';
 import { adminRoutes } from './admin';
+import { ipLog } from './ips';
 
 const env = loadEnv();
 const db = openDb(env.DATA_DIR);
@@ -20,6 +21,16 @@ const app = new Hono();
 const secure = env.NODE_ENV === 'production';
 
 app.use('/api/*', cors({ origin: new URL(env.SITE_ORIGIN).origin, credentials: true }));
+// Which accounts play from the same address (server/ips.ts), noted for signed-in requests.
+const ips = ipLog(db, env.DATA_DIR);
+app.use('/api/*', async (c, next) => {
+  const token = getCookie(c, SESSION_COOKIE);
+  if (token) {
+    const user = userForSession(db, token);
+    if (user) ips.seen(user.id, c.req.header('cf-connecting-ip'));
+  }
+  return next();
+});
 
 function setSession(c: Parameters<typeof setCookie>[0], token: string) {
   setCookie(c, SESSION_COOKIE, token, { httpOnly: true, secure, sameSite: 'Lax', path: '/', maxAge: SESSION_TTL_MS / 1000 });

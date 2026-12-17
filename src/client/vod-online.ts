@@ -1,5 +1,6 @@
 // VOD online: the run lives on the server (server/vod.ts). The browser keeps the moves
 // of the turn being shopped, so a reload mid-turn picks up where it was.
+import type { Progress } from '../sim/cosmetics';
 import type { Card } from '../sim/card';
 import type { Replay } from './replay';
 import { TeamSchema, VOD_RULES, VodRunSchema, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun } from '../sim/vod';
@@ -10,7 +11,7 @@ const KEY = 'aoe-vod-online-v1';
 export type OnlineRun = { id: string; run: VodRun };
 /** Where a finished daily run placed on the day's board (only on the reply that finishes it). */
 export type DailyPlace = { day: string; rank: number; of: number };
-export type TurnReply = { run: VodRun; them: Team; profile: VodProfile; result: RoundResult; daily?: DailyPlace | null; battle?: number };
+export type TurnReply = { run: VodRun; them: Team; profile: VodProfile; result: RoundResult; daily?: DailyPlace | null; battle?: number; unlocked?: string[] };
 
 /** Why a call failed: `stale` carries the server's run to adopt. */
 export class VodApiError extends Error {
@@ -56,7 +57,7 @@ export async function currentOnlineRun(): Promise<OnlineRun | { retired: Retired
 }
 
 /** The signed-in player's card: what they picked, and their profile with it. */
-export const fetchCard = () => call<{ card: Card; profile: VodProfile }>('/card');
+export const fetchCard = () => call<{ card: Card; profile: VodProfile; progress: Progress }>('/card');
 export const saveCard = (card: Card) => call<{ card: Card }>('/card', card, 'PUT');
 
 /** A link token for one of your battles (made once, then the same). */

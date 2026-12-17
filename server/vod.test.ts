@@ -87,13 +87,20 @@ describe('VOD online', () => {
     const put = (body: unknown) => app.request('/api/vod/card', { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     expect((await put({ photo: 'NOT_AN_EMOTE', bg: 'grid' })).status).toBe(400);
     expect((await put({ photo: 'GRUG', bg: 'disco' })).status).toBe(400);
-    expect((await put({ photo: 'GRUG', bg: 'grid' })).status).toBe(200);
-    expect(await (await a('/card')).json()).toMatchObject({ card: { photo: 'GRUG', bg: 'grid' }, profile: { name: 'alice', photo: 'Chatting' } });
+    // Picks are earned: a fresh player has the starters only.
+    expect((await put({ photo: 'GRUG', bg: 'lined' })).status).toBe(403);
+    expect((await put({ photo: null, bg: 'mint' })).status).toBe(403);
+    // A drop (kept in user_unlocks) and a picture won with count once they're there.
+    db.prepare(`INSERT INTO user_unlocks (user_id, item, reason, created_at) VALUES ('dev:alice', 'bg:mint', 'drop', 0)`).run();
+    expect((await put({ photo: null, bg: 'mint' })).status).toBe(200);
+    expect(await (await a('/card')).json()).toMatchObject({ card: { photo: null, bg: 'mint' }, profile: { name: 'alice', photo: 'Chatting' }, progress: { battles: 0, given: ['bg:mint'] } });
     const ra = (await (await a('/runs', {})).json()) as { id: string; run: VodRun };
     await a(`/runs/${ra.id}/turn`, { round: 1, actions: [{ t: 'name', a: 1, b: 3 }, ...shopActions(ra.run)] });
     const rb = (await (await b('/runs', {})).json()) as { id: string; run: VodRun };
     const met = (await (await b(`/runs/${rb.id}/turn`, { round: 1, actions: shopActions(rb.run) })).json()) as { profile: Record<string, unknown> };
-    expect(met.profile).toMatchObject({ name: 'alice', photo: 'GRUG', bg: 'grid', runName: 'Cozy Frogs' });
+    expect(met.profile).toMatchObject({ name: 'alice', bg: 'mint', runName: 'Cozy Frogs' });
+    // Bob's first battle counted: what it earned comes back with the reply.
+    expect(Array.isArray((met as { unlocked?: unknown }).unlocked)).toBe(true);
     expect((await b(`/runs/${rb.id}/turn`, { round: 2, actions: [{ t: 'name', a: 99, b: 0 }] })).status).toBe(400);
   });
 
