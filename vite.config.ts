@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -38,10 +38,55 @@ function facingTool(): Plugin {
   };
 }
 
+/**
+ * Dev only: the versions sorter (/versions.html). Serves the first frames that
+ * scripts/versions_catalog.py cut into .cache/versions, and saves the verdicts into
+ * content/emote-versions.json.
+ */
+function versionsTool(): Plugin {
+  return {
+    name: 'versions-tool',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__dev/versions-img/', (req, res) => {
+        const id = /^\/?([0-9a-f]{13})\.png$/.exec(req.url ?? '')?.[1];
+        const file = id && new URL(`./.cache/versions/${id}.png`, import.meta.url);
+        if (!file || !existsSync(file)) { res.statusCode = 404; res.end(); return; }
+        res.setHeader('Content-Type', 'image/png');
+        res.end(readFileSync(file));
+      });
+      server.middlewares.use('/__dev/versions', (req, res) => {
+        if (req.method !== 'POST') { res.statusCode = 405; res.end(); return; }
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+          try {
+            const data = JSON.parse(body) as Record<string, { verdict?: string; team?: string; note?: string }>;
+            const clean: Record<string, { verdict?: string; team?: string; note?: string }> = {};
+            for (const [k, v] of Object.entries(data).sort(([a], [b]) => a.localeCompare(b))) {
+              if (!/^[0-9a-f]{13}$/.test(k)) continue;
+              const e: { verdict?: string; team?: string; note?: string } = {};
+              if (['same', 'own', 'skip'].includes(v.verdict ?? '')) e.verdict = v.verdict;
+              if (['yee', 'pepe', 'neither'].includes(v.team ?? '')) e.team = v.team;
+              if (typeof v.note === 'string' && v.note.trim()) e.note = v.note.trim().slice(0, 500);
+              if (Object.keys(e).length) clean[k] = e;
+            }
+            writeFileSync(new URL('./content/emote-versions.json', import.meta.url), `${JSON.stringify(clean, null, 1)}\n`);
+            res.end('ok');
+          } catch {
+            res.statusCode = 400;
+            res.end('bad json');
+          }
+        });
+      });
+    },
+  };
+}
+
 export default defineConfig({
   // Served at strawwaffle.dev/age-of-emotes/; the API lives on its own host in production.
   base: process.env.BASE_PATH ?? '/',
-  plugins: [facingTool()],
+  plugins: [facingTool(), versionsTool()],
   server: {
     port: 5180,
     proxy: {

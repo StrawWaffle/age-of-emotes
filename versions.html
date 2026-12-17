@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Emote versions (dev tool)</title>
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex" />
+  </head>
+  <body>
+    <main class="versions">
+      <header class="facing-head">
+        <h1>Same emote, or one of its own?</h1>
+        <p class="muted">Each row is one emote: the picture the game uses first (outlined), then every other picture destiny.gg has had for it. For each, pick <b>Same</b> (a variant of this emote), <b>Own</b> (its own emote, in the era it was uploaded) or <b>Skip</b> (not worth using). Keys: <kbd>S</kbd> <kbd>O</kbd> <kbd>X</kbd>, <kbd>Enter</kbd> takes the suggestion, <kbd>←</kbd> <kbd>→</kbd> move, <kbd>Y</kbd> <kbd>P</kbd> <kbd>N</kbd> set yee, pepe or neither for that picture, <kbd>E</kbd> a note. Saves into <code>content/emote-versions.json</code> as you go.</p>
+        <div class="row">
+          <label><input id="all" type="checkbox" /> All emotes, not only the game's</label>
+          <label><input id="only-open" type="checkbox" checked /> Only rows with unsorted pictures</label>
+          <span id="count" class="muted"></span>
+          <span id="saved" class="muted"></span>
+        </div>
+      </header>
+      <div id="list" class="versions-list"></div>
+    </main>
+    <script type="module" src="/src/client/versions-tool.ts"></script>
+  </body>
+</html>

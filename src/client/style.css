@@ -330,3 +330,23 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .vod-lane .lane-front { width: 64px; flex: none; font-size: 12px; color: var(--muted); }
 @media (max-width: 600px) { .vod-lane .lane-front { display: none; } }
 .menu-foot { font-size: 13px; margin-top: 8px; } .menu-foot a { color: var(--muted); }
+
+/* The versions sorter (dev only). */
+.versions { max-width: 1400px; margin: 0 auto; padding: 16px; }
+.versions-list { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }
+.versions-row { display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.versions-name { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.versions-hint { font-size: 12px; color: var(--gold); }
+.versions-cards { display: flex; flex-wrap: wrap; gap: 8px; }
+.versions-card { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 190px; padding: 6px; border: 1px solid var(--border-2); border-radius: 6px; background: var(--surface-2); font-size: 11px; }
+.versions-card img { height: 56px; max-width: 150px; object-fit: contain; image-rendering: pixelated; }
+.versions-card.ref { border-color: var(--accent); background: #2a2138; }
+.versions-card.focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+.versions-card.v-same { border-color: var(--me); }
+.versions-card.v-own { border-color: var(--gold); }
+.versions-card.v-skip { opacity: 0.5; }
+.versions-btns { display: flex; gap: 4px; }
+.versions-btns button { padding: 2px 8px; font-size: 12px; }
+.versions-btns button.guess { border-style: dashed; border-color: var(--accent); }
+.versions-card select { font-size: 12px; padding: 1px 4px; }
+.versions .facing-head input[type="checkbox"] { width: 16px; height: 16px; padding: 0; margin: 0 6px 0 0; vertical-align: middle; }
