@@ -4,7 +4,7 @@ import { unitDef } from '../sim/sim';
 import { sprite, type Sprite } from './sprites';
 import { audio } from './audio';
 import { mirrorFor } from './facing';
-import { ANIM, SHOTS, TAUNTS, type ShotLook, type Team } from './visuals';
+import { ANIM, SHOTS, TAUNTS, WALK_FRAMES, type ShotLook, type Team } from './visuals';
 
 const COLORS = { me: '#7ad67a', them: '#f06a62', text: '#f1eef8', gold: '#f0d36b' };
 
@@ -289,7 +289,7 @@ export class Renderer {
       c.fill();
       c.globalAlpha = 1;
       this.drawSprite(s, def.emote, x, g + dy, h, facing < 0, {
-        frame: this.frameFor(s, def.emote, now, u.swing, def.cd, u.id),
+        frame: this.frameFor(s, def.emote, now, u.swing, def.cd, u.id, walking),
         rot, sx, sy, flash: now - m.hitAt < 110,
       });
       if (u.hp < u.maxHp) this.bar(x0 - 18, g - h - 10 + dy, 36, 4, u.hp / u.maxHp, this.side(u.owner));
@@ -306,11 +306,13 @@ export class Renderer {
    * Which frame of an animation strip to show. Most emotes hold still and play their
    * strip once per attack; ANIM marks the ones that loop all the time.
    */
-  private frameFor(s: Sprite | null, emote: string, now: number, swing: number, cd: number, seed: number) {
+  private frameFor(s: Sprite | null, emote: string, now: number, swing: number, cd: number, seed: number, walking = false) {
     if (!s || s.frames <= 1) return 0;
     if ((ANIM[emote] ?? 'attack') === 'loop') return Math.floor(now / 66 + seed) % s.frames;
     const playTicks = Math.max(6, Math.min(cd - 1, Math.round(s.frames * 2)));
-    return swing < playTicks ? Math.floor((swing / playTicks) * s.frames) : 0;
+    if (swing < playTicks) return Math.floor((swing / playTicks) * s.frames);
+    const walk = WALK_FRAMES[emote];
+    return walk && walking ? walk[0] + (Math.floor(now / 100 + seed) % (walk[1] - walk[0])) : 0;
   }
 
   private drawSprite(

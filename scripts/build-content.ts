@@ -10,6 +10,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { z } from 'zod';
 
 const root = resolve(import.meta.dirname, '..');
@@ -80,7 +81,16 @@ for (const v of jsonVersions) {
 rmSync(join(root, 'public/emotes'), { recursive: true, force: true });
 mkdirSync(join(root, 'public/emotes'), { recursive: true });
 for (const themes of Object.values(out)) {
-  for (const s of Object.values(themes)) copyFileSync(join(hist, 'img/emotes', s.file), join(root, 'public/emotes', s.file));
+  for (const s of Object.values(themes)) {
+    if (s.file.endsWith('.gif')) {
+      // A GIF on a canvas plays by itself and can't be stepped, so it becomes a strip like the rest.
+      const png = s.file.replace(/\.gif$/, '.png');
+      const r = spawnSync('python', [join(root, 'scripts/gif_strip.py'), join(hist, 'img/emotes', s.file), join(root, 'public/emotes', png)], { encoding: 'utf8' });
+      if (r.status !== 0) throw new Error(`gif_strip.py failed for ${s.file}: ${r.stderr}`);
+      const info = JSON.parse(r.stdout) as { frames: number; frameW: number; w: number; h: number };
+      Object.assign(s, { file: png, w: info.w, h: info.h, frameW: info.frameW, frames: info.frames });
+    } else copyFileSync(join(hist, 'img/emotes', s.file), join(root, 'public/emotes', s.file));
+  }
 }
 
 const missing = [...names].filter((n) => !out[n]?.[1]);

@@ -17,6 +17,15 @@ export const ANIM: Record<string, 'attack' | 'loop'> = {
   ALARMA: 'loop',
 };
 
+/**
+ * Frames to loop while walking (end exclusive), for strips that do more than one
+ * thing. Attacks still play the whole strip. FISHIES walks right for frames 0-4,
+ * then turns and walks left (owner's note in content/facing-notes.json).
+ */
+export const WALK_FRAMES: Record<string, [number, number]> = {
+  FISHIES: [0, 5],
+};
+
 /** What a shot looks like. `team` throws the shooter's side emote (PEPE or YEE). */
 export type ShotLook =
   | { kind: 'throw'; emote: string | 'team'; size: number; spin: boolean }

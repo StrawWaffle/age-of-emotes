@@ -15,6 +15,7 @@ import {
 import { emoteIcon } from './hud';
 import { frameX, preload, sprite } from './sprites';
 import { mirrorFor } from './facing';
+import { WALK_FRAMES } from './visuals';
 import { audio, ERA_TRACKS } from './audio';
 
 const SAVE_KEY = 'aoe-vod-run';
@@ -388,6 +389,9 @@ export class VodScreen {
       if (s?.ready && s.frameW / s.h > 1.6) hh = hh * 1.6 * s.h / s.frameW;
       const x = sx(f.x);
       const hitAt = b?.seen.get(f.id)?.hitAt ?? -1e9;
+      // Attacking plays the whole strip; otherwise the walk frames if the emote has them.
+      const walk = WALK_FRAMES[f.emote];
+      const fx = !s?.ready ? 0 : walk && f.swing >= 10 ? (walk[0] + (Math.floor(now / 100 + f.id) % (walk[1] - walk[0]))) * s.frameW : frameX(s, now, f.id);
       const lunge = f.swing < 6 && f.role !== 'ranged' ? (f.side === 0 ? 1 : -1) * (6 - f.swing) * 2 : 0;
       c.save();
       c.globalAlpha = alpha;
@@ -395,11 +399,11 @@ export class VodScreen {
         const ww = hh * s.frameW / s.h;
         c.translate(x + lunge, base);
         if (mirrorFor(f.emote, f.side === 1)) c.scale(-1, 1);
-        c.drawImage(s.img, frameX(s, now, f.id), 0, s.frameW, s.h, -ww / 2, -hh, ww, hh);
+        c.drawImage(s.img, fx, 0, s.frameW, s.h, -ww / 2, -hh, ww, hh);
         if (now - hitAt < 90) {
           c.globalCompositeOperation = 'lighter';
           c.globalAlpha = 0.5;
-          c.drawImage(s.img, frameX(s, now, f.id), 0, s.frameW, s.h, -ww / 2, -hh, ww, hh);
+          c.drawImage(s.img, fx, 0, s.frameW, s.h, -ww / 2, -hh, ww, hh);
         }
       } else {
         c.fillStyle = f.side === 0 ? COLORS.me : COLORS.them;
