@@ -27,8 +27,10 @@ import { audio, ERA_TRACKS } from './audio';
 
 const SAVE_KEY = 'aoe-vod-run-v2';
 const ROLE_NAME = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' } as const;
-const COLORS = { me: '#7ad67a', them: '#f06a62', gold: '#f0d36b', text: '#ece9f3', atk: '#e0a23a', hp: '#d64a4a' };
-const ERA_BG = ['#241b3a', '#0f2233', '#170c2b', '#1c0a0e'];
+/** Marker colours on paper, the same as the board's CSS. */
+const COLORS = { me: '#2b8a3e', them: '#d9342b', gold: '#e0a000', text: '#161616', atk: '#ffcf3d', hp: '#ff6b5e', ink: '#161616', blue: '#2a77c0' };
+const HAND = '"Patrick Hand", "Segoe Print", "Comic Sans MS", cursive';
+const NUM = 'Rubik, system-ui, sans-serif';
 const STATUS_TAG: Record<string, string> = { muted: 'Muted', jaq: "JAQ'd", sus: 'Sus', cooked: 'Cooked' };
 /** The lines walking in before a battle, at 1×. */
 const INTRO_MS = 1300;
@@ -91,7 +93,12 @@ type Watching = {
   introEnd: number;
   /** Whether this frame's hits have landed yet, when the last one shook the board, and sparks in the air. */
   impacted: boolean; shakeAt: number; parts: Particle[];
+  /** Knock-outs by the frame they show in: who fell, and how many the one who did it has by then. */
+  kos: Map<number, { id: number; combo: number }[]>;
+  /** The frame with the blow that settles the battle, played slower and closer. */
+  finisher: number;
 };
+const SPEED_KEY = 'aoe.vod-speed';
 type Particle = { x: number; y: number; vx: number; vy: number; t0: number; life: number; color: string; r: number };
 type Press = {
   src: Src; el: HTMLElement; id: number; x0: number; y0: number;
@@ -167,6 +174,9 @@ export class VodScreen {
     window.addEventListener('resize', this.resize);
     root.hidden = false;
     preload([...VOD_ROSTER.map((d) => d.emote), ...ITEMS.map((i) => i.id)]);
+    // The canvas draws text in the board's fonts, which only load when something asks for them.
+    void document.fonts?.load(`20px ${HAND}`).catch(() => {});
+    void document.fonts?.load(`800 20px ${NUM}`).catch(() => {});
     this.sizeCanvas();
     this.draw();
     this.loop();
@@ -249,11 +259,11 @@ export class VodScreen {
     // The round is scored now (so a reload can't undo it); the board then plays it back.
     const { result, battle } = finishRound(this.run, them as Team, name);
     save(this.run);
-    const speed = this.battle?.speed ?? 1;
+    const speed = this.battle?.speed ?? savedSpeed();
     const now = performance.now();
     this.battle = {
       res: battle, result, name, profile, round, before, i: 0, speed, prevX: new Map(),
-      introEnd: now + INTRO_MS / speed, t0: now + INTRO_MS / speed, impacted: false, shakeAt: 0, parts: [],
+      introEnd: now + INTRO_MS / speed, t0: now + INTRO_MS / speed, impacted: false, shakeAt: 0, parts: [], ...knockouts(battle),
     };
     this.phase = 'battle';
     this.els.result.hidden = true;
@@ -301,6 +311,7 @@ export class VodScreen {
       ? [h('button', { type: 'button', className: 'primary big', textContent: 'New run', onclick: () => this.newRun() }),
         h('button', { type: 'button', className: 'big', textContent: 'Menu', onclick: () => this.onExit() })]
       : [h('button', { type: 'button', className: 'primary big', textContent: 'Continue', onclick: () => this.continueRun() })];
+    buttons.push(h('button', { type: 'button', className: 'big', textContent: 'Replay', onclick: () => this.replay() }));
     res.replaceChildren(
       h('strong', {}, head),
       h('span', {}, `against ${b.name}`),
@@ -309,9 +320,25 @@ export class VodScreen {
       h('div', { className: 'row' }, ...buttons),
     );
     res.hidden = false;
+    // The opponent has the last word, on its card.
+    const line = b.profile.taunt && r.outcome !== 'draw' ? (r.outcome === 'loss' ? b.profile.taunt.win : b.profile.taunt.lose) : null;
+    this.els.foe.querySelector('.taunt')?.remove();
+    if (line) this.els.foe.append(h('p', { className: 'taunt' }, line));
     if (r.outcome !== 'draw') audio.sfx(r.outcome === 'win' ? 'victory' : 'defeat');
     this.draw();
     (buttons[0] as HTMLButtonElement).focus();
+  }
+
+  /** Plays the round just fought again from the walk-in; the result is already counted. */
+  private replay() {
+    const b = this.battle;
+    if (!b || this.phase !== 'result') return;
+    const now = performance.now();
+    Object.assign(b, { i: 0, prevX: new Map(), introEnd: now + INTRO_MS / b.speed, t0: now + INTRO_MS / b.speed, impacted: false, shakeAt: 0, parts: [] });
+    this.phase = 'battle';
+    this.els.result.hidden = true;
+    this.els.foe.querySelector('.taunt')?.remove();
+    this.draw();
   }
 
   private continueRun() {
@@ -375,7 +402,7 @@ export class VodScreen {
       this.pick = null;
       this.draw();
     }
-    p.ghost.style.transform = `translate(${e.clientX - p.ghost.offsetWidth / 2}px, ${e.clientY - p.ghost.offsetHeight * 0.6}px)`;
+    p.ghost.style.transform = `translate(${e.clientX - p.ghost.offsetWidth / 2}px, ${e.clientY - p.ghost.offsetHeight * 0.6}px) rotate(3deg)`;
     const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop]') ?? null;
     if (under !== p.over) {
       p.over?.classList.remove('hover');
@@ -450,7 +477,9 @@ export class VodScreen {
     const { stage } = this.els;
     // Column width: six slots across the board, then smaller until the line and the shop fit.
     const w = stage.clientWidth || 360;
-    this.col = Math.max(48, Math.min(144, Math.floor((w - 24 - 5 * 8) / 6)));
+    // Room left after the paper's margin (48 px), the gaps between cards and the stickers sticking out.
+    const gap = parseFloat(getComputedStyle(this.els.line).columnGap) || 12;
+    this.col = Math.max(48, Math.min(144, Math.floor((w - 48 - 20 - 5 * gap) / 6)));
     for (let k = 0; k < 12; k++) {
       this.fillBoard();
       const [lw, sw] = [stage.querySelector<HTMLElement>('.vod-linewrap')!, stage.querySelector<HTMLElement>('.vod-shopwrap')!];
@@ -524,7 +553,11 @@ export class VodScreen {
     if (this.phase !== 'shop') {
       const b = this.battle!;
       const speed = h('button', { type: 'button', className: 'big', textContent: `${b.speed}×`, title: 'Battle speed' });
-      speed.onclick = () => { b.speed = b.speed === 1 ? 2 : b.speed === 2 ? 4 : 1; speed.textContent = `${b.speed}×`; };
+      speed.onclick = () => {
+        b.speed = b.speed === 1 ? 2 : b.speed === 2 ? 4 : 1;
+        speed.textContent = `${b.speed}×`;
+        try { localStorage.setItem(SPEED_KEY, String(b.speed)); } catch { /* private mode */ }
+      };
       bar.replaceChildren(...(this.phase === 'battle'
         ? [speed, h('span', { className: 'spacer' }), h('button', { type: 'button', className: 'big', textContent: 'Skip', onclick: () => this.endBattle() })]
         : []));
@@ -725,7 +758,7 @@ export class VodScreen {
   private frameLen(i: number) {
     const f = this.battle!.res.frames[i]!;
     const base = f.last ? 1500 : f.clash ? 860 : f.actor !== null ? 820 : f.note ? 640 : 320;
-    return base + this.leadMs(i);
+    return base * (i === this.battle!.finisher ? 2.2 : 1) + this.leadMs(i);
   }
 
   /** A new stage (start of battle, a new turn) gets its banner before the action. */
@@ -787,25 +820,38 @@ export class VodScreen {
       if (f.hits.some((x) => x.dmg > 0) || f.clash) { audio.sfx('hit'); b.shakeAt = now; }
       for (const hit of f.hits) {
         const p = byId.get(hit.id) ?? prevPos.get(hit.id);
-        if (p) this.burst(b, p.x, p.y - unitH * 0.5, hit.dmg > 0 ? '#ffd27a' : '#9ad1ff', hit.dmg > 0 ? 10 : 5, now);
+        if (p) this.burst(b, p.x, p.y - unitH * 0.5, hit.dmg > 0 ? COLORS.gold : COLORS.blue, hit.dmg > 0 ? 10 : 5, now);
       }
-      if (f.clash) this.burst(b, w / 2, ground - unitH * 0.5, '#ffffff', 14, now);
+      if (f.clash) this.burst(b, w / 2, ground - unitH * 0.5, COLORS.ink, 14, now);
     }
     const shake = now - b.shakeAt < 200 ? (1 - (now - b.shakeAt) / 200) * 5 : 0;
 
+    // The paper is the stage's own background; the canvas only draws in ink on top.
     c.save();
-    c.fillStyle = ERA_BG[topEra(b.round)]!;
-    c.fillRect(0, 0, w, hgt);
+    c.clearRect(0, 0, w, hgt);
     if (shake) c.translate(Math.sin(now * 0.09) * shake, Math.cos(now * 0.11) * shake * 0.6);
-    // The floor: a darker band under the lines, so the space below reads as ground.
-    c.fillStyle = '#00000059';
-    c.fillRect(-10, ground + 2, w + 20, hgt - ground + 10);
-    c.fillStyle = '#ffffff22';
-    c.fillRect(-10, ground + 2, w + 20, 2);
-    c.fillStyle = COLORS.me + '22';
-    c.fillRect(0, 0, w / 2, 3);
-    c.fillStyle = COLORS.them + '22';
-    c.fillRect(w / 2, 0, w / 2, 3);
+    // The blow that settles it: the camera leans in on the middle and back out.
+    if (!intro && b.i === b.finisher) {
+      const z = 1 + 0.16 * Math.sin(Math.PI * clamp01(t));
+      c.translate(w / 2, ground - unitH * 0.5);
+      c.scale(z, z);
+      c.translate(-w / 2, -(ground - unitH * 0.5));
+    }
+    // The ground: a hand-drawn line with light pencil hatching under it.
+    c.strokeStyle = COLORS.ink;
+    c.lineWidth = 2.5;
+    c.lineCap = 'round';
+    c.beginPath();
+    for (let gx = 44; gx <= w - 10; gx += 12) {
+      const gy = ground + 3 + Math.sin(gx * 0.05) * 1.2 + Math.sin(gx * 0.013) * 1.5;
+      if (gx === 44) c.moveTo(gx, gy); else c.lineTo(gx, gy);
+    }
+    c.stroke();
+    c.strokeStyle = '#16161622';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    for (let gx = 50; gx < w - 10; gx += 14) { c.moveTo(gx, ground + 10); c.lineTo(gx - 8, ground + 20); }
+    c.stroke();
 
     // Knocked out since the last frame: thrown back off the board, spinning.
     if (prev && !intro) {
@@ -815,6 +861,13 @@ export class VodScreen {
         const back = p.side === 0 ? -1 : 1;
         this.drawFighter(c, { ...p.v, hp: 0 }, p.x + back * kt * slotW * 1.6, p.y - (kt * 120 - kt * kt * 60), unitH, p.side, now,
           { alpha: 1 - kt, rot: back * kt * 5, flash: kt < 0.3 });
+      }
+      // "KO!" scrawled where it stood, and the count when one emote takes out several.
+      const mt = clamp01(el / (1100 / b.speed));
+      for (const ko of b.kos.get(b.i) ?? []) {
+        const p = prevPos.get(ko.id);
+        if (!p || mt >= 1) continue;
+        koMark(c, p.x, p.y - unitH * 0.55 - mt * 18, 1 - mt * mt, mt, ko.combo);
       }
     }
 
@@ -844,7 +897,7 @@ export class VodScreen {
         // A glow under the one whose ability fires, like a card triggering.
         c.save();
         c.globalAlpha = 0.25 + 0.35 * Math.sin(clamp01(t) * Math.PI);
-        c.fillStyle = COLORS.gold;
+        c.fillStyle = '#ffe14d';
         c.beginPath();
         c.ellipse(x, p.y, unitH * 0.65, unitH * 0.17, 0, 0, Math.PI * 2);
         c.fill();
@@ -863,7 +916,7 @@ export class VodScreen {
       // Floating numbers: damage once it lands, gains in green.
       if (!intro && t >= impactAt && hit) {
         const ft = clamp01((t - impactAt) / (1 - impactAt));
-        floatText(c, hit.dmg > 0 ? `-${hit.dmg}` : 'blocked', x, y - unitH - 18 - ft * 22, hit.dmg > 0 ? '#ffffff' : '#9ad1ff', 1 - ft * 0.7, Math.max(13, unitH * 0.3));
+        floatText(c, hit.dmg > 0 ? `-${hit.dmg}` : 'blocked', x, y - unitH - 18 - ft * 22, hit.dmg > 0 ? COLORS.them : COLORS.blue, 1 - ft * 0.7, Math.max(13, unitH * 0.3));
       } else if (!intro && was && t > 0.15) {
         const da = p.v.atk - was.atk;
         const dh = p.v.hp - was.hp;
@@ -915,10 +968,10 @@ export class VodScreen {
       const col = b.res.winner === 0 ? COLORS.me : b.res.winner === 1 ? COLORS.them : COLORS.text;
       banner(c, text, null, w / 2, hgt * 0.2, clamp01(el / len) * 0.75, col);
     }
-    c.font = '12px Rubik, system-ui, sans-serif';
+    c.font = `20px ${HAND}`;
     c.fillStyle = COLORS.me;
     c.textAlign = 'left';
-    c.fillText('You', 12, hgt - 12);
+    c.fillText('you', 50, hgt - 12);
     c.fillStyle = COLORS.them;
     c.textAlign = 'right';
     c.fillText(b.name, w - 12, hgt - 12);
@@ -1014,29 +1067,37 @@ export class VodScreen {
       }
     }
     // Attack and health under it (they pulse when they change), level and status over it.
-    const r = Math.max(5.5, Math.min(11, unitH * 0.22, (this.slotW() - 4) / 4));
+    // Attack on a yellow circle, health on a red heart, both outlined in ink: the board's stickers.
+    const r = Math.max(7, Math.min(14, unitH * 0.2, (this.slotW() - 4) / 4));
     const badge = (bx: number, by: number, text: string, color: string, k: number) => {
+      const rr = r * k;
       c.fillStyle = color;
+      c.strokeStyle = COLORS.ink;
+      c.lineWidth = Math.max(1.5, rr * 0.18);
+      c.lineJoin = 'round';
       c.beginPath();
-      c.arc(bx, by, r * k, 0, Math.PI * 2);
+      if (color === COLORS.hp) heartPath(c, bx, by, rr * 1.12);
+      else c.arc(bx, by, rr, 0, Math.PI * 2);
       c.fill();
-      c.fillStyle = color === COLORS.hp ? '#ffffff' : '#140a1f';
-      c.font = `700 ${Math.round(r * 1.15 * k)}px "Share Tech Mono", monospace`;
+      c.stroke();
+      c.fillStyle = COLORS.ink;
+      c.font = `800 ${Math.round(rr * 1.15)}px ${NUM}`;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillText(text, bx, by + 1);
+      c.fillText(text, bx, by + (color === COLORS.hp ? -rr * 0.08 : 1));
       c.textBaseline = 'alphabetic';
     };
     const shown = o.shown ?? { atk: v.atk, hp: v.hp };
     if (!o.rot) {
-      badge(x - r - 1, ground + r + 6, String(shown.atk), COLORS.atk, o.pulse?.[0] ?? 1);
-      badge(x + r + 1, ground + r + 6, String(Math.max(0, shown.hp)), COLORS.hp, o.pulse?.[1] ?? 1);
+      badge(x - r - 2, ground + r + 8, String(shown.atk), COLORS.atk, o.pulse?.[0] ?? 1);
+      badge(x + r + 2, ground + r + 8, String(Math.max(0, shown.hp)), COLORS.hp, o.pulse?.[1] ?? 1);
     }
-    c.font = `600 ${unitH < 36 ? 9 : 11}px Rubik, system-ui, sans-serif`;
+    const fs = unitH < 40 ? 13 : 16;
+    c.font = `${fs}px ${HAND}`;
     c.textAlign = 'center';
     let y = ground - hh - 6;
-    if (v.level > 1) { c.fillStyle = COLORS.gold; c.fillText(`Lv${v.level}`, x, y); y -= 13; }
-    if (v.status) { c.fillStyle = '#c9b8ff'; c.fillText(STATUS_TAG[v.status]!, x, y); }
+    if (v.level > 1) { c.fillStyle = '#b07400'; c.fillText(`lv ${v.level}`, x, y); y -= fs; }
+    if (v.status) { c.fillStyle = '#7b3fc0'; c.fillText(STATUS_TAG[v.status]!, x, y); }
     c.restore();
   }
 }
@@ -1163,10 +1224,11 @@ const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 /
 function floatText(c: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, alpha: number, size: number) {
   c.save();
   c.globalAlpha = Math.max(0, alpha);
-  c.font = `700 ${Math.round(size)}px "Share Tech Mono", monospace`;
+  c.font = `800 ${Math.round(size * 1.1)}px ${NUM}`;
   c.textAlign = 'center';
-  c.lineWidth = 3;
-  c.strokeStyle = '#0d0d10';
+  c.lineWidth = 5;
+  c.lineJoin = 'round';
+  c.strokeStyle = '#ffffff';
   c.strokeText(text, x, y);
   c.fillStyle = color;
   c.fillText(text, x, y);
@@ -1190,25 +1252,35 @@ function bubble(c: CanvasRenderingContext2D, text: string, x: number, y: number,
   if (alpha <= 0) return;
   c.save();
   c.globalAlpha = alpha;
-  const size = w < 700 ? 11 : 13;
-  c.font = `600 ${size}px Rubik, system-ui, sans-serif`;
+  const size = w < 700 ? 15 : 18;
+  c.font = `${size}px ${HAND}`;
   const lines = wrapLines(c, text, Math.min(220, w * 0.4));
   const lw = Math.max(...lines.map((l) => c.measureText(l).width)) + 16;
-  const lh = size + 4;
+  const lh = size + 1;
   const bh = lines.length * lh + 10;
   const bx = Math.max(6, Math.min(w - lw - 6, x - lw / 2));
   const by = Math.max(6, y - bh);
-  c.fillStyle = '#f1eef8';
+  // A comic speech bubble: white, outlined in ink, with its tail drawn into the outline.
+  const tipX = Math.max(bx + 12, Math.min(bx + lw - 12, x));
+  c.fillStyle = '#ffffff';
+  c.strokeStyle = COLORS.ink;
+  c.lineWidth = 2;
+  c.lineJoin = 'round';
   c.beginPath();
-  c.roundRect(bx, by, lw, bh, 6);
+  c.roundRect(bx, by, lw, bh, 10);
+  c.fill();
+  c.stroke();
+  c.beginPath();
+  c.moveTo(tipX - 7, by + bh - 1);
+  c.lineTo(tipX + 2, by + bh + 9);
+  c.lineTo(tipX + 6, by + bh - 1);
   c.fill();
   c.beginPath();
-  const tipX = Math.max(bx + 8, Math.min(bx + lw - 8, x));
-  c.moveTo(tipX - 6, by + bh);
-  c.lineTo(tipX, by + bh + 7);
+  c.moveTo(tipX - 7, by + bh);
+  c.lineTo(tipX + 2, by + bh + 9);
   c.lineTo(tipX + 6, by + bh);
-  c.fill();
-  c.fillStyle = '#140a1f';
+  c.stroke();
+  c.fillStyle = COLORS.ink;
   c.textAlign = 'center';
   lines.forEach((l, k) => c.fillText(l, bx + lw / 2, by + 5 + size + k * lh - 2));
   c.restore();
@@ -1219,15 +1291,93 @@ function caption(c: CanvasRenderingContext2D, text: string, x: number, y: number
   if (alpha <= 0) return;
   c.save();
   c.globalAlpha = alpha;
-  c.font = `600 ${w < 700 ? 13 : 15}px Rubik, system-ui, sans-serif`;
+  c.font = `${w < 700 ? 17 : 20}px ${HAND}`;
   c.textAlign = 'center';
   c.fillStyle = COLORS.text;
-  wrapLines(c, text, w - 40).forEach((l, k) => c.fillText(l, x, y + k * 18));
+  wrapLines(c, text, w - 120).forEach((l, k) => c.fillText(l, x, y + k * 22));
   c.restore();
 }
 
 /** A stage of the battle in big letters: pops in, holds, fades. `t` runs 0 to 1. */
-function banner(c: CanvasRenderingContext2D, text: string, sub: string | null, x: number, y: number, t: number, color = COLORS.gold) {
+/** The speed battles last played at, so 2× stays 2×. */
+function savedSpeed() {
+  try { const v = Number(localStorage.getItem(SPEED_KEY)); return v === 2 || v === 4 ? v : 1; } catch { return 1; }
+}
+
+/**
+ * Who falls in which frame, who knocked them out (from the hit that took them, in
+ * that frame or the one before), and the frame of the last knock-out before the end:
+ * the one that settles the battle.
+ */
+function knockouts(res: BattleResult) {
+  const kos = new Map<number, { id: number; combo: number }[]>();
+  const kills = new Map<number, number>();
+  let finisher = -1;
+  res.frames.forEach((f, i) => {
+    if (i === 0) return;
+    const here = new Set(f.lines.flat().map((v) => v.id));
+    const gone = res.frames[i - 1]!.lines.flat().filter((v) => !here.has(v.id));
+    if (!gone.length) return;
+    finisher = i;
+    kos.set(i, gone.map((v) => {
+      const hit = f.hits.find((x) => x.id === v.id) ?? res.frames[i - 1]!.hits.find((x) => x.id === v.id);
+      const by = hit?.from ?? null;
+      const combo = by === null ? 0 : (kills.get(by) ?? 0) + 1;
+      if (by !== null) kills.set(by, combo);
+      return { id: v.id, combo };
+    }));
+  });
+  return { kos, finisher };
+}
+
+/** "KO!" in red marker with a scribbled star; "double KO!" and up for a streak. */
+function koMark(c: CanvasRenderingContext2D, x: number, y: number, alpha: number, t: number, combo: number) {
+  if (alpha <= 0) return;
+  c.save();
+  c.globalAlpha = alpha;
+  c.translate(x, y);
+  c.rotate(-0.12);
+  const k = t < 0.15 ? 0.6 + 0.4 * easeOut(t / 0.15) : 1;
+  c.scale(k, k);
+  c.strokeStyle = COLORS.them;
+  c.lineWidth = 2.5;
+  c.lineCap = 'round';
+  c.beginPath();
+  for (let a = 0; a < 8; a++) {
+    const ang = (a / 8) * Math.PI * 2;
+    c.moveTo(Math.cos(ang) * 22, Math.sin(ang) * 14 - 8);
+    c.lineTo(Math.cos(ang) * 32, Math.sin(ang) * 21 - 8);
+  }
+  c.stroke();
+  c.font = `30px ${HAND}`;
+  c.textAlign = 'center';
+  c.lineWidth = 5;
+  c.lineJoin = 'round';
+  c.strokeStyle = '#ffffff';
+  c.strokeText('KO!', 0, 0);
+  c.fillStyle = COLORS.them;
+  c.fillText('KO!', 0, 0);
+  if (combo >= 2) {
+    const word = combo === 2 ? 'double' : combo === 3 ? 'triple' : `${combo}x`;
+    c.font = `20px ${HAND}`;
+    c.strokeText(`${word} KO!`, 0, -36);
+    c.fillStyle = COLORS.gold;
+    c.fillText(`${word} KO!`, 0, -36);
+  }
+  c.restore();
+}
+
+/** A heart around (x, y), about 2r wide, as the current path. */
+function heartPath(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  c.moveTo(x, y + r * 0.9);
+  c.bezierCurveTo(x - r * 1.3, y + r * 0.1, x - r * 1.05, y - r * 1.05, x - r * 0.45, y - r * 0.95);
+  c.bezierCurveTo(x - r * 0.15, y - r * 0.9, x, y - r * 0.65, x, y - r * 0.45);
+  c.bezierCurveTo(x, y - r * 0.65, x + r * 0.15, y - r * 0.9, x + r * 0.45, y - r * 0.95);
+  c.bezierCurveTo(x + r * 1.05, y - r * 1.05, x + r * 1.3, y + r * 0.1, x, y + r * 0.9);
+  c.closePath();
+}
+
+function banner(c: CanvasRenderingContext2D, text: string, sub: string | null, x: number, y: number, t: number, color: string = COLORS.ink) {
   const a = t < 0.15 ? t / 0.15 : t > 0.8 ? (1 - t) / 0.2 : 1;
   if (a <= 0) return;
   const k = t < 0.15 ? 0.7 + 0.3 * easeOut(t / 0.15) : 1;
@@ -1235,19 +1385,21 @@ function banner(c: CanvasRenderingContext2D, text: string, sub: string | null, x
   c.globalAlpha = a;
   c.translate(x, y);
   c.scale(k, k);
-  c.font = '800 34px Rubik, system-ui, sans-serif';
+  c.rotate(-0.03);
+  c.font = `48px ${HAND}`;
   c.textAlign = 'center';
-  c.lineWidth = 6;
-  c.strokeStyle = '#0d0d10';
-  c.strokeText(text, 0, 0);
+  // A highlighter swipe behind the words, then the words in marker.
+  const tw = c.measureText(text).width;
+  c.fillStyle = '#ffe14d99';
+  c.beginPath();
+  c.roundRect(-tw / 2 - 12, -26, tw + 24, 30, 6);
+  c.fill();
   c.fillStyle = color;
   c.fillText(text, 0, 0);
   if (sub) {
-    c.font = '600 16px Rubik, system-ui, sans-serif';
-    c.lineWidth = 4;
-    c.strokeText(sub, 0, 26);
+    c.font = `24px ${HAND}`;
     c.fillStyle = COLORS.them;
-    c.fillText(sub, 0, 26);
+    c.fillText(sub, 0, 30);
   }
   c.restore();
 }

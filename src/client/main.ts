@@ -2,6 +2,7 @@ import '@fontsource/share-tech-mono/400.css';
 import '@fontsource/rubik/latin-400.css';
 import '@fontsource/rubik/latin-600.css';
 import '@fontsource/rubik/latin-800.css';
+import '@fontsource/patrick-hand/latin-400.css';
 import './style.css';
 import { createCpu, type Difficulty } from '../sim/ai';
 import { AGES, SPECIALS, TICK_HZ, TURRETS, poolList } from '../sim/roster';

@@ -63,9 +63,17 @@ Pets there is no portrait layout: an upright phone is asked to turn sideways, an
 Android the run goes fullscreen in landscape. Keys: R roll, F freeze, S
 sell, Enter end turn, Space skip the battle.
 
+The look is an MS Paint meme on ruled paper (owner's pick of four drafts, 17 Dec):
+marker-outlined cards, a sticky-note shop, words in Patrick Hand. Numbers stay in heavy
+Rubik on solid stickers (attack on a yellow circle, health on a red heart, cost on a
+coin) so they read at a glance.
+
 The battle plays out on a canvas: the lines walk in, a banner names the round and each
 turn, fronts lunge and clash, thrown things fly, speech bubbles say what an ability did,
-and the knocked-out fly off. The opponent's card sits in the corner like a destiny.gg
+and the knocked-out fly off under a scrawled "KO!" ("double KO!" when one emote takes
+out a second). The blow that settles the battle plays slower with the camera leaning in.
+CPU opponents get the last word on their card, the result card has Replay, and the
+battle speed is remembered (`aoe.vod-speed`). The opponent's card sits in the corner like a destiny.gg
 profile (tier, team, member since, bio, signature). CPU opponents have made-up profiles
 with names that can't be destiny.gg names and no link; a real player's card will link to
 their destiny.gg page in a new tab once VOD lines are online. `server/dgg-profile.ts`

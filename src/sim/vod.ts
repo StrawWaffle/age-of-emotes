@@ -744,19 +744,21 @@ export type VodProfile = {
   /** The hand-drawn signature: its box and stroke paths, nothing else. */
   signature: { viewBox: string; paths: string[] } | null;
   cpu: boolean;
+  /** A CPU's line after the battle: when it won, and when it lost. Players have none. */
+  taunt?: { win: string; lose: string };
 };
 
 const CPU_PROFILES: Omit<VodProfile, 'url' | 'signature' | 'cpu' | 'team'>[] = [
-  { name: 'Gifted sub', photo: 'POGGERS', tier: 'Tier 1', since: '2026', bio: 'Someone gifted me this. Still not sure what the game is.' },
-  { name: 'Day-one viewer', photo: 'GRUG', tier: 'Tier 4', since: '2014', bio: 'I was here when it was StarCraft. Things were better then.' },
-  { name: 'Backseat gamer', photo: 'Susge', tier: 'Tier 2', since: '2019', bio: 'You should have rolled. Trust me.' },
-  { name: 'Clip farmer', photo: 'CINEMA', tier: 'Tier 1', since: '2021', bio: 'Already clipped your loss.' },
-  { name: 'Reddit lurker', photo: 'Stare', tier: null, since: '2017', bio: 'Read about this game in a thread. Never posted.' },
-  { name: 'Mod in disguise', photo: 'BONK', tier: 'Tier 3', since: '2016', bio: 'Just a regular chatter. Nothing to see here.' },
-  { name: 'Debate bro', photo: 'OBJECTION', tier: 'Tier 2', since: '2020', bio: 'Source? Then we can talk about your front line.' },
-  { name: 'Emote spammer', photo: 'Clap', tier: 'Tier 1', since: '2022', bio: 'Clap Clap Clap' },
-  { name: 'Copium dealer', photo: 'COPIUM', tier: 'Tier 2', since: '2018', bio: 'This is my comeback run. For real this time.' },
-  { name: 'Late-night lurker', photo: 'Sippy', tier: null, since: '2023', bio: 'Only here for the 4 am streams.' },
+  { name: 'Gifted sub', photo: 'POGGERS', tier: 'Tier 1', since: '2026', bio: 'Someone gifted me this. Still not sure what the game is.', taunt: { win: 'gg? is that how you say it', lose: 'wait, I was supposed to buy things?' } },
+  { name: 'Day-one viewer', photo: 'GRUG', tier: 'Tier 4', since: '2014', bio: 'I was here when it was StarCraft. Things were better then.', taunt: { win: 'Back in my day lines were this simple.', lose: 'The game has changed. Not for the better.' } },
+  { name: 'Backseat gamer', photo: 'Susge', tier: 'Tier 2', since: '2019', bio: 'You should have rolled. Trust me.', taunt: { win: 'Told you. Should have rolled.', lose: 'Lag. Obviously lag.' } },
+  { name: 'Clip farmer', photo: 'CINEMA', tier: 'Tier 1', since: '2021', bio: 'Already clipped your loss.', taunt: { win: 'Clipped. Posting it now.', lose: 'Nobody saw that, right?' } },
+  { name: 'Reddit lurker', photo: 'Stare', tier: null, since: '2017', bio: 'Read about this game in a thread. Never posted.', taunt: { win: '...', lose: '...' } },
+  { name: 'Mod in disguise', photo: 'BONK', tier: 'Tier 3', since: '2016', bio: 'Just a regular chatter. Nothing to see here.', taunt: { win: 'Totally normal chatter win.', lose: 'Careful, I could ban you for that.' } },
+  { name: 'Debate bro', photo: 'OBJECTION', tier: 'Tier 2', since: '2020', bio: 'Source? Then we can talk about your front line.', taunt: { win: 'Debunked.', lose: 'You just got lucky on the sources.' } },
+  { name: 'Emote spammer', photo: 'Clap', tier: 'Tier 1', since: '2022', bio: 'Clap Clap Clap', taunt: { win: 'Clap Clap Clap', lose: 'NOTMYTEMPO' } },
+  { name: 'Copium dealer', photo: 'COPIUM', tier: 'Tier 2', since: '2018', bio: 'This is my comeback run. For real this time.', taunt: { win: 'Told you this was the comeback run.', lose: 'Next run is the comeback run. For real.' } },
+  { name: 'Late-night lurker', photo: 'Sippy', tier: null, since: '2023', bio: 'Only here for the 4 am streams.', taunt: { win: 'gn', lose: 'too tired for this' } },
 ];
 
 /** A shaky hand-written line, the same for the same seed. */

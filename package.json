@@ -19,6 +19,7 @@
     "build:server": "esbuild server/index.ts --bundle --platform=node --target=node24 --format=esm --packages=external --outfile=dist-server/index.js"
   },
   "dependencies": {
+    "@fontsource/patrick-hand": "^5.3.1",
     "@fontsource/rubik": "^5.3.1",
     "@fontsource/share-tech-mono": "^5.3.1",
     "@hono/node-server": "^2.1.13",
