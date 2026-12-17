@@ -959,3 +959,7 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .boards .foot .hide { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .boards .foot input[type=checkbox] { width: 20px; height: 20px; margin: 0; accent-color: var(--go); }
 .boards .foot p { margin: 4px 0 0; }
+
+/* The sound controls and theme button are added by script: hold their space so the menu doesn't jump. */
+.menu-head #menu-audio { min-height: 38px; }
+.menu-head #theme-slot { display: inline-block; min-width: 40px; min-height: 36px; }
