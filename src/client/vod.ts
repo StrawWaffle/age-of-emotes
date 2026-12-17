@@ -38,7 +38,7 @@ const DAILY_KEY = 'aoe-vod-daily-v1';
 
 /** A daily challenge run (online when `start.online` is given too); `onBoards` opens the boards. */
 export type DailyOpts = { day: string; onBoards: () => void };
-const ROLE_NAME = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' } as const;
+export const ROLE_NAME = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' } as const;
 /** Marker colours on paper, the same as the board's CSS. */
 const COLORS = {
   me: '#2b8a3e', them: '#d9342b', gold: '#b07400', text: '#161616', atk: '#ffcf3d', hp: '#ff6b5e', ink: '#161616', blue: '#2a77c0',
@@ -80,7 +80,7 @@ const LONG_PRESS_MS = 420;
 const DRAG_PX = 8;
 
 /** What the words that start an ability mean, for the card. */
-const KEYWORDS: [RegExp, string, string][] = [
+export const KEYWORDS: [RegExp, string, string][] = [
   [/start of battle/i, 'Start of battle', 'once, before the first clash, front to back'],
   [/\bhurt\b/i, 'Hurt', 'when it takes damage and lives'],
   [/faint/i, 'Faint', 'when it is knocked out'],
@@ -98,7 +98,7 @@ const KEYWORDS: [RegExp, string, string][] = [
 ];
 
 /** The classes, as the battle applies them (src/sim/vod.ts, classes() and endTurn()). */
-const CLASSES: { name: string; tiers: number[]; count: (t: Team) => number; text: string; short: string[] }[] = [
+export const CLASSES: { name: string; tiers: number[]; count: (t: Team) => number; text: string; short: string[] }[] = [
   { name: 'Yee', tiers: [2, 4], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'yee').length, text: '2: Yee emotes +1/+1 at the start of battle. 4: +2/+2, and +1 attack for each enemy Pepe.', short: ['+1/+1', '+2/+2'] },
   { name: 'Pepe', tiers: [2, 4, 6], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'pepe').length, text: '2: Pepe emotes +1 health at the start of battle. 4: +2/+3. 6: +3/+5.', short: ['+0/+1', '+2/+3', '+3/+5'] },
   { name: 'Christmas', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'christmas').length, text: '2: at the end of the shop turn a random Christmas emote gets +1 health for good. 4: every one does.', short: ['one +1 health', 'all +1 health'] },
@@ -172,6 +172,8 @@ type Fx =
 type Press = {
   src: Src; el: HTMLElement; id: number; x0: number; y0: number;
   ghost: HTMLElement | null; timer: number; long: boolean; over: HTMLElement | null; touch?: boolean;
+  /** Where the ghost sits and how it leans: it tilts the way it's dragged and settles back when still. */
+  gx?: number; gy?: number; k?: number; lx?: number; vx?: number; tilt?: number; raf?: number;
 };
 
 export class VodScreen {
@@ -637,6 +639,7 @@ export class VodScreen {
         : this.online ? 'On today\u2019s board' : 'Played signed out: not on the board')] : []),
     );
     res.hidden = false;
+    if (r.outcome === 'loss') this.throwAtLife(b);
     // The opponent has the last word, on its name tag.
     const line = b.profile.taunt && r.outcome !== 'draw' ? (r.outcome === 'loss' ? b.profile.taunt.win : b.profile.taunt.lose) : null;
     this.els.foe.querySelector('.taunt')?.remove();
@@ -653,6 +656,50 @@ export class VodScreen {
     }
     this.draw();
     this.els.bar.querySelector<HTMLButtonElement>('.end')?.focus({ preventScroll: true });
+  }
+
+  /**
+   * A loss lands on you: the enemies still standing throw themselves at the life you lose,
+   * one after another, and the heart is crossed out when the last one hits.
+   */
+  private throwAtLife(b: Watching) {
+    const heart = this.els.result.querySelector<SVGGElement>(`.marks.lives > g:nth-child(${this.run.lives + 1})`);
+    const crosses = heart ? [...heart.querySelectorAll<SVGLineElement>('.cross.new')] : [];
+    const last = b.res.frames[b.res.frames.length - 1]!;
+    const L = this.layout(b);
+    const box = this.els.canvas.getBoundingClientRect();
+    const throwers = this.positions(last, L).filter((q) => q.side === 1).slice(0, 6);
+    if (!heart || !throwers.length || reducedMotion()) return;
+    const to = heart.getBoundingClientRect();
+    const x1 = to.left + to.width / 2, y1 = to.top + to.height / 2;
+    const size = Math.max(26, Math.min(40, L.unitH * 0.4));
+    const FLY = 460, GAP = 120, START = 250;
+    const landAt = (i: number) => START + i * GAP + FLY;
+    throwers.forEach((q, i) => {
+      const x0 = box.left + q.x, y0 = box.top + L.ground - L.unitH * 0.5;
+      const n = h('span', { className: 'life-throw' }, emoteIcon(q.v.emote, q.v.look, size));
+      n.style.opacity = '0';
+      this.root.append(n);
+      // A low arc: the heart sits near the top of the screen.
+      const mid = { x: (x0 + x1) / 2, y: Math.max(size, Math.min(y0, y1) - 30) };
+      n.animate([
+        { translate: `${x0}px ${y0}px`, scale: '1', rotate: '0deg', opacity: 1 },
+        { translate: `${mid.x}px ${mid.y}px`, scale: '0.85', rotate: '-200deg', opacity: 1, offset: 0.5 },
+        { translate: `${x1}px ${y1}px`, scale: '0.45', rotate: '-400deg', opacity: 1 },
+      ], { duration: FLY, delay: START + i * GAP, easing: 'cubic-bezier(.4,0,.8,.6)' }).finished.then(() => n.remove(), () => n.remove());
+      window.setTimeout(() => {
+        if (this.battle !== b || this.phase !== 'result') return;
+        audio.sfx('hit');
+        heart.animate([
+          { transform: heart.getAttribute('transform')! + ' translate(0 0)' },
+          { transform: heart.getAttribute('transform')! + ` translate(${i % 2 ? -3 : 3} 1)` },
+          { transform: heart.getAttribute('transform')! + ' translate(0 0)' },
+        ], { duration: 140 });
+      }, landAt(i));
+    });
+    // The crosses wait for the last hit.
+    const end = landAt(throwers.length - 1);
+    crosses.forEach((c, k) => { c.style.animationDelay = `${end + k * 220}ms`; });
   }
 
   /** Plays the round just fought again from the walk-in; the result is already counted. */
@@ -738,6 +785,18 @@ export class VodScreen {
     el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !this.press && !this.pick) this.hidePop(); });
   }
 
+  /** Each frame while dragging: the ghost leans into the drag and swings back when the pointer stops. */
+  private leanGhost(p: Press) {
+    const g = p.ghost;
+    if (!g || g.hidden || this.press !== p) { p.raf = 0; return; }
+    const calm = reducedMotion();
+    const target = calm ? 3 : Math.max(-16, Math.min(16, 3 + (p.vx ?? 0) * 0.9));
+    p.tilt = (p.tilt ?? 3) + (target - (p.tilt ?? 3)) * 0.25;
+    p.vx = (p.vx ?? 0) * 0.8;
+    g.style.transform = `translate(${p.gx}px, ${p.gy}px) rotate(${p.tilt.toFixed(2)}deg) scale(${p.k})`;
+    p.raf = requestAnimationFrame(() => this.leanGhost(p));
+  }
+
   private onMove = (e: PointerEvent) => {
     const p = this.press;
     if (!p || e.pointerId !== p.id) return;
@@ -767,7 +826,12 @@ export class VodScreen {
     const gw = p.ghost.offsetWidth;
     const gh = p.ghost.offsetHeight;
     const lift = p.touch ? gh * k + 24 : gh * k * 0.35;
-    p.ghost.style.transform = `translate(${e.clientX - gw / 2}px, ${e.clientY - lift - (gh - gh * k) / 2}px) rotate(3deg) scale(${k})`;
+    p.gx = e.clientX - gw / 2;
+    p.gy = e.clientY - lift - (gh - gh * k) / 2;
+    p.k = k;
+    p.vx = (p.vx ?? 0) * 0.5 + (e.clientX - (p.lx ?? e.clientX)) * 0.5;
+    p.lx = e.clientX;
+    if (!p.raf) this.leanGhost(p);
     p.ghost.classList.toggle('small', onBar);
     if (under !== p.over) {
       if (p.over) { p.over.classList.remove('hover'); delete p.over.dataset.preview; }
@@ -1026,6 +1090,8 @@ export class VodScreen {
     end.title = 'Fight this round (Enter)';
     // Gold left that could still buy something: say so on the button, so a turn isn't wasted by mistake.
     if (!run.over && !this.busy && run.gold >= BUY_COST && (run.shop.length || run.item)) end.append(h('span', { className: 'left' }, `${run.gold} gold left`));
+    // Nothing left to spend on: the button glows, like a card game's when no card can be played.
+    if (!run.over && !this.busy && run.gold < ROLL_COST && run.team.some(Boolean)) end.classList.add('ready');
     roll.append(h('kbd', {}, 'R'));
     if (!run.over) end.append(h('kbd', {}, 'Enter'));
     bar.replaceChildren(roll, zone, this.pickInfo(), end);
@@ -1979,7 +2045,7 @@ function stat(cls: string, label: string, value: string, aria: string, tip: stri
 
 /** The emote's era as a die in the card's corner, like Super Auto Pets' tiers: one pip for Ancient, four for PRSEK. */
 const DIE_PIPS = [[[2, 2]], [[1, 1], [3, 3]], [[1, 1], [2, 2], [3, 3]], [[1, 1], [1, 3], [3, 1], [3, 3]]];
-function eraDie(era: number) {
+export function eraDie(era: number) {
   const die = h('span', { className: `die era-${era}` });
   die.title = `Era ${era + 1} of ${AGES.length}: ${AGES[era]!.name}`;
   for (const [r, c] of DIE_PIPS[era] ?? []) {
@@ -2114,7 +2180,7 @@ function snapshot(run: VodRun): Snap {
 }
 
 /** An ability's text with its trigger in bold, plus what the keywords in it mean. */
-function abilityText(text: string): HTMLElement[] {
+export function abilityText(text: string): HTMLElement[] {
   const m = /^([^:]{2,40}):\s*(.*)$/.exec(text);
   const p = h('p', { className: 'ability' });
   if (m) p.append(h('b', {}, `${m[1]}:`), ' ', ...numbered(m[2]!));
@@ -2163,7 +2229,7 @@ function popItem(id: ItemId, cost: number): HTMLElement[] {
  * An emote picture at most `maxH` high and `maxW` wide, so wide ones fit, turned to face
  * right: toward the enemy, the way your line faces in battle.
  */
-function fitIcon(emote: string, look: Holiday | null, maxH: number, maxW: number) {
+export function fitIcon(emote: string, look: Holiday | null, maxH: number, maxW: number) {
   const s = sprite(emote, look);
   const height = s ? Math.max(12, Math.min(maxH, Math.floor(maxW * s.h / s.frameW))) : maxH;
   return faceRight(emoteIcon(emote, look, height), emote, s);
@@ -2193,7 +2259,7 @@ function faceRight(el: HTMLElement, emote: string, s: { file: string } | null) {
 
 const DUOS_KEY = 'aoe.duos';
 /** The duos this browser has seen go off in a battle (on either side); the card names their partner. */
-function seenDuos(): Set<string> {
+export function seenDuos(): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(DUOS_KEY) ?? '[]') as string[]); } catch { return new Set(); }
 }
 function seeDuos(names: string[]) {

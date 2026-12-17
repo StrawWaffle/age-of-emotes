@@ -990,3 +990,64 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .log-dialog li { padding: 3px 0; line-height: 1.3; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .log-dialog li.now { background: var(--mark); }
 .fig .dust { position: absolute; bottom: 2px; width: 16px; height: 12px; margin-left: -8px; z-index: 3; border-radius: 50%; background: var(--soft); opacity: 0; pointer-events: none; }
+
+/* A loss: the enemies left standing fly at the life you lose (throwAtLife in vod.ts). */
+.life-throw { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; display: grid; place-items: center; width: 0; height: 0; }
+/* End turn glows once there's nothing left to spend. */
+.vod-bar .end.ready { animation: end-ready 1.6s ease-in-out infinite; }
+@keyframes end-ready { 0%, 100% { box-shadow: 2px 3px 0 var(--shadow), 0 0 0 0 var(--glow); } 50% { box-shadow: 2px 3px 0 var(--shadow), 0 0 0 5px var(--glow); } }
+/* Shop and line cards lift a little under the mouse. */
+@media (hover: hover) {
+  .vod-shop .fig, .vod-line .fig { transition: translate 120ms ease-out, box-shadow 120ms ease-out; }
+  .vod-shop .fig:hover, .vod-line .fig:hover { translate: 0 -4px; }
+  .vod-shop .fig:hover { box-shadow: 3px 8px 0 var(--shadow); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vod-bar .end.ready { animation: none; box-shadow: 2px 3px 0 var(--shadow), 0 0 0 4px var(--glow); }
+  .vod-shop .fig:hover, .vod-line .fig:hover { translate: none; }
+}
+
+/* ---- The compendium (src/client/compendium.ts), from the menu. */
+.paper-dialog.compendium { width: min(680px, calc(100vw - 24px)); height: min(760px, calc(100dvh - 24px)); display: none; flex-direction: column; overflow: hidden; }
+.paper-dialog.compendium[open] { display: flex; }
+.compendium .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; border-bottom: 2.5px solid var(--ink); }
+.paper-dialog.compendium .tabs button {
+  min-height: 36px; padding: 2px 12px; font-size: 18px; border-bottom: 0; border-radius: 9px 7px 0 0; box-shadow: none;
+  margin-bottom: -2.5px; background: var(--paper); color: var(--soft);
+}
+.paper-dialog.compendium .tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); border-bottom: 2.5px solid var(--card); }
+.compendium .pane { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+.compendium .intro { margin: 0 0 8px; color: var(--soft); font-size: 16px; line-height: 1.3; }
+.compendium .filters { display: flex; gap: 6px; margin: 0 0 6px; }
+.paper-dialog.compendium .filters button { min-height: 32px; padding: 0 12px; font-size: 16px; box-shadow: none; }
+.paper-dialog.compendium .filters button[aria-pressed='true'] { background: var(--hi); }
+.compendium h3 { display: flex; align-items: center; gap: 4px; margin: 14px 0 4px; font-size: 22px; }
+.compendium h3 .when { font-size: 15px; color: var(--soft); }
+.compendium .entry { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.compendium .entry .pic { flex: 0 0 64px; display: flex; align-items: center; justify-content: center; min-height: 40px; }
+.compendium .entry .pic.duo { flex-basis: 88px; gap: 2px; }
+.compendium .entry .pic.secret { font-family: var(--num); font-weight: 800; font-size: 26px; color: var(--soft); }
+.compendium .entry .body { flex: 1; min-width: 0; }
+.compendium .entry .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.compendium .entry .top b { font-weight: 400; font-size: 20px; }
+.compendium .entry .tags { color: var(--soft); font-size: 15px; }
+.compendium .entry .stats { margin-left: auto; display: flex; gap: 1px; }
+.compendium .entry .badge.atk { width: 28px; height: 28px; font-size: 14px; }
+.compendium .entry .badge.hp { width: 27px; height: 26px; font-size: 14px; }
+.compendium .ability { margin: 2px 0 0; font-size: 16px; line-height: 1.3; }
+.compendium .ability b { color: var(--gold-ink); font-weight: 400; }
+.compendium .ability .n { font-family: var(--num); font-size: 0.86em; font-weight: 500; }
+.compendium .looks { margin: 2px 0 0; font-size: 14px; color: var(--soft); }
+.compendium .who { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.compendium .basics p { margin: 0 0 8px; line-height: 1.35; }
+.compendium .basics b { font-weight: 400; color: var(--gold-ink); }
+.compendium .die {
+  display: inline-grid; width: 20px; height: 20px; padding: 2px; box-sizing: border-box; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center;
+  background: var(--card); border: 2px solid var(--ink); border-radius: 5px; transform: rotate(6deg);
+}
+.compendium .die i { width: 4px; height: 4px; border-radius: 50%; background: var(--ink); }
+.compendium .die.era-2 { background: color-mix(in srgb, var(--card) 80%, var(--ink)); }
+.compendium .die.era-3 { background: var(--ink); }
+.compendium .die.era-3 i { background: var(--card); }
+/* Hovering an entry plays its emote. */
+.compendium .entry:hover .emo-p { animation: var(--sl, none); }
