@@ -22,6 +22,8 @@ const IndexSchema = z.object({
 const EmoteSchema = z.object({
   prefix: z.string(),
   theme: z.coerce.number().nullish(),
+  /** Who destiny.gg credits for the picture (its right-click menu); free text, often missing. */
+  creator: z.string().nullish(),
   image: z.array(z.object({ url: z.string(), name: z.string(), width: z.number(), height: z.number() })).min(1),
 });
 
@@ -47,7 +49,7 @@ for (const list of ['EXTRA_EMOTES', 'CHAT_EMOTES']) {
   if (m) for (const n of m[1]!.matchAll(/'([^']+)'/g)) names.add(n[1]!);
 }
 
-type Sprite = { file: string; w: number; h: number; frameW: number; frames: number; ms?: number; still?: number };
+type Sprite = { file: string; w: number; h: number; frameW: number; frames: number; ms?: number; still?: number; credit?: string };
 const out: Record<string, Partial<Record<1 | 2 | 3 | 4, Sprite>>> = {};
 
 /** One frame's width for an animated strip, from the CSS that was live at that time. */
@@ -160,11 +162,22 @@ const versionsPath = join(root, 'content/emote-versions.json');
 const verdicts = existsSync(versionsPath)
   ? z.record(z.string(), z.object({ verdict: z.enum(['same', 'own', 'skip']) }).passthrough()).parse(JSON.parse(readFileSync(versionsPath, 'utf8')))
   : {};
+const credit = (file: string) => (creditOf.has(file) ? { credit: creditOf.get(file)! } : {});
 const isOwn = (file: string) => verdicts[file.slice(0, 13)]?.verdict === 'own';
 
 mkdirSync(join(root, 'public/emotes'), { recursive: true });
 /** Pictures to cut down to what destiny.gg shows, by file. */
 const cuts = new Map<string, Window>();
+// destiny.gg's credit for each picture, by file: credits were often filled in after the
+// upload, so the newest non-empty one for that picture wins.
+const creditOf = new Map<string, string>();
+for (const v of jsonVersions) {
+  for (const e of z.array(EmoteSchema).parse(JSON.parse(readFileSync(join(hist, v.file), 'utf8')))) {
+    const c = e.creator?.trim();
+    if (c) creditOf.set(e.image[0]!.name, c);
+  }
+}
+
 // Newest version of each (name, theme) wins: walk oldest to newest and overwrite.
 for (const v of jsonVersions) {
   const list = z.array(EmoteSchema).parse(JSON.parse(readFileSync(join(hist, v.file), 'utf8')));
@@ -176,14 +189,14 @@ for (const v of jsonVersions) {
     if (!existsSync(src) || isOwn(img.name)) continue;
     const win = BY_HAND[img.name] ?? windowOf(e.prefix, img.name, img.width);
     if (win) {
-      (out[e.prefix] ??= {})[theme] = { file: img.name, w: win.w * win.frames, h: img.height, frameW: win.w, frames: win.frames, ...(win.ms && win.frames > 1 ? { ms: win.ms } : {}), ...(win.still ? { still: win.still } : {}) };
+      (out[e.prefix] ??= {})[theme] = { file: img.name, w: win.w * win.frames, h: img.height, frameW: win.w, frames: win.frames, ...(win.ms && win.frames > 1 ? { ms: win.ms } : {}), ...(win.still ? { still: win.still } : {}), ...credit(img.name) };
       cuts.set(img.name, win);
       continue;
     }
     const frameW = frameWidth(e.prefix, v.from, img.width);
     const frames = Math.max(1, Math.round(img.width / frameW));
     const ms = frames > 1 ? frameMs(e.prefix, v.from, img.width) : undefined;
-    (out[e.prefix] ??= {})[theme] = { file: img.name, w: img.width, h: img.height, frameW: frames > 1 ? frameW : img.width, frames, ...(ms ? { ms } : {}) };
+    (out[e.prefix] ??= {})[theme] = { file: img.name, w: img.width, h: img.height, frameW: frames > 1 ? frameW : img.width, frames, ...(ms ? { ms } : {}), ...credit(img.name) };
   }
 }
 

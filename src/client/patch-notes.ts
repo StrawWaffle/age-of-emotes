@@ -41,6 +41,7 @@ export const PATCHES: Patch[] = [
       { kind: 'new', label: 'Losses', text: 'The enemies left standing throw themselves at the life you lose.' },
       { kind: 'new', label: 'Shop', text: 'End turn glows when there is no gold left to spend. Cards lean the way you drag them and lift under the mouse.' },
       { kind: 'new', label: 'Compendium', text: 'On the menu: every emote, item, class and duo you have seen, with the keywords explained.' },
+      { kind: 'new', label: 'Credits', text: 'On the menu: who destiny.gg credits for each emote picture (also in the compendium), and the music, voices and fonts. Music and voice lines are AI-generated.' },
       ENDED,
     ],
   },

@@ -20,6 +20,7 @@ import { VodScreen, savedDaily, savedRun } from './vod';
 import { clearPending, currentOnlineRun, dailyStatus, startDaily, startOnlineRun, VodApiError, type DailyStatus, type OnlineRun, type RetiredRun } from './vod-online';
 import { dayLabel, openBoards, untilNextDaily } from './boards';
 import { openCompendium } from './compendium';
+import { openCredits } from './credits';
 import { utcDay } from '../sim/daily';
 import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
@@ -516,6 +517,7 @@ $('feedback').onclick = () => openFeedback({ screen: 'menu', round: null, online
 $('patch-notes').textContent = `Patch notes (rules ${VOD_RULES})`;
 $('patch-notes').onclick = openPatchNotes;
 $('compendium').onclick = () => openCompendium();
+$('credits').onclick = () => openCredits();
 patchNotesIfNew();
 $('version').textContent = VERSION === 'dev' ? 'Local build' : `Version ${VERSION}`;
 if (COMMIT) $('version').title = `Commit ${COMMIT}`;

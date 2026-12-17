@@ -5,6 +5,7 @@ import { AGES } from '../sim/roster';
 import { variantsOf, lookDef } from '../sim/roster';
 import { BUY_COST, DUOS, duoName, ERA_ROUND, ITEM_COST, MAX_COPIES, ROLL_COST, VOD_LIVES, VOD_WINS } from '../sim/vod';
 import { baseStats, ITEMS, VOD_ROSTER, type VodDef } from '../sim/vod-roster';
+import { emoteCreditLine, openCredits } from './credits';
 import { paperDialog } from './dialogs';
 import { abilityText, CLASSES, eraDie, fitIcon, KEYWORDS, ROLE_NAME, seenDuos } from './vod';
 
@@ -19,6 +20,12 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Partial<HTMLEle
 
 const eraHead = (era: number) => h('h3', {}, eraDie(era), ` ${AGES[era]!.name}`, h('span', { className: 'when' }, ` from round ${ERA_ROUND[era]}`));
 
+/** destiny.gg's credit for the pictures, when it has one. */
+const credit = (emote: string) => {
+  const line = emoteCreditLine(emote);
+  return line ? [h('p', { className: 'credit' }, line)] : [];
+};
+
 function emoteRow(d: VodDef) {
   const st = baseStats(d.emote);
   const looks = variantsOf(d.emote).map((l) => lookDef(l).name);
@@ -29,7 +36,8 @@ function emoteRow(d: VodDef) {
       h('div', { className: 'top' }, h('b', {}, d.emote), h('span', { className: 'tags' }, tags),
         h('span', { className: 'stats' }, h('span', { className: 'badge atk' }, String(st.atk)), h('span', { className: 'badge hp' }, String(st.hp)))),
       ability(d.text),
-      ...(looks.length ? [h('p', { className: 'looks' }, `Holiday looks: ${looks.join(', ')}`)] : [])));
+      ...(looks.length ? [h('p', { className: 'looks' }, `Holiday looks: ${looks.join(', ')}`)] : []),
+      ...credit(d.emote)));
   row.dataset.team = d.team ?? 'none';
   return row;
 }
@@ -63,7 +71,7 @@ function itemsTab() {
     if (!xs.length) return;
     list.append(h('section', {}, eraHead(era), ...xs.map((x) => h('div', { className: 'entry' },
       h('span', { className: 'pic' }, fitIcon(x.id, null, 36, 56)),
-      h('div', { className: 'body' }, h('div', { className: 'top' }, h('b', {}, x.id)), ability(x.text))))));
+      h('div', { className: 'body' }, h('div', { className: 'top' }, h('b', {}, x.id)), ability(x.text), ...credit(x.id))))));
   });
   return [h('p', { className: 'intro' }, `Held items cost ${ITEM_COST} gold. Give one to an emote in your line; it replaces what that emote held.`), list];
 }
@@ -97,6 +105,7 @@ function classesTab() {
 function basicsTab() {
   const p = (b: string, t: string) => h('p', {}, h('b', {}, `${b} `), t);
   return [h('div', { className: 'basics' },
+    h('p', { className: 'intro' }, 'Emote pictures are destiny.gg\u2019s, by its community; music and voices are AI-generated. ', h('button', { type: 'button', className: 'link', textContent: 'All credits', onclick: () => openCredits() })),
     p('A run:', `win ${VOD_WINS} battles before you lose ${VOD_LIVES} lives. Each round you shop, then your line fights another player's line from the same round (or a CPU's).`),
     p('Gold:', `emotes cost ${BUY_COST}, items ${ITEM_COST}, a roll ${ROLL_COST}. Selling gives back the emote's level. Freeze keeps a shop card for next round.`),
     p('Merging:', `put an emote on the same emote: 3 copies make level 2, ${MAX_COPIES} make level 3.`),

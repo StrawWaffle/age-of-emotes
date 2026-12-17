@@ -28,7 +28,8 @@
    "w": 73,
    "h": 32,
    "frameW": 73,
-   "frames": 1
+   "frames": 1,
+   "credit": "FizzyLongstockings"
   },
   "3": {
    "file": "5d9f5ec6c8dd3.png",
@@ -52,6 +53,7 @@
    "h": 32,
    "frameW": 38,
    "frames": 92,
+   "credit": "FizzyLongstockings",
    "ms": 35
   },
   "3": {
@@ -59,7 +61,8 @@
    "w": 29,
    "h": 26,
    "frameW": 29,
-   "frames": 1
+   "frames": 1,
+   "credit": "cyver"
   }
  },
  "BINGQILIN": {
@@ -70,6 +73,7 @@
    "frameW": 32,
    "frames": 200,
    "ms": 33,
+   "credit": "Igor",
    "still": 62
   },
   "2": {
@@ -78,7 +82,8 @@
    "h": 32,
    "frameW": 32,
    "frames": 90,
-   "ms": 33
+   "ms": 33,
+   "credit": "Igor"
   },
   "3": {
    "file": "651cee64e2d59.png",
@@ -86,7 +91,8 @@
    "h": 32,
    "frameW": 32,
    "frames": 90,
-   "ms": 30
+   "ms": 30,
+   "credit": "cybervegan"
   }
  },
  "BLADE": {
@@ -95,14 +101,16 @@
    "w": 30,
    "h": 30,
    "frameW": 30,
-   "frames": 1
+   "frames": 1,
+   "credit": "Igor"
   },
   "2": {
    "file": "5de40b59e20ab.png",
    "w": 30,
    "h": 30,
    "frameW": 30,
-   "frames": 1
+   "frames": 1,
+   "credit": "Igor"
   },
   "3": {
    "file": "68e405ce032b1.png",
@@ -230,14 +238,16 @@
    "w": 32,
    "h": 32,
    "frameW": 32,
-   "frames": 1
+   "frames": 1,
+   "credit": "Vindelici"
   },
   "2": {
    "file": "5fc637a06b964.png",
    "w": 40,
    "h": 32,
    "frameW": 40,
-   "frames": 1
+   "frames": 1,
+   "credit": "Vindelici"
   },
   "3": {
    "file": "61584b1408beb.png",
@@ -267,7 +277,8 @@
    "w": 32,
    "h": 32,
    "frameW": 32,
-   "frames": 1
+   "frames": 1,
+   "credit": "The__Xeno - 7TV"
   }
  },
  "GameOfThrows": {
@@ -315,14 +326,16 @@
    "frameW": 59,
    "frames": 60,
    "ms": 30,
-   "still": 22
+   "still": 22,
+   "credit": "FizzyLongstockings / cyver"
   },
   "4": {
    "file": "665ad0fc694bf.png",
    "w": 32,
    "h": 32,
    "frameW": 32,
-   "frames": 1
+   "frames": 1,
+   "credit": "kristoffaro"
   }
  },
  "GODSTINY": {
@@ -369,7 +382,8 @@
    "w": 49,
    "h": 32,
    "frameW": 49,
-   "frames": 1
+   "frames": 1,
+   "credit": "Igor"
   }
  },
  "Klappa": {
@@ -418,7 +432,8 @@
    "w": 28,
    "h": 32,
    "frameW": 28,
-   "frames": 1
+   "frames": 1,
+   "credit": "eternal_pestilence (7tv)"
   },
   "4": {
    "file": "6672bd77ece30.png",
@@ -445,6 +460,7 @@
    "frameW": 51,
    "frames": 31,
    "ms": 50,
+   "credit": "cybervegan",
    "still": 3
   },
   "3": {
@@ -453,7 +469,8 @@
    "h": 34,
    "frameW": 32,
    "frames": 25,
-   "ms": 100
+   "ms": 100,
+   "credit": "cybervegan"
   },
   "4": {
    "file": "6482df0fbddce.png",
@@ -502,7 +519,8 @@
    "w": 75,
    "h": 32,
    "frameW": 75,
-   "frames": 1
+   "frames": 1,
+   "credit": "Vindelici"
   },
   "3": {
    "file": "61584b37bc3a3.png",
@@ -557,7 +575,8 @@
    "w": 31,
    "h": 38,
    "frameW": 31,
-   "frames": 1
+   "frames": 1,
+   "credit": "colfish28"
   },
   "3": {
    "file": "5da0bd7be8a87.png",
@@ -587,7 +606,8 @@
    "w": 47,
    "h": 30,
    "frameW": 47,
-   "frames": 1
+   "frames": 1,
+   "credit": "T9Parker"
   }
  },
  "OBJECTION": {
@@ -668,7 +688,8 @@
    "w": 33,
    "h": 30,
    "frameW": 33,
-   "frames": 1
+   "frames": 1,
+   "credit": "colfish28"
   },
   "3": {
    "file": "5f7ca2392c7e4.png",
@@ -694,7 +715,8 @@
    "h": 32,
    "frameW": 54,
    "frames": 38,
-   "ms": 33
+   "ms": 33,
+   "credit": "Igor"
   }
  },
  "PEPE": {
@@ -710,7 +732,8 @@
    "w": 48,
    "h": 32,
    "frameW": 48,
-   "frames": 1
+   "frames": 1,
+   "credit": "Vindelici"
   },
   "3": {
    "file": "615784e650bc7.png",
@@ -763,7 +786,8 @@
    "w": 27,
    "h": 32,
    "frameW": 27,
-   "frames": 1
+   "frames": 1,
+   "credit": "Knightyyyyyyyyy"
   }
  },
  "Pog": {
@@ -851,6 +875,7 @@
    "frameW": 50,
    "frames": 54,
    "ms": 60,
+   "credit": "Igor",
    "still": 7
   },
   "2": {
@@ -977,7 +1002,8 @@
    "w": 29,
    "h": 32,
    "frameW": 29,
-   "frames": 1
+   "frames": 1,
+   "credit": "Vindelici"
   }
  },
  "YEEHAW": {
@@ -994,7 +1020,8 @@
    "h": 32,
    "frameW": 46,
    "frames": 38,
-   "ms": 33
+   "ms": 33,
+   "credit": "Igor"
   }
  },
  "YeeLaugh": {
@@ -1010,7 +1037,8 @@
    "w": 70,
    "h": 32,
    "frameW": 70,
-   "frames": 1
+   "frames": 1,
+   "credit": "Vindelici"
   },
   "3": {
    "file": "615dfd3a0082b.png",
@@ -1033,14 +1061,16 @@
    "w": 60,
    "h": 32,
    "frameW": 60,
-   "frames": 1
+   "frames": 1,
+   "credit": "StrawWaffle"
   },
   "3": {
    "file": "651955aaea656.png",
    "w": 24,
    "h": 32,
    "frameW": 24,
-   "frames": 1
+   "frames": 1,
+   "credit": "cybervegan"
   }
  },
  "BONK": {
@@ -1059,21 +1089,24 @@
    "w": 42,
    "h": 30,
    "frameW": 42,
-   "frames": 1
+   "frames": 1,
+   "credit": "cweetron"
   },
   "2": {
    "file": "676875ead3ccd.png",
    "w": 36,
    "h": 30,
    "frameW": 36,
-   "frames": 1
+   "frames": 1,
+   "credit": "cweetron"
   },
   "4": {
    "file": "683fb42275520.png",
    "w": 43,
    "h": 31,
    "frameW": 43,
-   "frames": 1
+   "frames": 1,
+   "credit": "cweetron"
   }
  },
  "Chatting": {
@@ -1083,7 +1116,8 @@
    "h": 32,
    "frameW": 32,
    "frames": 10,
-   "ms": 75
+   "ms": 75,
+   "credit": "cybervegan"
   },
   "2": {
    "file": "6b18824861ed5.png",
@@ -1091,7 +1125,8 @@
    "h": 32,
    "frameW": 32,
    "frames": 10,
-   "ms": 75
+   "ms": 75,
+   "credit": "cybervegan // eerie recolor"
   },
   "3": {
    "file": "65191515dc04e.png",
@@ -1099,7 +1134,8 @@
    "h": 32,
    "frameW": 32,
    "frames": 10,
-   "ms": 75
+   "ms": 75,
+   "credit": "cybervegan"
   }
  },
  "CheckEm": {
@@ -1117,7 +1153,8 @@
    "w": 75,
    "h": 32,
    "frameW": 75,
-   "frames": 1
+   "frames": 1,
+   "credit": "cyver"
   },
   "3": {
    "file": "66fb8c17404e7.png",
@@ -1152,6 +1189,7 @@
    "h": 32,
    "frameW": 64,
    "frames": 10,
+   "credit": "cybervegan",
    "ms": 120
   },
   "2": {
@@ -1159,7 +1197,8 @@
    "w": 64,
    "h": 32,
    "frameW": 64,
-   "frames": 1
+   "frames": 1,
+   "credit": "cyver"
   }
  },
  "GAGAGA": {
@@ -1216,7 +1255,8 @@
    "w": 38,
    "h": 34,
    "frameW": 38,
-   "frames": 1
+   "frames": 1,
+   "credit": "cyver"
   },
   "2": {
    "file": "674bfac23411e.png",
@@ -1232,7 +1272,8 @@
    "w": 32,
    "h": 32,
    "frameW": 32,
-   "frames": 1
+   "frames": 1,
+   "credit": "MrGemzar / cybervegan"
   }
  },
  "NAILS": {
@@ -1250,7 +1291,8 @@
    "h": 32,
    "frameW": 32,
    "frames": 161,
-   "ms": 47
+   "ms": 47,
+   "credit": "cybervegan"
   },
   "3": {
    "file": "6519133039030.png",
@@ -1258,7 +1300,8 @@
    "h": 32,
    "frameW": 32,
    "frames": 161,
-   "ms": 47
+   "ms": 47,
+   "credit": "cybervegan"
   }
  },
  "PepoPunch": {
@@ -1293,6 +1336,7 @@
    "h": 32,
    "frameW": 32,
    "frames": 103,
+   "credit": "KozyKami - 7TV",
    "ms": 50
   }
  },
@@ -1316,7 +1360,8 @@
    "w": 32,
    "h": 32,
    "frameW": 32,
-   "frames": 1
+   "frames": 1,
+   "credit": "うつくし姫 - 7TV"
   }
  },
  "SoyPoint": {
@@ -1325,21 +1370,24 @@
    "w": 43,
    "h": 32,
    "frameW": 43,
-   "frames": 1
+   "frames": 1,
+   "credit": "cybervegan"
   },
   "2": {
    "file": "65763b66b31fc.png",
    "w": 43,
    "h": 32,
    "frameW": 43,
-   "frames": 1
+   "frames": 1,
+   "credit": "cybervegan"
   },
   "3": {
    "file": "66fb8c716ef02.png",
    "w": 48,
    "h": 35,
    "frameW": 48,
-   "frames": 1
+   "frames": 1,
+   "credit": "cyver"
   }
  },
  "Susge": {
@@ -1362,7 +1410,8 @@
    "w": 32,
    "h": 32,
    "frameW": 32,
-   "frames": 1
+   "frames": 1,
+   "credit": "BabyKwiatuszek - 7TV"
   }
  },
  "TeddYEE": {
@@ -1380,21 +1429,24 @@
    "w": 30,
    "h": 30,
    "frameW": 30,
-   "frames": 1
+   "frames": 1,
+   "credit": "mersuedits (BTTV)"
   },
   "2": {
    "file": "674bec114e53b.png",
    "w": 34,
    "h": 34,
    "frameW": 34,
-   "frames": 1
+   "frames": 1,
+   "credit": "legendarypotatoe"
   },
   "3": {
    "file": "66fba9e5bf5c5.png",
    "w": 42,
    "h": 38,
    "frameW": 42,
-   "frames": 1
+   "frames": 1,
+   "credit": "cyver"
   }
  },
  "WEEWOO": {
@@ -1433,7 +1485,8 @@
    "w": 35,
    "h": 30,
    "frameW": 35,
-   "frames": 1
+   "frames": 1,
+   "credit": "TrippyColour (7tv)"
   },
   "4": {
    "file": "665ad1e2d564b.png",
@@ -1450,6 +1503,7 @@
    "h": 32,
    "frameW": 32,
    "frames": 40,
+   "credit": "PRSEK",
    "ms": 56
   },
   "2": {
@@ -1466,6 +1520,7 @@
    "h": 32,
    "frameW": 32,
    "frames": 40,
+   "credit": "PRSEK",
    "ms": 56
   }
  },
@@ -1490,7 +1545,8 @@
    "w": 57,
    "h": 32,
    "frameW": 57,
-   "frames": 1
+   "frames": 1,
+   "credit": "Tech_Taylor - 7TV"
   }
  },
  "TeaTime": {
@@ -1500,6 +1556,7 @@
    "h": 28,
    "frameW": 28,
    "frames": 61,
+   "credit": "Igor",
    "ms": 116,
    "still": 8
   },
@@ -1518,6 +1575,7 @@
    "h": 28,
    "frameW": 28,
    "frames": 61,
+   "credit": "ketchungus - 7TV",
    "ms": 116,
    "still": 8
   },
@@ -1528,6 +1586,7 @@
    "frameW": 32,
    "frames": 244,
    "ms": 30,
+   "credit": "prsek",
    "still": 30
   }
  },
@@ -1537,7 +1596,8 @@
    "w": 28,
    "h": 28,
    "frameW": 28,
-   "frames": 1
+   "frames": 1,
+   "credit": "prsek"
   },
   "2": {
    "file": "690591a912e39-0-28x1.png",
@@ -1558,7 +1618,8 @@
    "w": 28,
    "h": 28,
    "frameW": 28,
-   "frames": 1
+   "frames": 1,
+   "credit": "prsek"
   }
  },
  "JARVIS": {
@@ -1567,14 +1628,16 @@
    "w": 48,
    "h": 32,
    "frameW": 48,
-   "frames": 1
+   "frames": 1,
+   "credit": "PRSEK"
   },
   "3": {
    "file": "68cc64320877e.png",
    "w": 48,
    "h": 32,
    "frameW": 48,
-   "frames": 1
+   "frames": 1,
+   "credit": "drt0"
   }
  },
  "ZoomerSippy": {
@@ -1583,14 +1646,16 @@
    "w": 22,
    "h": 30,
    "frameW": 22,
-   "frames": 1
+   "frames": 1,
+   "credit": "PRSEK"
   },
   "4": {
    "file": "6a1d086d23ef7.png",
    "w": 26,
    "h": 32,
    "frameW": 26,
-   "frames": 1
+   "frames": 1,
+   "credit": "PRSEK"
   }
  },
  "Skip": {
@@ -1619,6 +1684,7 @@
    "h": 32,
    "frameW": 32,
    "frames": 40,
+   "credit": "eerie",
    "ms": 40
   },
   "3": {
@@ -1627,6 +1693,7 @@
    "h": 32,
    "frameW": 32,
    "frames": 40,
+   "credit": "isadepontacabeca - 7TV",
    "ms": 40
   }
  },
@@ -1696,7 +1763,8 @@
    "h": 32,
    "frameW": 32,
    "frames": 51,
-   "ms": 30
+   "ms": 30,
+   "credit": "prsek"
   },
   "2": {
    "file": "68e82c9f95436.png",
@@ -1704,7 +1772,8 @@
    "h": 32,
    "frameW": 32,
    "frames": 51,
-   "ms": 30
+   "ms": 30,
+   "credit": "prsek"
   },
   "3": {
    "file": "68e82c9f95436.png",
@@ -1712,7 +1781,8 @@
    "h": 32,
    "frameW": 32,
    "frames": 51,
-   "ms": 30
+   "ms": 30,
+   "credit": "prsek"
   }
  },
  "ALARMA": {
@@ -1722,6 +1792,7 @@
    "h": 30,
    "frameW": 67,
    "frames": 31,
+   "credit": "Don't like this emote? Tag @Rin_Lux for removal!",
    "ms": 45
   }
  },
@@ -1780,7 +1851,8 @@
    "w": 50,
    "h": 33,
    "frameW": 50,
-   "frames": 1
+   "frames": 1,
+   "credit": "Vindelici"
   },
   "4": {
    "file": "665ad1b7cfead.png",
@@ -1810,7 +1882,8 @@
    "w": 32,
    "h": 32,
    "frameW": 32,
-   "frames": 1
+   "frames": 1,
+   "credit": "cyver / ClaryFeyArt - 7TV"
   }
  },
  "wcat": {
@@ -1819,7 +1892,8 @@
    "w": 32,
    "h": 32,
    "frameW": 32,
-   "frames": 1
+   "frames": 1,
+   "credit": "tag @hamster_hawk for removal!"
   },
   "2": {
    "file": "6b0e5390ee69f.png",
@@ -1833,7 +1907,8 @@
    "w": 32,
    "h": 32,
    "frameW": 32,
-   "frames": 1
+   "frames": 1,
+   "credit": "Jureon"
   }
  },
  "PepoTurtle": {

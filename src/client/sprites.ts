@@ -6,10 +6,22 @@ import { STRIP_FIX } from './visuals';
  * ms: time per frame from destiny.gg's own animation or the GIF, when known.
  * still: the frame to show standing still, when not the first (some strips start blank).
  */
-type SpriteInfo = { file: string; w: number; h: number; frameW: number; frames: number; ms?: number; still?: number };
+type SpriteInfo = { file: string; w: number; h: number; frameW: number; frames: number; ms?: number; still?: number; credit?: string };
 const INFO = data as Record<string, Partial<Record<'1' | '2' | '3' | '4', SpriteInfo>>>;
 
 export type Sprite = SpriteInfo & { img: HTMLImageElement; ready: boolean };
+
+/**
+ * Who destiny.gg credits for each of an emote's pictures (normal, then holiday looks), as
+ * its right-click menu shows it. Free text; pictures without one are left out.
+ */
+export function creditsOf(emote: string): { look: 'normal' | 'christmas' | 'halloween' | 'pride'; credit: string }[] {
+  const looks = { 1: 'normal', 2: 'christmas', 3: 'halloween', 4: 'pride' } as const;
+  return ([1, 2, 3, 4] as const).flatMap((t) => {
+    const c = INFO[emote]?.[t]?.credit;
+    return c ? [{ look: looks[t], credit: c }] : [];
+  });
+}
 
 const cache = new Map<string, Sprite>();
 
