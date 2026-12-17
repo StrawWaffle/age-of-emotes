@@ -408,12 +408,12 @@ function landscape() {
     .catch(() => { /* not allowed here: the turn-sideways notice covers it */ });
 }
 
-function playVod(fresh: boolean, offline = false) {
+function playVod(fresh: boolean, offline = false, round?: number) {
   if (signedIn && !offline) { void playOnlineVod(fresh); return; }
   landscape();
   $('menu').hidden = true;
   $('game').hidden = true;
-  vod = new VodScreen($('vod'), () => { showMenu(); if (signedIn) void refreshOnlineRun(); }, { fresh });
+  vod = new VodScreen($('vod'), () => { showMenu(); if (signedIn) void refreshOnlineRun(); }, { fresh, round });
 }
 
 let starting = false;
@@ -462,7 +462,9 @@ void showWar;
 // &auto=1 lets a CPU play your side (&pick=1: but not the pauses between eras), &ff=<seconds> skips ahead.
 const params = new URLSearchParams(location.search);
 if (params.get('vod')) {
-  playVod(params.get('fresh') === '1');
+  // `?vod=N&fresh=1` with N above 1 starts an offline test run at round N.
+  const round = Math.min(20, Math.floor(Number(params.get('vod')) || 1));
+  playVod(params.get('fresh') === '1', round > 1, round > 1 ? round : undefined);
 }
 const quick = params.get('cpu');
 if (quick === 'easy' || quick === 'normal' || quick === 'hard') {

@@ -13,7 +13,7 @@
  */
 import { AGES, lookDef } from '../sim/roster';
 import {
-  BUY_COST, cpuTeam, duoName, duosOf, ERA_ROUND, VOD_GOLD, opponentSeed, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
+  BUY_COST, cpuShop, cpuTeam, duoName, duosOf, ERA_ROUND, VOD_GOLD, opponentSeed, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
   vodApply, vodRefusal, VodRunSchema, VOD_LIVES, VOD_SLOTS, VOD_WINS,
   type BattleResult, type FighterView, type Frame, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun, type VodUnit,
 } from '../sim/vod';
@@ -22,7 +22,6 @@ import type { Holiday } from '../sim/schema';
 import { emoteIcon } from './hud';
 import { frameX, preload, sprite } from './sprites';
 import { mirrorFor } from './facing';
-import { themeButton } from './theme';
 import { TREMBLE, tremble, WALK_FRAMES } from './visuals';
 import { audio, ERA_TRACKS } from './audio';
 import { reportError } from './errors';
@@ -77,12 +76,12 @@ const KEYWORDS: [RegExp, string, string][] = [
 ];
 
 /** The classes, as the battle applies them (src/sim/vod.ts, classes() and endTurn()). */
-const CLASSES: { name: string; tiers: number[]; count: (t: Team) => number; text: string }[] = [
-  { name: 'Yee', tiers: [2, 4], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'yee').length, text: '2: Yee emotes +1/+1 at the start of battle. 4: +2/+2, and +1 attack for each enemy Pepe.' },
-  { name: 'Pepe', tiers: [2, 4, 6], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'pepe').length, text: '2: Pepe emotes +1 health at the start of battle. 4: +1/+2. 6: +2/+3.' },
-  { name: 'Christmas', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'christmas').length, text: '2: at the end of the shop turn a random Christmas emote gets +1 health for good. 4: every one does.' },
-  { name: 'Halloween', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'halloween').length, text: '2: when a Halloween emote faints, 1 damage to the enemy front. 4: 2 damage.' },
-  { name: 'Pride', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'pride').length, text: '2: Pride emotes +2 attack at the start of battle. 4: +3/+3.' },
+const CLASSES: { name: string; tiers: number[]; count: (t: Team) => number; text: string; short: string[] }[] = [
+  { name: 'Yee', tiers: [2, 4], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'yee').length, text: '2: Yee emotes +1/+1 at the start of battle. 4: +2/+2, and +1 attack for each enemy Pepe.', short: ['+1/+1', '+2/+2'] },
+  { name: 'Pepe', tiers: [2, 4, 6], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'pepe').length, text: '2: Pepe emotes +1 health at the start of battle. 4: +1/+2. 6: +2/+3.', short: ['+0/+1', '+1/+2', '+2/+3'] },
+  { name: 'Christmas', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'christmas').length, text: '2: at the end of the shop turn a random Christmas emote gets +1 health for good. 4: every one does.', short: ['one +1 health', 'all +1 health'] },
+  { name: 'Halloween', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'halloween').length, text: '2: when a Halloween emote faints, 1 damage to the enemy front. 4: 2 damage.', short: ['faint: 1 dmg', 'faint: 2 dmg'] },
+  { name: 'Pride', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'pride').length, text: '2: Pride emotes +2 attack at the start of battle. 4: +3/+3.', short: ['+2/+0', '+3/+3'] },
 ];
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) {
@@ -120,7 +119,7 @@ const SPEED_KEY = 'aoe.vod-speed';
 type Particle = { x: number; y: number; vx: number; vy: number; t0: number; life: number; color: string; r: number };
 type Press = {
   src: Src; el: HTMLElement; id: number; x0: number; y0: number;
-  ghost: HTMLElement | null; timer: number; long: boolean; over: HTMLElement | null;
+  ghost: HTMLElement | null; timer: number; long: boolean; over: HTMLElement | null; touch?: boolean;
 };
 
 export class VodScreen {
@@ -134,6 +133,10 @@ export class VodScreen {
   private raf = 0;
   private toastTimer = 0;
   private col = 100;
+  /** Shop places emptied by buying this shop turn, so the other offers stay where they were. */
+  private holes: number[] = [];
+  /** The shop the holes belong to (round and roll count), so a new shop starts without any. */
+  private holesFor = '';
   /**
    * A signed-in run: its id on the server, the run as the server last sent it, and the
    * moves made on top of it this turn (sent with End turn). Null for an offline run.
@@ -151,7 +154,6 @@ export class VodScreen {
     canvas: HTMLCanvasElement; foe: HTMLElement; result: HTMLElement; toast: HTMLElement; pop: HTMLElement; bar: HTMLElement;
   };
 
-  private themeBtn = themeButton('theme');
   private tip!: HTMLElement;
   private tipFor: HTMLElement | null = null;
   private tipPinned = false;
@@ -176,12 +178,17 @@ export class VodScreen {
   };
   private resize = () => { this.sizeCanvas(); this.draw(); };
 
-  constructor(private root: HTMLElement, private onExit: () => void, start: { fresh?: boolean; online?: OnlineRun } = {}) {
+  constructor(private root: HTMLElement, private onExit: () => void, start: { fresh?: boolean; online?: OnlineRun; round?: number } = {}) {
     if (start.online) {
       this.run = this.adopt(start.online.id, start.online.run, pendingFor(start.online.id, start.online.run));
     } else {
       const saved = start.fresh ? null : load();
       this.run = saved && !saved.over ? saved : newRun((Math.random() * 2 ** 32) >>> 0);
+      // For testing: `?vod=N&fresh=1` lets the CPU shopper play rounds 1 to N-1 against CPU lines.
+      while (start.fresh && start.round && this.run.round < start.round && !this.run.over) {
+        cpuShop(this.run);
+        finishRound(this.run, cpuTeam(opponentSeed(this.run), this.run.round).team, 'cpu', false);
+      }
     }
     this.persist();
     root.replaceChildren();
@@ -191,7 +198,7 @@ export class VodScreen {
     const shop = h('div', { className: 'vod-shop' });
     const board = h('div', { className: 'vod-board' },
       h('div', { className: 'vod-linewrap' }, classes, line),
-      h('div', { className: 'vod-shopwrap' }, tipped(h('button', { type: 'button', className: 'label' }, 'Shop'), TIPS.shop), shop));
+      h('div', { className: 'vod-shopwrap' }, tipped(h('button', { type: 'button', className: 'label' }, `Shop \u00b7 ${BUY_COST} gold each`), TIPS.shop), shop));
     const canvas = h('canvas', { className: 'vod-field' });
     canvas.setAttribute('aria-label', 'The battle');
     const result = h('div', { className: 'vod-result', hidden: true });
@@ -211,7 +218,8 @@ export class VodScreen {
     // Notes: tap (or hover with a mouse) anything with data-tip to see what it means.
     root.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
-      if (t && !(t === this.tipFor && !this.tip.hidden)) this.showTip(t, true);
+      // A click pins the note (even one a hover just opened); a click on a pinned note closes it.
+      if (t && !(t === this.tipFor && !this.tip.hidden && this.tipPinned)) this.showTip(t, true);
       else this.hideTip();
     });
     root.addEventListener('pointerover', (e) => {
@@ -250,17 +258,48 @@ export class VodScreen {
 
   /* ------------------------------------------------------------ actions */
 
-  private act(a: VodAction) {
+  private act(a: VodAction, at?: HTMLElement | null) {
     const before = snapshot(this.run);
+    const rects = this.rects();
+    // A sold card is gone after the redraw: keep a copy to crumple.
+    const sold = a.t === 'sell' ? this.els.line.querySelector<HTMLElement>(`[data-src="slot:${a.slot}"]`)?.cloneNode(true) as HTMLElement | undefined : undefined;
+    const offerPlace = a.t === 'buy' ? this.placeOf(a.offer) : -1;
     const why = vodApply(this.run, a);
-    if (why) { this.toast(why); audio.sfx('deny'); this.draw(); return false; }
+    if (why) { this.refuse(why, at ?? null); this.draw(); return false; }
+    if (a.t === 'buy') this.holes.push(offerPlace);
+    if (a.t === 'roll') this.holes = [];
     audio.sfx('train');
     if (COACH[this.coach]?.done?.(a)) this.nextCoach();
     this.online?.log.push(a);
     this.persist();
     this.draw();
-    this.animate(before, a);
+    this.animate(before, a, rects, sold);
     return true;
+  }
+
+  /** Where each picked-up thing is on screen now, before an action moves it. */
+  private rects() {
+    const m = new Map<string, DOMRect>();
+    this.els.stage.querySelectorAll<HTMLElement>('[data-src]').forEach((el) => m.set(el.dataset.src!, el.getBoundingClientRect()));
+    const gold = this.els.top.querySelector<HTMLElement>('.stat.gold b');
+    if (gold) m.set('gold', gold.getBoundingClientRect());
+    return m;
+  }
+
+  /** The shop place (counting holes) offer i is drawn in. */
+  private placeOf(i: number) {
+    let place = 0;
+    for (let seen = -1; ; place++) {
+      if (this.holes.includes(place)) continue;
+      if (++seen === i) return place;
+    }
+  }
+
+  /** A refused move: the thing shakes and the reason shows next to it. */
+  private refuse(why: string, at: HTMLElement | null) {
+    audio.sfx('deny');
+    if (at?.isConnected) replay(at, 'nope');
+    this.toast(why, 2200, at);
   }
 
   /** The action for putting `src` on `dest`, or null when it makes no sense. */
@@ -281,15 +320,15 @@ export class VodScreen {
   private drop(src: Src, dest: Dest) {
     const a = this.actionFor(src, dest);
     this.pick = null;
-    if (a) this.act(a);
+    if (a) this.act(a, this.els.stage.querySelector<HTMLElement>(`[data-src="${srcKey(src)}"]`));
     else this.draw();
   }
 
   private select(src: Src | null) {
     this.pick = sameSrc(this.pick, src) ? null : src;
+    // What a picked thing does shows in the bar (drawBar), so the card never covers where it can go.
+    this.hidePop();
     this.draw();
-    if (this.pick) this.showPop(this.pick);
-    else this.hidePop();
   }
 
   /** A tap: pick a thing up, or put the picked thing where you tapped. */
@@ -297,10 +336,14 @@ export class VodScreen {
     const p = this.pick;
     if (p && slot !== null && !sameSrc(p, src)) {
       if (this.fits(p, slot)) { this.drop(p, { k: 'slot', i: slot }); this.hidePop(); return; }
+      // Not enough gold to buy what's picked: say so next to it, whatever is in the slot.
+      const a = this.actionFor(p, { k: 'slot', i: slot });
+      const why = a && vodRefusal(this.run, a);
+      if (why && /gold/.test(why)) { this.refuse(why, this.els.stage.querySelector<HTMLElement>(`[data-src="${srcKey(p)}"]`)); return; }
       // Can't go there: an emote there gets picked instead; an empty spot says why.
       if (!src) {
         const a = this.actionFor(p, { k: 'slot', i: slot });
-        if (a) { const why = vodRefusal(this.run, a); if (why) { this.toast(why); audio.sfx('deny'); } }
+        if (a) { const why = vodRefusal(this.run, a); if (why) this.refuse(why, this.els.line.querySelector<HTMLElement>(`[data-drop="slot:${slot}"]`)); }
         return;
       }
     }
@@ -503,9 +546,20 @@ export class VodScreen {
     this.continueRun();
   }
 
-  private toast(msg: string, ms = 2200) {
+  /** A short note: next to `near` when given, else over the divider between the line and the shop. */
+  private toast(msg: string, ms = 2200, near: HTMLElement | null = null) {
     const t = this.els.toast;
     t.textContent = msg;
+    const sr = this.els.stage.getBoundingClientRect();
+    const r = near?.isConnected ? near.getBoundingClientRect() : null;
+    if (r && r.width) {
+      t.style.left = `${Math.max(8 + t.offsetWidth / 2, Math.min(sr.width - 8 - t.offsetWidth / 2, r.left - sr.left + r.width / 2))}px`;
+      t.style.top = `${Math.max(4, r.top - sr.top - t.offsetHeight - 6)}px`;
+    } else {
+      const shop = this.els.stage.querySelector<HTMLElement>('.vod-shopwrap');
+      t.style.left = '50%';
+      t.style.top = `${shop && !this.els.board.hidden ? Math.max(4, shop.getBoundingClientRect().top - sr.top - 16) : 8}px`;
+    }
     t.classList.add('on');
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => t.classList.remove('on'), ms);
@@ -542,19 +596,31 @@ export class VodScreen {
       const r = p.el.getBoundingClientRect();
       const g = p.el.cloneNode(true) as HTMLElement;
       g.classList.add('ghost');
+      // A shop note stays a note in flight (its look comes from .vod-shop, which the ghost is outside of).
+      if (p.src.k !== 'slot') g.classList.add('offer');
       Object.assign(g.style, { width: `${r.width}px`, height: `${r.height}px` });
-      document.body.append(g);
+      // Inside the game root so it keeps the board's fonts and note colours.
+      this.root.append(g);
+      p.touch = e.pointerType !== 'mouse';
       p.ghost = g;
       p.el.classList.add('lifted');
       this.dragging = p.src;
       this.pick = null;
       this.draw();
     }
-    p.ghost.style.transform = `translate(${e.clientX - p.ghost.offsetWidth / 2}px, ${e.clientY - p.ghost.offsetHeight * 0.6}px) rotate(3deg)`;
     const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop]') ?? null;
+    // Over Sell or Freeze the ghost shrinks so the button shows; on touch it rides above the finger.
+    const onBar = !!under && !under.dataset.drop!.startsWith('slot');
+    const k = onBar ? 0.55 : 1;
+    const gw = p.ghost.offsetWidth;
+    const gh = p.ghost.offsetHeight;
+    const lift = p.touch ? gh * k + 24 : gh * k * 0.35;
+    p.ghost.style.transform = `translate(${e.clientX - gw / 2}px, ${e.clientY - lift - (gh - gh * k) / 2}px) rotate(3deg) scale(${k})`;
+    p.ghost.classList.toggle('small', onBar);
     if (under !== p.over) {
-      p.over?.classList.remove('hover');
+      if (p.over) { p.over.classList.remove('hover'); delete p.over.dataset.preview; }
       under?.classList.add('hover');
+      if (under?.classList.contains('merge')) under.dataset.preview = this.mergePreview(p.src, Number(under.dataset.drop!.split(':')[1]));
       p.over = under;
     }
   };
@@ -581,6 +647,15 @@ export class VodScreen {
 
   private onCancel = () => { this.endPress(); this.draw(); };
 
+  /** What a merge onto slot i would make: "Lv2 5/6". */
+  private mergePreview(src: Src, i: number) {
+    const to = this.run.team[i];
+    if (!to) return '';
+    const copies = Math.min(MAX_COPIES, to.copies + (src.k === 'slot' ? this.run.team[src.i]?.copies ?? 1 : 1));
+    const st = unitStats({ ...to, copies });
+    return `Lv${levelOf(copies)} ${st.atk}/${st.hp}`;
+  }
+
   private endPress() {
     const p = this.press;
     window.removeEventListener('pointermove', this.onMove);
@@ -589,7 +664,7 @@ export class VodScreen {
     if (!p) return;
     clearTimeout(p.timer);
     p.ghost?.remove();
-    p.over?.classList.remove('hover');
+    if (p.over) { p.over.classList.remove('hover'); delete p.over.dataset.preview; }
     p.el.classList.remove('lifted');
     this.press = null;
     this.dragging = null;
@@ -618,7 +693,6 @@ export class VodScreen {
       stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`, TIPS.wins),
       stat('gold', 'Gold', `${shown.gold}`, `${shown.gold} gold`, TIPS.gold),
       ...(watching ? [h('span', { className: 'vs' }, `vs ${this.battle!.name}`)] : []),
-      this.themeBtn,
     );
 
     if (!watching) this.drawBoard();
@@ -635,11 +709,21 @@ export class VodScreen {
     this.drawCoach();
   }
 
-  /** The current tip, as a note pointing at what it's about; only in the shop. */
+  /** Whether a first-run tip is up now (the line's own hint stays away meanwhile). */
+  private coachShowing() {
+    const step = COACH[this.coach];
+    return !!step && this.phase === 'shop' && !this.run.over && this.run.round >= step.round;
+  }
+
+  /**
+   * The current tip, as a note pointing at what it's about; only in the shop, and not while
+   * something is picked up. On a short screen it sits over the bar and rings its target instead.
+   */
   private drawCoach() {
     const step = COACH[this.coach];
     const el = this.coachEl;
-    const target = step && this.phase === 'shop' && !this.run.over && this.run.round >= step.round ? this.root.querySelector<HTMLElement>(COACH_TARGET[step.target]) : null;
+    this.root.querySelectorAll('.coach-target').forEach((x) => x.classList.remove('coach-target'));
+    const target = step && this.coachShowing() && !this.pick && !this.dragging ? this.root.querySelector<HTMLElement>(COACH_TARGET[step.target]) : null;
     if (!step || !target) { el.hidden = true; return; }
     el.replaceChildren(
       h('p', {}, step.text),
@@ -649,9 +733,20 @@ export class VodScreen {
     );
     el.hidden = false;
     el.dataset.step = String(this.coach);
+    const short = innerHeight <= 480;
+    el.classList.toggle('docked', short);
+    if (short) target.classList.add('coach-target');
     // Placed after layout, next to its target and kept on screen.
     requestAnimationFrame(() => {
       if (!target.isConnected || el.hidden) return;
+      if (short) {
+        // Over the bar, between Roll and End turn, which the tips don't need.
+        const bar = this.els.bar.getBoundingClientRect();
+        el.style.left = `${bar.left + bar.width / 2 - el.offsetWidth / 2}px`;
+        el.style.top = `${bar.top + bar.height / 2 - el.offsetHeight / 2}px`;
+        el.classList.remove('below');
+        return;
+      }
       const r = target.getBoundingClientRect();
       const w = el.offsetWidth;
       const hh = el.offsetHeight;
@@ -702,43 +797,51 @@ export class VodScreen {
         cell.classList.add('empty');
         cell.addEventListener('pointerdown', (e) => { if (this.pick) { e.stopPropagation(); this.tap(null, i); } });
       }
-      cell.append(h('span', { className: 'pos' }, i === 0 ? 'Front' : String(i + 1)));
+      if (i === 0) cell.append(tipped(h('button', { type: 'button', className: 'front-tag' }, 'FRONT'), TIPS.front));
       cells.push(cell);
     }
-    line.replaceChildren(...cells, tipped(h('button', { type: 'button', className: 'front-tag' }, 'front \u2192'), TIPS.front));
-    if (run.team.every((u) => !u) && !moving) {
+    line.replaceChildren(...cells);
+    if (run.team.every((u) => !u) && !moving && !this.coachShowing()) {
       line.append(h('p', { className: 'hint' }, 'Drag an emote from the shop onto your line, or tap it and then a spot. The front, on the right, fights first.'));
     }
 
-    // Classes: how many of each you have, and what they do.
-    classes.replaceChildren(...CLASSES.map((c) => {
+    // Classes you have at least one of: counting toward a bonus (outlined), or on (filled, with the bonus).
+    // The "?" note lists them all.
+    classes.replaceChildren(...CLASSES.filter((c) => c.count(run.team) > 0).map((c) => {
       const n = c.count(run.team);
       const tier = c.tiers.filter((t) => n >= t).length;
       const next = c.tiers.find((t) => t > n);
-      const el = h('button', { type: 'button', className: `cls${tier ? ' on' : ''}${n ? '' : ' none'}` },
-        h('b', {}, c.name), ' ', h('span', { className: 'n' }, `${n}/${next ?? c.tiers.at(-1)}`));
+      const el = h('button', { type: 'button', className: `cls${tier ? ' on' : ''}` },
+        h('b', {}, c.name), ' ', h('span', { className: 'n' }, next ? `${n}/${next}` : `${n}`),
+        ...(tier ? [' ', h('span', { className: 'bonus' }, c.short[tier - 1]!)] : []));
       const have = `${n} ${c.name} ${n === 1 ? 'emote' : 'emotes'} in your line`;
       const goal = next ? `${next} switch on the ${tier ? 'next' : 'first'} bonus.` : 'All bonuses are on.';
       return tipped(el, `${c.name} class: ${have}; ${goal} ${c.text}`);
     }));
 
-    // Shop.
-    const offers = run.shop.map((o, i) => {
+    // Shop: each offer keeps its place when another is bought (the hole stays until a roll or
+    // the next round), and the item has its own place on the right.
+    const key = `${run.seed}:${run.round}`;
+    if (key !== this.holesFor) { this.holesFor = key; this.holes = []; }
+    const places: HTMLElement[] = [];
+    let next = 0;
+    for (let place = 0; next < run.shop.length; place++) {
+      if (this.holes.includes(place)) { places.push(h('div', { className: 'fig hole' })); continue; }
+      const i = next++;
+      const o = run.shop[i]!;
       const u: VodUnit = { emote: o.emote, copies: 1, look: o.look, item: null, atk: 0, hp: 0, copy: null };
       const f = this.unitFig(u, { k: 'offer', i });
       f.classList.toggle('frozen', o.frozen);
       f.classList.toggle('poor', run.gold < BUY_COST);
       f.classList.toggle('pair', run.team.some((t) => t?.emote === o.emote && t.copies < MAX_COPIES));
-      f.append(h('span', { className: 'cost' }, String(BUY_COST)));
-      return f;
-    });
-    if (run.item) {
-      const f = this.itemFig(run.item.id);
-      f.classList.toggle('frozen', run.item.frozen);
-      f.classList.toggle('poor', run.gold < ITEM_COST);
-      offers.push(f);
+      places.push(f);
     }
-    shop.replaceChildren(...offers);
+    const item = run.item ? this.itemFig(run.item.id) : h('div', { className: 'fig item hole' });
+    if (run.item) {
+      item.classList.toggle('frozen', run.item.frozen);
+      item.classList.toggle('poor', run.gold < ITEM_COST);
+    }
+    shop.replaceChildren(...places, h('span', { className: 'shop-gap' }), item);
   }
 
   private drawBar() {
@@ -777,9 +880,32 @@ export class VodScreen {
 
     const end = run.over
       ? h('button', { type: 'button', className: 'big primary end', textContent: 'New run', onclick: () => this.newRun() })
-      : h('button', { type: 'button', className: 'big primary end', textContent: this.busy ? 'Waiting…' : 'End turn', disabled: this.busy, onclick: () => this.fight() });
+      : h('button', { type: 'button', className: 'big primary end', disabled: this.busy, onclick: () => this.fight() }, this.busy ? 'Waiting…' : 'End turn');
     end.title = 'Fight this round (Enter)';
-    bar.replaceChildren(roll, zone, h('span', { className: 'spacer' }), end);
+    // Gold left that could still buy something: say so on the button, so a turn isn't wasted by mistake.
+    if (!run.over && !this.busy && run.gold >= BUY_COST && (run.shop.length || run.item)) end.append(h('span', { className: 'left' }, `${run.gold} gold left`));
+    roll.append(h('kbd', {}, 'R'));
+    if (!run.over) end.append(h('kbd', {}, 'Enter'));
+    bar.replaceChildren(roll, zone, this.pickInfo(), end);
+  }
+
+  /** The picked thing in a line: name, attack and health, what it does. A long press shows the whole card. */
+  private pickInfo(): HTMLElement {
+    const p = this.pick;
+    const run = this.run;
+    const box = h('span', { className: 'spacer pickinfo' });
+    if (!p) return box;
+    if (p.k === 'item') {
+      if (!run.item) return box;
+      box.append(h('b', {}, run.item.id), ' ', h('span', {}, itemDef(run.item.id).text));
+      return box;
+    }
+    const u = p.k === 'slot' ? run.team[p.i] : run.shop[p.i] && { ...run.shop[p.i]!, copies: 1, item: null, atk: 0, hp: 0, copy: null };
+    if (!u) return box;
+    const st = unitStats(u);
+    box.append(h('b', {}, u.emote), ' ', h('span', { className: 'badge atk' }, String(st.atk)), h('span', { className: 'badge hp' }, String(st.hp)), ' ', h('span', {}, vodDef(u.emote).text));
+    box.title = vodDef(u.emote).text;
+    return box;
   }
 
   /** An emote in the line or the shop: picture, attack and health, level. */
@@ -803,6 +929,8 @@ export class VodScreen {
     const picH = Math.round(Math.min(80, this.col * 0.56));
     const pic = h('span', { className: 'pic' }, fitIcon(u.emote, u.look, picH, this.col - 10));
     if (u.item) pic.append(Object.assign(faceRight(emoteIcon(u.item, null, Math.round(picH * 0.42)), u.item, sprite(u.item)), { className: 'held' }));
+    // The holiday look is a strip of patterned tape across the top (it counts toward its class).
+    if (u.look) f.append(h('span', { className: `tape ${u.look}`, title: `${lookDef(u.look).name} look` }));
     f.append(pic, eraDie(vodDef(u.emote).era),
       h('span', { className: 'stats' }, h('span', { className: 'badge atk' }, String(st.atk)), h('span', { className: 'badge hp' }, String(st.hp))),
       h('span', { className: 'name' }, u.emote));
@@ -821,7 +949,7 @@ export class VodScreen {
     f.classList.toggle('on', sameSrc(this.pick, src));
     f.classList.toggle('lifted', sameSrc(this.dragging, src));
     const picH = Math.round(Math.min(48, this.col * 0.44));
-    f.append(h('span', { className: 'pic' }, fitIcon(id, null, picH, this.col - 10)), h('span', { className: 'stats tag' }, 'Item'), h('span', { className: 'name' }, id), h('span', { className: 'cost' }, String(ITEM_COST)));
+    f.append(h('span', { className: 'pic' }, fitIcon(id, null, picH, this.col - 10)), h('span', { className: 'tag' }, 'Item'), h('span', { className: 'name' }, id));
     this.bindPress(f, src);
     f.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); this.tap(src, null); } });
     return f;
@@ -844,19 +972,20 @@ export class VodScreen {
     pop.replaceChildren(...body);
     pop.hidden = false;
     pop.classList.toggle('pinned', pinned);
-    // Next to the thing, inside the board: above it when there's room, else below.
+    // Beside the thing, on whichever side has more room, level with it and kept inside the board.
     const el = this.els.stage.querySelector<HTMLElement>(`[data-src="${srcKey(src)}"]`);
     const sr = this.els.stage.getBoundingClientRect();
     const pw = pop.offsetWidth;
     const ph = pop.offsetHeight;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    let x = r.left - sr.left + r.width / 2 - pw / 2;
+    const right = sr.right - r.right;
+    const left = r.left - sr.left;
+    let x = right >= left ? r.right - sr.left + 10 : r.left - sr.left - pw - 10;
     x = Math.max(6, Math.min(sr.width - pw - 6, x));
-    let y = r.top - sr.top - ph - 8;
-    if (y < 6) y = Math.min(sr.height - ph - 6, r.bottom - sr.top + 8);
+    const y = Math.max(6, Math.min(sr.height - ph - 6, r.top - sr.top + r.height / 2 - ph / 2));
     pop.style.left = `${x}px`;
-    pop.style.top = `${Math.max(6, y)}px`;
+    pop.style.top = `${y}px`;
   }
 
   /** A note under (or over) the element, kept on screen. Pinned when tapped, so a hover doesn't take it away. */
@@ -887,19 +1016,53 @@ export class VodScreen {
 
   /* ------------------------------------------------------------ feedback */
 
-  /** After an action: new emotes pop in, merges flash, gains float up. */
-  private animate(before: Snap, a: VodAction) {
+  /**
+   * After an action: what moved travels from where it was (FLIP), a sold card crumples and its
+   * gold flies to the counter, merges punch, level-ups get stars, gains float up.
+   */
+  private animate(before: Snap, a: VodAction, rects: Map<string, DOMRect>, sold?: HTMLElement) {
     const run = this.run;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const at = (key: string) => this.els.stage.querySelector<HTMLElement>(`[data-src="${key}"]`);
+    const flew = new Set<number>();
+    if (!calm) {
+      if (a.t === 'buy' && !before.team[a.slot]) {
+        const el = at(`slot:${a.slot}`);
+        const from = rects.get(`offer:${a.offer}`);
+        if (el && from) { fly(el, from); flew.add(a.slot); }
+      }
+      if (a.t === 'move') {
+        for (const [now, was] of [[a.to, a.from], [a.from, a.to]] as const) {
+          const el = at(`slot:${now}`);
+          const from = rects.get(`slot:${was}`);
+          if (el && from && run.team[now]) { fly(el, from); flew.add(now); }
+        }
+      }
+      if (a.t === 'buyItem') {
+        const from = rects.get('item');
+        const el = at(`slot:${a.slot}`);
+        if (from && el) flyNote(this.root, from, el.getBoundingClientRect(), 'item-fly');
+      }
+      if (a.t === 'sell') {
+        const from = rects.get(`slot:${a.slot}`);
+        if (sold && from) crumple(this.root, sold, from);
+        const gold = this.els.top.querySelector<HTMLElement>('.stat.gold b');
+        if (from && gold) flyNote(this.root, from, gold.getBoundingClientRect(), 'coin-fly', `+${run.gold - before.gold}`);
+      }
+    }
     run.team.forEach((u, i) => {
       const was = before.team[i];
       const el = this.els.line.querySelector<HTMLElement>(`[data-src="slot:${i}"]`);
       if (!u || !el) return;
       const st = unitStats(u);
-      if (!was || (was.emote !== u.emote && a.t !== 'move')) { replay(el, 'pop'); return; }
+      if (!was || (was.emote !== u.emote && a.t !== 'move')) { if (!flew.has(i)) replay(el, 'pop'); return; }
       if (was.emote !== u.emote) return;
       if (u.copies > was.copies) {
-        replay(el, 'merged');
-        if (levelOf(u.copies) > levelOf(was.copies)) this.float(el, `Level ${levelOf(u.copies)}!`, 'lvl');
+        if (levelOf(u.copies) > levelOf(was.copies)) {
+          replay(el, 'levelup');
+          if (!calm) stars(el);
+          this.float(el, `Level ${levelOf(u.copies)}!`, 'lvl');
+        } else replay(el, 'merged');
       }
       const da = st.atk - was.atk;
       const dh = st.hp - was.hp;
@@ -911,15 +1074,15 @@ export class VodScreen {
     }
     if (run.gold !== before.gold) {
       const g = this.els.top.querySelector<HTMLElement>('.stat.gold');
-      if (g) replay(g, run.gold > before.gold ? 'up' : 'down');
+      if (g) window.setTimeout(() => replay(g, run.gold > before.gold ? 'up' : 'down'), a.t === 'sell' && !calm ? 380 : 0);
     }
-    if (a.t === 'sell') this.toast(`Sold for ${run.gold - before.gold} gold.`);
   }
 
+  /** A new shop: fresh notes slap down one after another (frozen ones stay put). */
   private animateShop() {
-    this.els.shop.querySelectorAll<HTMLElement>('.fig:not(.frozen)').forEach((el, k) => {
-      el.style.animationDelay = `${k * 40}ms`;
-      replay(el, 'pop');
+    this.els.shop.querySelectorAll<HTMLElement>('.fig:not(.frozen):not(.hole)').forEach((el, k) => {
+      el.style.animationDelay = `${k * 60}ms`;
+      replay(el, 'slap');
     });
   }
 
@@ -1355,10 +1518,64 @@ const TIPS = {
   gold: `You get ${VOD_GOLD} gold every round, and what you don't spend is gone. An emote or item costs ${BUY_COST}, a roll ${ROLL_COST}. Selling an emote gives back 1 gold per level.`,
   front: 'The emote on the right fights first, against the enemy front. When it falls, the next one steps up. Drag emotes to change the order.',
   shop: `Emotes and an item for sale this round. Drag one onto your line to buy it, or onto the same emote to merge. Freeze one to keep it for next round.`,
-  help: `Buy emotes from the shop (${BUY_COST} gold), put them in your line, then End turn to fight. Three copies of an emote make level 2, six make level 3. The die in a card's corner is its era, 1 to ${AGES.length} (${AGES.map((a) => a.name).join(', ')}): later eras open in later rounds and hit harder. Tap or hover anything to see what it does.`,
+  help: `Buy emotes from the shop (${BUY_COST} gold), put them in your line, then End turn to fight. Three copies of an emote make level 2, six make level 3. The die in a card's corner is its era, 1 to ${AGES.length} (${AGES.map((a) => a.name).join(', ')}): later eras open in later rounds and hit harder. Classes: two or more Yee, Pepe, Christmas, Halloween or Pride emotes in your line switch on a bonus; the taped stripe on a card is its holiday look. Tap or hover anything to see what it does.`,
 };
 
 /** Restart a one-shot CSS animation. */
+/** FLIP: the element is drawn where it now is; it travels there from `from`, then lands with a squash. */
+function fly(el: HTMLElement, from: DOMRect) {
+  const to = el.getBoundingClientRect();
+  if (!to.width) return;
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const k = from.width / to.width;
+  el.animate([
+    { translate: `${dx}px ${dy}px`, scale: `${k}` },
+    { translate: '0 0', scale: '1.08 0.92', offset: 0.75 },
+    { translate: '0 0', scale: '1' },
+  ], { duration: 240, easing: 'cubic-bezier(.2,.7,.3,1)' });
+}
+
+/** A small thing flying from one box to another and gone: a coin to the gold counter, an item note to its holder. */
+function flyNote(root: HTMLElement, from: DOMRect, to: DOMRect, cls: string, text = '') {
+  const n = h('span', { className: cls, textContent: text });
+  root.append(n);
+  const x0 = from.left + from.width / 2, y0 = from.top + from.height / 2;
+  const x1 = to.left + to.width / 2, y1 = to.top + to.height / 2;
+  const mid = { x: (x0 + x1) / 2, y: Math.min(y0, y1) - 60 };
+  n.animate([
+    { translate: `${x0}px ${y0}px`, scale: '1' },
+    { translate: `${mid.x}px ${mid.y}px`, scale: '1.2', offset: 0.5 },
+    { translate: `${x1}px ${y1}px`, scale: '0.8' },
+  ], { duration: 420, easing: 'ease-in-out' }).finished.then(() => n.remove(), () => n.remove());
+}
+
+/** A sold card, crumpled and dropped. */
+function crumple(root: HTMLElement, card: HTMLElement, at: DOMRect) {
+  card.classList.add('crumple');
+  card.classList.remove('on', 'lifted');
+  Object.assign(card.style, { left: `${at.left}px`, top: `${at.top}px`, width: `${at.width}px`, height: `${at.height}px` });
+  root.append(card);
+  card.animate([
+    { transform: 'rotate(0) scale(1)', opacity: 1 },
+    { transform: 'rotate(-14deg) scale(0.75, 0.6)', opacity: 1, offset: 0.4 },
+    { transform: 'translateY(40px) rotate(-40deg) scale(0.2)', opacity: 0 },
+  ], { duration: 380, easing: 'ease-in' }).finished.then(() => card.remove(), () => card.remove());
+}
+
+/** Ink stars bursting round a card that just levelled up. */
+function stars(el: HTMLElement) {
+  for (let k = 0; k < 7; k++) {
+    const a = (k / 7) * Math.PI * 2 + 0.3;
+    const s = h('span', { className: 'star', textContent: '\u2736' });
+    el.append(s);
+    s.animate([
+      { translate: '0 0', scale: '0.4', opacity: 1 },
+      { translate: `${Math.cos(a) * 70}px ${Math.sin(a) * 60}px`, scale: '1.3', opacity: 0 },
+    ], { duration: 600, easing: 'cubic-bezier(.2,.8,.4,1)' }).finished.then(() => s.remove(), () => s.remove());
+  }
+}
+
 function replay(el: HTMLElement, cls: string) {
   el.classList.remove(cls);
   void el.offsetWidth;
