@@ -27,7 +27,7 @@ import { mirrorFor } from './facing';
 import { CSS_IDLE, WALK_FRAMES } from './visuals';
 import { audio, ERA_TRACKS } from './audio';
 import { reportError } from './errors';
-import { openFeedback } from './dialogs';
+import { openFeedback, paperDialog } from './dialogs';
 import { update } from './update';
 import { pendingFor, playTurn, savePending, startOnlineRun, VodApiError, type DailyPlace, type OnlineRun, type TurnReply } from './vod-online';
 import { dailySeed } from '../sim/daily';
@@ -65,6 +65,14 @@ const SKIP_GUARD_MS = 600;
 const CONTINUE_GUARD_MS = 450;
 /** How long a hit holds still on contact, in real ms. */
 const HIT_STOP_MS = 70;
+/** 1× is this much slower than the frame lengths below, so a battle can be followed blow by blow. */
+const PACE = 1.45;
+/**
+ * How heavy a blow is, 0 to 1, by its damage: 3 or less is light, 17 or more is as heavy as
+ * it gets. Heavier blows wind up longer, hold longer on contact, shake harder and splash
+ * bigger, like big minions in card battlers.
+ */
+const heft = (dmg: number) => clamp01((dmg - 3) / 14);
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 /** A press this long without moving shows the card (touch has no hover). */
 const LONG_PRESS_MS = 420;
@@ -132,6 +140,9 @@ type Watching = {
   holdUntil: number;
   /** Real time the board last shook. */
   shakeAt: number;
+  /** How hard the last impact shakes, in px, and for how long (ms). */
+  shakeAmp?: number;
+  shakeMs?: number;
   /** Real time before which Skip (or Continue, on the result) is ignored. */
   armedAt: number;
   /** When each frame starts, in battle time; starts[n] is the end of the last one. */
@@ -194,7 +205,7 @@ export class VodScreen {
   /** Waiting on the server for the opponent and the battle. */
   private busy = false;
   /** The battle's one-line log in the bottom bar: the whole sentence for what just happened. */
-  private logEl = h('p', { className: 'vod-log' });
+  private logEl = h('button', { type: 'button', className: 'vod-log', title: 'The whole battle log (L)', onclick: () => this.openLog() });
   private boardTimer = 0;
   private els: {
     top: HTMLElement; stage: HTMLElement; board: HTMLElement; classes: HTMLElement; line: HTMLElement; shop: HTMLElement;
@@ -208,6 +219,9 @@ export class VodScreen {
 
   private keyHandler = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    // A dialog (the battle log, patch notes) has the keys while it's open.
+    if (document.querySelector('dialog[open]')) return;
+    if ((this.phase === 'battle' || this.phase === 'result') && e.key === 'l') { this.openLog(); return; }
     if (this.phase === 'battle') {
       if (e.key === ' ' || e.key === 'Escape') { e.preventDefault(); this.skip(); }
       else if (e.key === 'p' || e.key === 'k') this.togglePause();
@@ -515,6 +529,44 @@ export class VodScreen {
     if (!b || this.phase !== 'battle') return;
     b.paused = !b.paused;
     this.drawBar();
+  }
+
+  /**
+   * The whole battle so far in words, by turn (all of it once it's over). The battle pauses
+   * while it's open and goes on when it's closed.
+   */
+  private openLog() {
+    const b = this.battle;
+    if (!b || (this.phase !== 'battle' && this.phase !== 'result')) return;
+    const frames = b.res.frames;
+    const upTo = this.phase === 'result' ? frames.length - 1 : b.i;
+    const wasPaused = b.paused;
+    if (this.phase === 'battle' && !wasPaused) { b.paused = true; this.drawBar(); }
+    const list = h('div', { className: 'battle-log' });
+    let stage: string | null = null;
+    let ol: HTMLOListElement | null = null;
+    let last: HTMLElement | null = null;
+    for (let i = 0; i <= upTo; i++) {
+      const f = frames[i]!;
+      const text = f.note || (f.hits.length ? hitsSentence(f, frames[i - 1] ?? f, true) : '');
+      if (!text) continue;
+      const head = f.last ? 'Result' : f.turn === 0 ? 'Start of battle' : `Turn ${f.turn}`;
+      if (head !== stage || !ol) {
+        stage = head;
+        ol = h('ol');
+        list.append(h('h3', { textContent: head }), ol);
+      }
+      last = h('li', { textContent: text });
+      ol.append(last);
+    }
+    if (last && this.phase === 'battle') last.className = 'now';
+    if (!last) list.append(h('p', { className: 'muted', textContent: 'Nothing has happened yet.' }));
+    const d = paperDialog(this.phase === 'battle' ? 'Battle log so far' : 'Battle log', list);
+    d.classList.add('log-dialog');
+    last?.scrollIntoView({ block: 'end' });
+    d.addEventListener('close', () => {
+      if (this.battle === b && this.phase === 'battle' && !wasPaused) { b.paused = false; this.drawBar(); }
+    });
   }
 
   /** Skip, from the button or the keyboard: not in the first moments, so a double tap on End turn can't. */
@@ -1276,7 +1328,9 @@ export class VodScreen {
     if (b.fold[i]) return 0;
     const f = b.res.frames[i]!;
     const base = f.last ? 900 : f.clash ? 600 : f.actor !== null || isClassNote(f.note) ? 450 : i === 0 ? 200 : f.note ? 400 : 260;
-    return base * (i === b.finisher ? 2 : 1) + this.leadMs(b, i);
+    // A heavy blow takes up to half as long again: a longer wind-up and a longer follow-through.
+    const heavy = f.clash || f.actor !== null ? 1 + 0.5 * heft(maxDmg(f)) : 1;
+    return base * PACE * heavy * (i === b.finisher ? 2 : 1) + this.leadMs(b, i);
   }
 
   /** A new stage (start of battle, a new turn) gets its banner before the action. */
@@ -1293,7 +1347,7 @@ export class VodScreen {
   }
 
   private leadMs(b: Watching, i: number) {
-    return this.stageOf(b, i) ? 380 : 0;
+    return this.stageOf(b, i) ? 380 * PACE : 0;
   }
 
   /** The frame shown before frame i; frames folded into i show with it. -1 for none. */
@@ -1407,9 +1461,14 @@ export class VodScreen {
     if (!intro && !settled && !b.impacted && t >= impactAt && (f.hits.length || f.clash)) {
       b.impacted = true;
       if (f.hits.some((x) => x.dmg > 0) || f.clash) {
+        const hv = heft(maxDmg(f));
         audio.sfx('hit');
+        // A heavy blow lands with a deep thud under the hit.
+        if (hv >= 0.5) audio.sfx('baseHit');
         b.shakeAt = now;
-        b.holdUntil = now + HIT_STOP_MS / Math.sqrt(b.speed);
+        b.shakeAmp = 4 + 10 * hv;
+        b.shakeMs = 220 + 220 * hv;
+        b.holdUntil = now + (HIT_STOP_MS + 160 * hv) / Math.sqrt(b.speed);
       }
       const stacked = new Map<number, number>();
       for (const hit of f.hits) {
@@ -1418,17 +1477,21 @@ export class VodScreen {
         const from = hit.from !== null ? byId.get(hit.from) ?? prevPos.get(hit.from) : null;
         const dir = from && from.x !== q.x ? Math.sign(from.x - q.x) : q.side === 0 ? 1 : -1;
         const fronts = f.clash && q.i === 0 && from?.i === 0;
+        const hv = heft(hit.dmg);
         if (hit.dmg > 0 && !fronts) {
-          b.fx.push({ k: 'splat', x: q.x + dir * unitH * 0.28, y: ground - unitH * 0.55, t0: b.vt, size: Math.max(9, unitH * 0.2), seed: hit.id * 7 + b.i, color: COLORS.ink });
+          b.fx.push({ k: 'splat', x: q.x + dir * unitH * 0.28, y: ground - unitH * 0.55, t0: b.vt, size: Math.max(9, unitH * 0.2) * (1 + 0.8 * hv), seed: hit.id * 7 + b.i, color: COLORS.ink });
         }
+        // A big hit gets impact lines on whoever took it.
+        if (hv >= 0.5 && !fronts) b.fx.push({ k: 'lines', x: q.x, y: ground - unitH * 0.5, t0: b.vt, size: Math.max(36, unitH * (0.6 + 0.5 * hv)) });
         const n = stacked.get(hit.id) ?? 0;
         stacked.set(hit.id, n + 1);
-        const size = Math.max(20, L.r * 1.77);
+        const size = Math.max(20, L.r * 1.77) * (1 + 0.6 * hv);
         b.fx.push({ k: 'dmg', x: q.x + (n % 2 ? size * 0.7 : 0), y: ground - unitH - size * 0.9 - n * size * 1.1, t0: b.vt, size, text: hit.dmg > 0 ? `\u2212${hit.dmg}` : 'blocked', blocked: hit.dmg <= 0, seed: hit.id + b.i * 13 });
       }
-      if (f.clash) b.fx.push({ k: 'lines', x: w / 2, y: ground - unitH * 0.5, t0: b.vt, size: Math.max(44, unitH * 0.95) });
+      if (f.clash) b.fx.push({ k: 'lines', x: w / 2, y: ground - unitH * 0.5, t0: b.vt, size: Math.max(44, unitH * 0.95) * (1 + 0.5 * heft(maxDmg(f))) });
     }
-    const shake = reduced ? 0 : now - b.shakeAt < 220 ? (1 - (now - b.shakeAt) / 220) * 6 : 0;
+    const shakeMs = b.shakeMs ?? 220;
+    const shake = reduced ? 0 : now - b.shakeAt < shakeMs ? (1 - (now - b.shakeAt) / shakeMs) * (b.shakeAmp ?? 6) : 0;
 
     // The paper is the stage's own background; the canvas only draws in ink on top.
     c.save();
@@ -1477,7 +1540,9 @@ export class VodScreen {
       if (f.clash && q.i === 0 && !intro && !settled) {
         const toward = q.side === 0 ? 1 : -1;
         // Wind up, lunge to the middle, spring back.
-        const k = t < 0.25 ? -0.25 * (t / 0.25) : t < impactAt ? -0.25 + 1.25 * easeIn((t - 0.25) / (impactAt - 0.25)) : 1 - easeOut((t - impactAt) / (1 - impactAt));
+        // A heavier blow pulls further back first.
+        const wind = 0.25 + 0.2 * heft(maxDmg(f));
+        const k = t < 0.25 ? -wind * (t / 0.25) : t < impactAt ? -wind + (1 + wind) * easeIn((t - 0.25) / (impactAt - 0.25)) : 1 - easeOut((t - impactAt) / (1 - impactAt));
         x += toward * k * Math.max(8, Math.abs(w / 2 - q.x) - unitH * 0.45);
         // Squashed into each other on contact.
         squash = t < impactAt * 0.85 ? 0 : t < impactAt ? (t - impactAt * 0.85) / (impactAt * 0.15) : Math.max(0, 1 - (t - impactAt) / 0.16);
@@ -2240,14 +2305,21 @@ function rand(n: number) {
 }
 
 /** A sentence for a frame that has hits but no words of its own (a clash), for the log. */
-function hitsSentence(f: Frame, prev: Frame): string {
+/** What a frame's hits were, in words; the first three unless `all`. */
+function hitsSentence(f: Frame, prev: Frame, all = false): string {
   const who = new Map<number, string>();
   for (const fr of [prev, f]) fr.lines.forEach((l, side) => l.forEach((v) => who.set(v.id, `${side === 0 ? 'your' : 'their'} ${v.emote}`)));
   const name = (id: number | null) => (id === null ? 'something' : who.get(id) ?? 'someone');
   const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-  const parts = f.hits.slice(0, 3).map((x) => (x.from === null ? `${name(x.id)} takes ${x.dmg}`
+  const shown = all ? f.hits : f.hits.slice(0, 3);
+  const parts = shown.map((x) => (x.from === null ? `${name(x.id)} takes ${x.dmg}`
     : x.dmg > 0 ? `${name(x.from)} hits ${name(x.id)} for ${x.dmg}` : `${name(x.id)} blocks ${name(x.from)}`));
-  return up(`${parts.join(', ')}${f.hits.length > 3 ? `, and ${f.hits.length - 3} more` : ''}.`);
+  return up(`${parts.join(', ')}${f.hits.length > shown.length ? `, and ${f.hits.length - shown.length} more` : ''}.`);
+}
+
+/** The biggest single hit in a frame. */
+function maxDmg(f: Frame) {
+  return f.hits.reduce((m, x) => Math.max(m, x.dmg), 0);
 }
 
 function gainText(a: number, hp: number) {

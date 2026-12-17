@@ -35,6 +35,7 @@ export const PATCHES: Patch[] = [
       { kind: 'new', label: 'Daily challenge', text: 'Everyone gets the same shop and meets the same CPU lines, one go a day, ranked on the daily board.' },
       { kind: 'new', label: 'Boards', text: "Today's daily, and this season's best runs with a YEE vs PEPE tally. Tick Hide me from boards to stay off them." },
       { kind: 'new', who: 'REE', text: 'Emotes move like they do on destiny.gg: cards play when they arrive or merge and loop when you hover or pick them, and fighters idle in battle.' },
+      { kind: 'new', label: 'Battles', text: '1× is slower, so you can follow each blow. Bigger hits wind up longer, land harder and shake more. Tap the line under the battle (or press L) for the whole log.' },
       ENDED,
     ],
   },
