@@ -66,6 +66,24 @@ same battle back from the same data. If the two disagree, the server's count sta
 the browser sends an error report. At most 60 new runs a player a day. Bump
 `VOD_RULES` with every balance patch so lines from older rules stop being picked.
 
+**A balance patch**: bump `VOD_RULES` in `src/sim/vod.ts` and add its notes at the top of
+`src/client/patch-notes.ts`. Players see the new notes once on the menu (`aoe.patch-seen`;
+the footer's Patch notes shows them any time); an online run on older rules ends, and
+the menu says how far it got.
+
+**First-run tips** (`COACH` in `src/client/vod.ts`, `aoe.coach`): five notes, each next
+to what it's about (buy, the front, roll/freeze/sell, End turn, then merging in round 2).
+A tip moves on when you do the thing or press Got it; Skip tips ends them.
+
+**Feedback** (menu footer and the result card): bug reports and emote ideas go to
+`POST /api/feedback` (`server/feedback.ts`; 8 an hour per address in memory, 30 a day
+per account). **Admin pages** at `https://age-of-emotes-api.strawwaffle.dev/api/admin`
+(`server/admin.ts`): the feedback (with Delete) and **VOD balance**, the win rate of lines
+with each emote, item and class, overall and by rounds, against players, CPU lines or
+both (`server/vod-report.ts`; `npx tsx scripts/vod-report.ts <data dir>` prints the same
+from a copy of the database). They ask for a key; only its SHA-256 is in the code
+(`ADMIN_KEY_SHA256` in the environment overrides it), the key itself is kept outside the repo.
+
 The screen (`src/client/vod.ts`) is one board after Super Auto Pets and Hearthstone:
 your line on top with the front on the right, the shop under it, Roll / Sell or Freeze /
 End turn along the bottom, and the battle plays in the same box. Drag a shop emote onto

@@ -26,6 +26,7 @@ import { themeButton } from './theme';
 import { TREMBLE, tremble, WALK_FRAMES } from './visuals';
 import { audio, ERA_TRACKS } from './audio';
 import { reportError } from './errors';
+import { openFeedback } from './dialogs';
 import { pendingFor, playTurn, savePending, startOnlineRun, VodApiError, type OnlineRun, type TurnReply } from './vod-online';
 
 const SAVE_KEY = 'aoe-vod-run-v2';
@@ -138,6 +139,9 @@ export class VodScreen {
   private online: { id: string; base: VodRun; log: VodAction[] } | null = null;
   /** The battle whose voice line has been said, so replays stay quiet. */
   private spoke: Watching | null = null;
+  /** First-run tips (COACH): the step showing, or COACH.length when done or skipped. */
+  private coach = loadCoach();
+  private coachEl = h('div', { className: 'vod-coach', hidden: true });
   /** Waiting on the server for the opponent and the battle. */
   private busy = false;
   private els: {
@@ -200,7 +204,8 @@ export class VodScreen {
     const bar = h('div', { className: 'vod-bar' });
     // Like Super Auto Pets there is no portrait layout: an upright phone is asked to turn.
     const turn = h('div', { className: 'vod-turn' }, h('p', {}, 'Turn your phone sideways to play.'));
-    root.append(top, stage, bar, turn, this.tip);
+    this.coachEl.setAttribute('role', 'note');
+    root.append(top, stage, bar, turn, this.tip, this.coachEl);
     // Notes: tap (or hover with a mouse) anything with data-tip to see what it means.
     root.addEventListener('click', (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
@@ -248,6 +253,7 @@ export class VodScreen {
     const why = vodApply(this.run, a);
     if (why) { this.toast(why); audio.sfx('deny'); this.draw(); return false; }
     audio.sfx('train');
+    if (COACH[this.coach]?.done?.(a)) this.nextCoach();
     this.online?.log.push(a);
     this.persist();
     this.draw();
@@ -317,6 +323,11 @@ export class VodScreen {
     if (this.run.team.every((u) => !u)) { this.toast('Put at least one emote in your line first.'); return; }
     this.pick = null;
     this.hidePop();
+    // Ending the turn finishes this round's tips, read or not.
+    if (COACH[this.coach] && COACH[this.coach]!.round <= this.run.round) {
+      while (COACH[this.coach] && COACH[this.coach]!.round <= this.run.round) this.coach++;
+      this.nextCoach(false, true);
+    }
     if (this.online) { void this.fightOnline(this.online); return; }
     const { team: them, name, profile } = cpuTeam(opponentSeed(this.run), this.run.round);
     this.watch(them as Team, name, profile, null);
@@ -416,6 +427,8 @@ export class VodScreen {
         h('button', { type: 'button', className: 'big', textContent: 'Menu', onclick: () => this.onExit() })]
       : [h('button', { type: 'button', className: 'primary big', textContent: 'Continue', onclick: () => this.continueRun() })];
     buttons.push(h('button', { type: 'button', className: 'big', textContent: 'Replay', onclick: () => this.replay() }));
+    buttons.push(h('button', { type: 'button', className: 'link feedback', textContent: 'Feedback',
+      onclick: () => openFeedback({ screen: 'vod', round: b.round, online: !!this.online }) }));
     res.replaceChildren(
       h('strong', {}, head),
       h('span', {}, `against ${b.name}`),
@@ -601,6 +614,44 @@ export class VodScreen {
     if (!watching) this.drawBoard();
     this.drawBar();
     if (watching) this.sizeCanvas();
+    this.drawCoach();
+  }
+
+  /* ------------------------------------------------------------ first-run tips */
+
+  private nextCoach(skip = false, stay = false) {
+    if (!stay) this.coach = skip ? COACH.length : this.coach + 1;
+    try { localStorage.setItem(COACH_KEY, String(this.coach)); } catch { /* private mode */ }
+    this.drawCoach();
+  }
+
+  /** The current tip, as a note pointing at what it's about; only in the shop. */
+  private drawCoach() {
+    const step = COACH[this.coach];
+    const el = this.coachEl;
+    const target = step && this.phase === 'shop' && !this.run.over && this.run.round >= step.round ? this.root.querySelector<HTMLElement>(COACH_TARGET[step.target]) : null;
+    if (!step || !target) { el.hidden = true; return; }
+    el.replaceChildren(
+      h('p', {}, step.text),
+      h('div', { className: 'row' },
+        h('button', { type: 'button', className: 'skip', textContent: 'Skip tips', onclick: () => this.nextCoach(true) }),
+        h('button', { type: 'button', className: 'ok', textContent: step.done ? 'Got it' : 'OK', onclick: () => this.nextCoach() })),
+    );
+    el.hidden = false;
+    el.dataset.step = String(this.coach);
+    // Placed after layout, next to its target and kept on screen.
+    requestAnimationFrame(() => {
+      if (!target.isConnected || el.hidden) return;
+      const r = target.getBoundingClientRect();
+      const w = el.offsetWidth;
+      const hh = el.offsetHeight;
+      const x = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2));
+      // Above its target unless that would cover the top bar.
+      const above = r.top - hh - 12 > this.els.top.getBoundingClientRect().bottom;
+      el.style.left = `${x}px`;
+      el.style.top = `${above ? r.top - hh - 12 : Math.min(innerHeight - hh - 6, r.bottom + 12)}px`;
+      el.classList.toggle('below', !above);
+    });
   }
 
   private drawBoard() {
@@ -1379,6 +1430,26 @@ function signature(sig: NonNullable<VodProfile['signature']>) {
 function faceRight(el: HTMLElement, emote: string, s: { file: string } | null) {
   if (mirrorFor(emote, false, s)) el.style.transform = 'scaleX(-1)';
   return el;
+}
+
+const COACH_KEY = 'aoe.coach';
+/**
+ * First-run tips, one at a time, each next to what it's about. A tip with `done` also
+ * moves on when you do that; End turn moves the End turn tip on. Kept in the browser.
+ */
+const COACH: { round: number; target: keyof typeof COACH_TARGET; text: string; done?: (a: VodAction) => boolean }[] = [
+  { round: 1, target: 'shop', text: `Drag an emote from the shop onto your line, or tap it and then a spot. Each costs ${BUY_COST} gold.`, done: (a) => a.t === 'buy' },
+  { round: 1, target: 'front', text: 'The emote on the right is your front: it fights first. Drag emotes along the line to change the order.', done: (a) => a.t === 'move' },
+  { round: 1, target: 'roll', text: `Roll for a new shop (${ROLL_COST} gold). Freeze an offer to keep it for next round, or drag one of yours to Sell.`, done: (a) => a.t === 'roll' || a.t === 'freeze' || a.t === 'sell' },
+  { round: 1, target: 'end', text: `End turn when you're ready: your line fights another one from the same round. ${VOD_WINS} wins finish the run; ${VOD_LIVES} losses end it.` },
+  { round: 2, target: 'line', text: 'Three copies of an emote make level 2, six make level 3. Drop a copy from the shop onto it. Tap anything to see what it does.', done: (a) => a.t === 'buy' },
+];
+const COACH_TARGET = {
+  shop: '.vod-shop .fig', front: '.vod-line .front-tag', roll: '.vod-bar .roll', end: '.vod-bar .end', line: '.vod-line .fig',
+} as const;
+
+function loadCoach() {
+  try { return Math.min(COACH.length, Number(localStorage.getItem(COACH_KEY)) || 0); } catch { return COACH.length; }
 }
 
 function save(run: VodRun) {

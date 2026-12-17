@@ -64,6 +64,15 @@ export function openDb(dir: string) {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS vod_lines_match ON vod_lines(rules, round, created_at);
+    -- Bug reports and emote suggestions sent from the game (server/feedback.ts).
+    CREATE TABLE IF NOT EXISTS feedback (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT,                 -- NULL when sent signed out
+      kind TEXT NOT NULL,           -- bug, emote or other
+      text TEXT NOT NULL,
+      context TEXT NOT NULL,        -- JSON: release, rules, screen, round, phone or not
+      created_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS vod_battles (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       run_id TEXT NOT NULL,

@@ -25,14 +25,17 @@ export function vodRoutes(db: Db) {
 
   const me = (c: Context) => userForSession(db, getCookie(c, SESSION_COOKIE));
 
-  /** The signed-in player's latest unfinished run on the current rules, if any. */
+  /** The signed-in player's latest unfinished run on the current rules, or the one a patch ended. */
   app.get('/current', (c) => {
     const user = me(c);
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
-    const row = db.prepare(`SELECT id, run FROM vod_runs WHERE user_id = ? AND rules = ? ORDER BY updated_at DESC LIMIT 1`)
-      .get(user.id, VOD_RULES) as { id: string; run: string } | undefined;
+    const row = db.prepare(`SELECT id, rules, run FROM vod_runs WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1`)
+      .get(user.id) as { id: string; rules: number; run: string } | undefined;
     const run = row ? (JSON.parse(row.run) as VodRun) : null;
-    return c.json(row && run && !run.over ? { id: row.id, run } : null);
+    if (!row || !run || run.over) return c.json(null);
+    // A balance patch ends runs on older rules: say how far it got, so the menu can tell.
+    if (row.rules !== VOD_RULES) return c.json({ retired: { rules: row.rules, round: run.round, wins: run.wins, lives: run.lives } });
+    return c.json({ id: row.id, run });
   });
 
   /** A new run. The server picks the seed, so shops can't be rerolled by starting over with a chosen one. */

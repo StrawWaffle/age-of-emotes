@@ -17,9 +17,11 @@ import { Stream, type StreamEls } from './stream';
 import { audio, audioControls } from './audio';
 import { Cues } from './cues';
 import { VodScreen, savedRun } from './vod';
-import { currentOnlineRun, startOnlineRun, type OnlineRun } from './vod-online';
+import { currentOnlineRun, startOnlineRun, type OnlineRun, type RetiredRun } from './vod-online';
 import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
+import { openFeedback, openPatchNotes, patchNotesIfNew } from './dialogs';
+import { VOD_RULES } from '../sim/vod';
 import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
 
 startErrorReports();
@@ -369,9 +371,13 @@ audio.music('menu');
 /** Signed in, runs are played on the server against other players' lines; signed out, against CPU lines here. */
 let signedIn = false;
 let onlineRun: OnlineRun | null = null;
+let retired: RetiredRun | null = null;
 
 async function refreshOnlineRun() {
-  try { onlineRun = await currentOnlineRun(); } catch { onlineRun = null; }
+  let got: Awaited<ReturnType<typeof currentOnlineRun>> = null;
+  try { got = await currentOnlineRun(); } catch { /* offline: nothing to continue */ }
+  onlineRun = got && 'id' in got ? got : null;
+  retired = got && 'retired' in got ? got.retired : null;
   showSavedVod();
 }
 
@@ -382,6 +388,7 @@ function showSavedVod() {
   $('vod-saved').hidden = !r && !signedIn;
   $('vod-saved').textContent = r
     ? `${where}: round ${r.round}, ${r.wins} wins, ${r.lives} lives left.`
+    : retired ? `A balance patch ended your run at round ${retired.round} with ${retired.wins} wins. Start a new one on rules ${VOD_RULES}.`
     : signedIn ? "Signed in, your line meets other players' lines and theirs meet yours." : '';
   $('play-vod').textContent = r ? 'Continue run' : 'Start a run';
   $('new-vod').hidden = !r;
@@ -410,7 +417,8 @@ async function playOnlineVod(fresh: boolean) {
   starting = true;
   landscape();
   try {
-    const run = (!fresh && (await currentOnlineRun())) || (await startOnlineRun());
+    const now = fresh ? null : await currentOnlineRun();
+    const run = now && 'id' in now ? now : await startOnlineRun();
     $('menu').hidden = true;
     $('game').hidden = true;
     vod = new VodScreen($('vod'), () => { showMenu(); void refreshOnlineRun(); }, { online: run });
@@ -421,6 +429,10 @@ async function playOnlineVod(fresh: boolean) {
   }
 }
 
+$('feedback').onclick = () => openFeedback({ screen: 'menu', round: null, online: signedIn });
+$('patch-notes').textContent = `Patch notes (rules ${VOD_RULES})`;
+$('patch-notes').onclick = openPatchNotes;
+patchNotesIfNew();
 $('play-vod').onclick = () => playVod(false);
 $('new-vod').onclick = () => playVod(true);
 $('offline-vod').onclick = () => playVod(false, true);

@@ -10,6 +10,8 @@ import { loadEnv } from './env';
 import { Lobby } from './rooms';
 import { refreshTeam, warTally } from './team';
 import { vodRoutes } from './vod';
+import { feedbackRoutes } from './feedback';
+import { adminRoutes } from './admin';
 
 const env = loadEnv();
 const db = openDb(env.DATA_DIR);
@@ -28,6 +30,8 @@ app.get('/api/health', (c) => c.json({ ok: true, ...lobby.stats }));
 app.get('/api/me', (c) => c.json({ user: userForSession(db, getCookie(c, SESSION_COOKIE)) }));
 
 app.route('/api/vod', vodRoutes(db));
+app.route('/api/feedback', feedbackRoutes(db));
+app.route('/api/admin', adminRoutes(db));
 
 /** The YEE vs PEPE war: online wins by team. */
 app.get('/api/war', (c) => c.json(warTally(db)));

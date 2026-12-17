@@ -30,9 +30,13 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   throw new VodApiError(data?.error ?? `The server said no (${r.status}).`, stale?.success ? stale.data : null);
 }
 
-export async function currentOnlineRun(): Promise<OnlineRun | null> {
-  const got = await call<OnlineRun | null>('/current');
-  return got ? { id: got.id, run: VodRunSchema.parse(got.run) } : null;
+/** A run that a balance patch ended (it was on older rules). */
+export type RetiredRun = { rules: number; round: number; wins: number; lives: number };
+
+export async function currentOnlineRun(): Promise<OnlineRun | { retired: RetiredRun } | null> {
+  const got = await call<OnlineRun | { retired: RetiredRun } | null>('/current');
+  if (!got) return null;
+  return 'retired' in got ? got : { id: got.id, run: VodRunSchema.parse(got.run) };
 }
 
 export async function startOnlineRun(): Promise<OnlineRun> {
