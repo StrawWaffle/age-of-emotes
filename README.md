@@ -58,8 +58,9 @@ your line on top with the front on the right, the shop under it, Roll / Sell or 
 End turn along the bottom, and the battle plays in the same box. Drag a shop emote onto
 the line to buy it (onto the same emote to merge), drag the line to reorder, drag onto
 Sell or Freeze; or tap a thing and then where it goes. Hover, or a long press on touch,
-shows a card with the ability, what its keywords mean and the level. On a tall phone
-screen the battle stands the two lines one above the other. Keys: R roll, F freeze, S
+shows a card with the ability, what its keywords mean and the level. Like Super Auto
+Pets there is no portrait layout: an upright phone is asked to turn sideways, and on
+Android the run goes fullscreen in landscape. Keys: R roll, F freeze, S
 sell, Enter end turn, Space skip the battle.
 
 ## Sound

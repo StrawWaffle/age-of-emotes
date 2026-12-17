@@ -16,7 +16,10 @@ import { Stream, type StreamEls } from './stream';
 import { audio, audioControls } from './audio';
 import { Cues } from './cues';
 import { VodScreen, savedRun } from './vod';
+import { startErrorReports } from './errors';
 import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
+
+startErrorReports();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -356,7 +359,16 @@ function showSavedVod() {
   $('new-vod').hidden = !mine;
 }
 
+/** On a phone, go fullscreen and hold landscape where the browser allows it (not iOS). */
+function landscape() {
+  if (!matchMedia('(pointer: coarse)').matches || document.fullscreenElement) return;
+  document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })
+    .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+    .catch(() => { /* not allowed here: the turn-sideways notice covers it */ });
+}
+
 function playVod(fresh: boolean) {
+  landscape();
   $('menu').hidden = true;
   $('game').hidden = true;
   vod = new VodScreen($('vod'), showMenu, fresh);

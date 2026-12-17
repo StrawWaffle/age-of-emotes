@@ -23,10 +23,12 @@
     "@fontsource/share-tech-mono": "^5.3.1",
     "@hono/node-server": "^2.1.13",
     "hono": "^5.0.3",
+    "posthog-js": "^1.465.0",
     "ws": "^8.23.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@posthog/rollup-plugin": "^1.8.1",
     "@types/node": "^26.6.12",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.16",

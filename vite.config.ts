@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import posthog from '@posthog/rollup-plugin';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -83,10 +84,28 @@ function versionsTool(): Plugin {
   };
 }
 
+/**
+ * Source maps go to PostHog so an error report reads as TypeScript, and are deleted
+ * from dist once uploaded so the site doesn't serve them. Needs the personal API key
+ * and project id (the Forgejo site workflow has both); without them the build keeps
+ * its maps in dist, which is what a local build wants.
+ */
+const personalApiKey = process.env.POSTHOG_PERSONAL_API_KEY;
+const projectId = process.env.POSTHOG_PROJECT_ID;
+const uploadSourceMaps = personalApiKey && projectId
+  ? [posthog({
+    personalApiKey,
+    projectId,
+    host: process.env.VITE_POSTHOG_HOST || 'https://eu.i.posthog.com',
+    sourcemaps: { releaseName: 'age-of-emotes-web', releaseVersion: process.env.VITE_RELEASE, deleteAfterUpload: true },
+  })]
+  : [];
+
 export default defineConfig({
   // Served at strawwaffle.dev/age-of-emotes/; the API lives on its own host in production.
   base: process.env.BASE_PATH ?? '/',
-  plugins: [facingTool(), versionsTool()],
+  plugins: [facingTool(), versionsTool(), ...uploadSourceMaps],
+  build: { sourcemap: true },
   server: {
     port: 5180,
     proxy: {

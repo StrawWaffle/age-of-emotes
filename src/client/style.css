@@ -456,6 +456,10 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
   .vod-pop { font-size: 12px; width: min(270px, calc(100% - 12px)); padding: 8px 10px; }
   .vod-pop .gloss { display: none; }
 }
+.vod-turn { display: none; }
+@media (orientation: portrait) and (max-width: 760px) {
+  .vod-turn { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg); text-align: center; font-size: 18px; font-weight: 600; }
+}
 @media (prefers-reduced-motion: reduce) {
   .fig.pop, .fig.merged, .fig .float, .vod-top .stat b { animation: none !important; }
 }

@@ -149,7 +149,9 @@ export class VodScreen {
     const pop = h('div', { className: 'vod-pop', hidden: true });
     const stage = h('div', { className: 'vod-stage' }, board, canvas, result, toast, pop);
     const bar = h('div', { className: 'vod-bar' });
-    root.append(top, stage, bar);
+    // Like Super Auto Pets there is no portrait layout: an upright phone is asked to turn.
+    const turn = h('div', { className: 'vod-turn' }, h('p', {}, 'Turn your phone sideways to play.'));
+    root.append(top, stage, bar, turn);
     this.els = { top, stage, board, classes, line, shop, canvas, result, toast, pop, bar };
     // Tapping the board away from anything puts down what was picked.
     stage.addEventListener('pointerdown', (e) => {
@@ -683,32 +685,19 @@ export class VodScreen {
     this.paint(now);
   };
 
-  /** On a tall screen the lines stand one above the other: theirs on top, fronts meeting in the middle. */
-  private tall() {
-    return this.hgt > this.w * 1.15;
-  }
-
   /** Room for one fighter along its line: six a side, with a gap in the middle. */
   private slotW() {
-    return this.tall() ? Math.min(110, (this.hgt / 2 - 40) / 6) : Math.min(130, (this.w / 2 - 24) / 6);
+    return Math.min(130, (this.w / 2 - 14) / 6);
   }
 
-  /** Where each fighter of a frame stands (x, and y of the ground under it). */
+  /** Where each fighter of a frame stands (x, and y of the ground under it): yours left of the middle, front nearest it. */
   private positions(f: { lines: [FighterView[], FighterView[]] }) {
     const slotW = this.slotW();
     const out: { v: FighterView; side: 0 | 1; i: number; x: number; y: number }[] = [];
-    const tall = this.tall();
-    const ground = Math.round(this.hgt * 0.62);
+    const ground = Math.round(this.hgt * 0.58);
     f.lines.forEach((line, side) => line.forEach((v, i) => {
-      if (tall) {
-        // Yours below the middle, front at the top of your half; theirs mirrored above.
-        const off = 18 + i * slotW;
-        const y = side === 0 ? this.hgt / 2 + off + slotW * 0.62 : this.hgt / 2 - off - slotW * 0.38;
-        out.push({ v, side: side as 0 | 1, i, x: this.w / 2, y });
-      } else {
-        const off = 14 + slotW / 2 + i * slotW;
-        out.push({ v, side: side as 0 | 1, i, x: side === 0 ? this.w / 2 - off : this.w / 2 + off, y: ground });
-      }
+      const off = 8 + slotW / 2 + i * slotW;
+      out.push({ v, side: side as 0 | 1, i, x: side === 0 ? this.w / 2 - off : this.w / 2 + off, y: ground });
     }));
     return out;
   }
@@ -719,20 +708,14 @@ export class VodScreen {
     const { w, hgt } = this;
     c.fillStyle = ERA_BG[topEra(b.round)]!;
     c.fillRect(0, 0, w, hgt);
-    const tall = this.tall();
     const slotW = this.slotW();
-    const unitH = tall ? Math.max(22, Math.min(64, slotW * 0.8)) : Math.max(24, Math.min(84, slotW * 0.66, hgt * 0.2));
-    if (!tall) {
-      c.fillStyle = '#ffffff10';
-      c.fillRect(0, Math.round(hgt * 0.62) + 2, w, 2);
-      c.fillStyle = COLORS.me + '22';
-      c.fillRect(0, 0, w / 2, 3);
-      c.fillStyle = COLORS.them + '22';
-      c.fillRect(w / 2, 0, w / 2, 3);
-    } else {
-      c.fillStyle = '#ffffff10';
-      c.fillRect(0, hgt / 2, w, 2);
-    }
+    const unitH = Math.max(20, Math.min(84, slotW * 0.7, hgt * 0.2));
+    c.fillStyle = '#ffffff10';
+    c.fillRect(0, Math.round(hgt * 0.58) + 2, w, 2);
+    c.fillStyle = COLORS.me + '22';
+    c.fillRect(0, 0, w / 2, 3);
+    c.fillStyle = COLORS.them + '22';
+    c.fillRect(w / 2, 0, w / 2, 3);
 
     const f: Frame = b.res.frames[b.i]!;
     const len = (f.note || f.hits.length || f.clash ? FRAME_MS : FRAME_MS / 3) / b.speed;
@@ -750,11 +733,10 @@ export class VodScreen {
     for (const p of pos) {
       const from = b.prevX.get(p.v.id) ?? p;
       let x = from.x + (p.x - from.x) * t;
-      let ground = from.y + (p.y - from.y) * t;
+      const ground = from.y + (p.y - from.y) * t;
       // The fronts lunge at each other in a clash.
       const lunge = f.clash && p.i === 0 ? (p.side === 0 ? 1 : -1) * Math.sin(t * Math.PI) * Math.min(22, slotW * 0.3) : 0;
-      if (tall) ground -= lunge;
-      else x += lunge;
+      x += lunge;
       const acting = f.actor === p.v.id;
       const walking = t < 1 && Math.hypot(p.x - from.x, p.y - from.y) > 1;
       const hit = f.hits.find((hh) => hh.id === p.v.id);
@@ -788,8 +770,9 @@ export class VodScreen {
     c.textAlign = 'left';
     c.fillText('You', 12, hgt - 12);
     c.fillStyle = COLORS.them;
-    c.textAlign = tall ? 'left' : 'right';
-    c.fillText(b.name, tall ? 12 : w - 12, tall ? 64 : hgt - 12);
+    c.textAlign = 'right';
+    c.fillText(b.name, w - 12, hgt - 12);
+
   }
 
   private drawFighter(c: CanvasRenderingContext2D, v: FighterView, x: number, ground: number, unitH: number, side: 0 | 1, now: number, alpha: number, flash: boolean, acting = false, walking = false) {
@@ -837,8 +820,7 @@ export class VodScreen {
       }
     }
     // Attack and health under it, level and status over it.
-    // On a tall screen they go beside it, so the lines stay short.
-    const r = Math.max(8, Math.min(11, unitH * 0.19));
+    const r = Math.max(5.5, Math.min(11, unitH * 0.22, (this.slotW() - 4) / 4));
     const badge = (bx: number, by: number, text: string, color: string) => {
       c.fillStyle = color;
       c.beginPath();
@@ -851,18 +833,11 @@ export class VodScreen {
       c.fillText(text, bx, by + 1);
       c.textBaseline = 'alphabetic';
     };
-    if (this.tall()) {
-      const bx = x + Math.max(hh, 30) * 0.75 + r + 8;
-      badge(bx, ground - hh / 2, String(v.atk), COLORS.atk);
-      badge(bx + 2 * r + 2, ground - hh / 2, String(Math.max(0, v.hp)), COLORS.hp);
-    } else {
-      badge(x - r - 1, ground + r + 6, String(v.atk), COLORS.atk);
-      badge(x + r + 1, ground + r + 6, String(Math.max(0, v.hp)), COLORS.hp);
-    }
+    badge(x - r - 1, ground + r + 6, String(v.atk), COLORS.atk);
+    badge(x + r + 1, ground + r + 6, String(Math.max(0, v.hp)), COLORS.hp);
     c.font = `600 ${unitH < 36 ? 9 : 11}px Rubik, system-ui, sans-serif`;
     c.textAlign = 'center';
     let y = ground - hh - 6;
-    if (this.tall()) { c.textAlign = 'right'; x -= Math.max(hh, 30) * 0.75 + 8; y = ground - hh / 2 + 4; }
     if (v.level > 1) { c.fillStyle = COLORS.gold; c.fillText(`Lv${v.level}`, x, y); y -= 13; }
     if (v.status) { c.fillStyle = '#c9b8ff'; c.fillText(STATUS_TAG[v.status]!, x, y); }
     c.restore();
