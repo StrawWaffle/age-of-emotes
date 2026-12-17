@@ -487,16 +487,16 @@ export class VodScreen {
       c.fillStyle = side === 0 ? COLORS.me : COLORS.them;
       c.fillRect(x - hh / 3, ground - hh, hh * 0.66, hh);
     }
-    // The held item, at its back, turned toward it.
+    // The held item, in front of it at hand height, facing the same way it does.
     if (v.item) {
       const is = sprite(v.item);
       if (is?.ready) {
         const ih = 20;
         const iw = ih * is.frameW / is.h;
-        const ix = x + (side === 0 ? -1 : 1) * (Math.min(hh, 40) / 2 + iw / 2);
+        const ix = x + (side === 0 ? 1 : -1) * (Math.min(hh, 40) / 2 + iw / 4);
         c.save();
-        c.translate(ix, ground - 4);
-        if (mirrorFor(v.item, side === 0, is)) c.scale(-1, 1);
+        c.translate(ix, ground - hh * 0.25);
+        if (mirrorFor(v.item, side === 1, is)) c.scale(-1, 1);
         c.drawImage(is.img, 0, 0, is.frameW, is.h, -iw / 2, -ih, iw, ih);
         c.restore();
       }
