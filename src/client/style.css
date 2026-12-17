@@ -1078,19 +1078,30 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 /* Toys on the shop page (deskToys in vod.ts): a die and a ballpoint, top right of the page. */
 .vod-toys { position: absolute; top: 56px; right: 40px; display: flex; align-items: center; gap: 22px; z-index: 1; }
 .vod-toys .toy { padding: 0; min-height: 0; border: 0; background: none; box-shadow: none; cursor: pointer; }
-.vod-toys .toy-die {
-  width: 38px; height: 38px; padding: 6px; box-sizing: border-box; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center;
-  background: var(--card); border: 2.5px solid var(--ink); border-radius: 8px; box-shadow: 2px 3px 0 var(--shadow); transform: rotate(-8deg);
+.vod-toys .toy-die { position: relative; width: 36px; height: 36px; }
+.vod-toys .toy-die .cube { position: absolute; inset: 0; display: block; transform: rotate(-8deg); }
+.vod-toys .toy-die svg { display: block; filter: drop-shadow(2px 3px 0 var(--shadow)); }
+.vod-toys .toy-die .face { fill: var(--card); stroke: var(--ink); stroke-width: 2.5; }
+.vod-toys .toy-die circle { fill: none; }
+.vod-toys .toy-die circle.on { fill: var(--ink); }
+/* The shadow stays on the desk and shrinks while the die is in the air. */
+.vod-toys .toy-die .ground { position: absolute; left: 4px; right: 4px; bottom: -5px; height: 6px; border-radius: 50%; background: var(--shadow); opacity: 0; }
+/* Tossed up a little, two turns in the air, a small bounce, back where it was. */
+.vod-toys .toy-die.tumble .cube { animation: die-toss 640ms linear; }
+.vod-toys .toy-die.tumble .ground { animation: die-ground 640ms linear; }
+@keyframes die-toss {
+  0% { transform: translate(0, 0) rotate(-8deg); animation-timing-function: cubic-bezier(.3, .6, .5, 1); }
+  32% { transform: translate(-6px, -30px) rotate(-150deg); animation-timing-function: cubic-bezier(.5, 0, .8, .4); }
+  60% { transform: translate(-2px, 0) rotate(-338deg) scale(1.04, .94); animation-timing-function: ease-out; }
+  74% { transform: translate(-1px, -6px) rotate(-360deg); animation-timing-function: ease-in; }
+  86% { transform: translate(0, 0) rotate(-366deg) scale(1.02, .97); animation-timing-function: ease-out; }
+  100% { transform: translate(0, 0) rotate(-368deg); }
 }
-.vod-toys .toy-die i { width: 5px; height: 5px; border-radius: 50%; }
-.vod-toys .toy-die i.on { background: var(--ink); }
-.vod-toys .toy-die.tumble { animation: die-tumble 520ms cubic-bezier(.2, .7, .3, 1); }
-@keyframes die-tumble {
-  0% { transform: rotate(-8deg) translate(0, 0); }
-  30% { transform: rotate(160deg) translate(-26px, -10px); }
-  60% { transform: rotate(300deg) translate(-8px, 2px); }
-  80% { transform: rotate(342deg) translate(-3px, 0); }
-  100% { transform: rotate(352deg) translate(0, 0); }
+@keyframes die-ground {
+  0%, 100% { opacity: 0; transform: none; }
+  10% { opacity: .5; transform: scaleX(.9); }
+  32% { opacity: .25; transform: scaleX(.55); }
+  60%, 86% { opacity: .5; transform: scaleX(1); }
 }
 .vod-toys .toy-pen { transform: rotate(-24deg); }
 .vod-toys .toy-pen svg { display: block; overflow: visible; }
@@ -1102,7 +1113,9 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .vod-toys .toy-pen.out .button { transform: translateX(-4px); }
 .vod-toys .toy-pen.spin { animation: pen-spin 700ms ease-in-out; }
 @keyframes pen-spin { from { transform: rotate(-24deg); } to { transform: rotate(336deg); } }
-.vod-toys .toy:hover { filter: brightness(1.05); }
+.vod .vod-toys .toy:hover:not(:disabled) { background: none; border: 0; filter: brightness(1.05); }
+.vod .vod-toys .toy-die:active:not(:disabled) { transform: none; }
+.vod .vod-toys .toy-pen:active:not(:disabled) { transform: rotate(-24deg); }
 @media (max-height: 620px), (max-width: 760px) { .vod-toys { display: none; } }
 
 /* ---- Player cards (src/client/card.ts): your own across from the opponent's, and the backgrounds. */

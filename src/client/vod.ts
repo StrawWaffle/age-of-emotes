@@ -2837,24 +2837,45 @@ function gainText(a: number, hp: number) {
  * game, so they're left out of the keyboard order and hidden from screen readers.
  */
 function deskToys() {
+  // Pips on a 3x3 grid, drawn in an SVG so they sit exactly where a die has them.
   const PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+  const SVG = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 36 36');
+  svg.setAttribute('width', '36');
+  svg.setAttribute('height', '36');
+  svg.innerHTML = '<rect class="face" x="1.5" y="1.5" width="33" height="33" rx="7"/>';
+  const pips = Array.from({ length: 9 }, (_, k) => {
+    const c = document.createElementNS(SVG, 'circle');
+    c.setAttribute('cx', String(9.5 + (k % 3) * 8.5));
+    c.setAttribute('cy', String(9.5 + Math.floor(k / 3) * 8.5));
+    c.setAttribute('r', '3');
+    svg.append(c);
+    return c;
+  });
+  let shown = 5;
   const face = (n: number) => {
-    die.replaceChildren(...Array.from({ length: 9 }, (_, k) => h('i', { className: PIPS[n - 1]!.includes(k) ? 'on' : '' })));
+    shown = n;
+    pips.forEach((c, k) => c.classList.toggle('on', PIPS[n - 1]!.includes(k)));
   };
-  const die = h('button', { type: 'button', className: 'toy toy-die', tabIndex: -1 });
   face(5);
-  let rolling = 0;
+  const cube = h('span', { className: 'cube' });
+  cube.append(svg);
+  const die = h('button', { type: 'button', className: 'toy toy-die', tabIndex: -1 }, h('span', { className: 'ground' }), cube);
+  // A new face each time, never the one it shows now, so a roll always reads as one.
+  const another = () => { let n = shown; while (n === shown) n = 1 + Math.floor(Math.random() * 6); return n; };
+  let rolling = false;
   die.addEventListener('click', () => {
     if (rolling) return;
     audio.sfx('dice', { pan: 0.6 });
-    const calm = reducedMotion();
-    if (!calm) replay(die, 'tumble');
-    let k = 0;
-    const n = calm ? 1 : 6;
-    rolling = window.setInterval(() => {
-      face(1 + Math.floor(Math.random() * 6));
-      if (++k >= n) { clearInterval(rolling); rolling = 0; }
-    }, 80);
+    if (reducedMotion()) { face(another()); return; }
+    rolling = true;
+    replay(die, 'tumble');
+    // Faces flip while it is in the air and the last one shows as it lands.
+    const flips = [90, 180, 270];
+    for (const t of flips) window.setTimeout(() => face(another()), t);
+    window.setTimeout(() => { face(another()); }, 380);
+    die.addEventListener('animationend', () => { rolling = false; }, { once: true });
   });
   const pen = h('button', { type: 'button', className: 'toy toy-pen', tabIndex: -1 });
   pen.innerHTML = `<svg viewBox="0 0 120 24" width="120" height="24" aria-hidden="true">
