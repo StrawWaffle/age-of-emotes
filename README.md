@@ -206,7 +206,7 @@ game, and a background from a fixed list; there are no uploads. Signed in, it's 
 destiny.gg profile with those picks, saved on the server and shown to whoever meets your
 line; signed out it stays in the browser. Each run has a **team name** of two words from
 the lists in `src/sim/run-names.ts`, picked like in Super Auto Pets: the first End turn of a
-run asks for it, with the seed's pick as a suggestion, and it stays for the run (the
+run offers three words for each half (the seed's pick among them, no reroll), and the name stays for the run (the
 `name` action, sent with the turn like any other move).
 
 Before the first blow the lines stop for the **lineup**: both cards in full with the team
@@ -257,7 +257,7 @@ from the cache; sound isn't cached). The icon is GRUG for now.
 - Voice lines: `audio/voice/<id>.mp3` plays when the file exists and is skipped
   when it doesn't. Ids and lines are in `content/voice-lines.md`; `src/client/cues.ts`
   says when each one plays.
-- Mute (M) and the music and effects volumes are kept in localStorage.
+- Mute (M) and the music, effects and voice volumes are kept in localStorage. The shop and the battle have a Sound button for them.
 
 ## How it's built
 

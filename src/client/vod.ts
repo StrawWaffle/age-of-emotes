@@ -25,13 +25,13 @@ import { cssMotion } from './emote-motion';
 import { frameX, idleFrameX, preload, sprite, type Sprite } from './sprites';
 import { mirrorFor } from './facing';
 import { CSS_IDLE, WALK_FRAMES } from './visuals';
-import { audio, ERA_TRACKS } from './audio';
+import { audio, audioControls, ERA_TRACKS } from './audio';
 import { reportError } from './errors';
 import { openFeedback, paperDialog } from './dialogs';
 import { update } from './update';
 import { pendingFor, playTurn, savePending, shareBattle, startOnlineRun, VodApiError, type DailyPlace, type OnlineRun, type TurnReply } from './vod-online';
 import { dailySeed } from '../sim/daily';
-import { nameIndex, RUN_FIRST, RUN_SECOND, seedName } from '../sim/run-names';
+import { nameIndex, nameText, RUN_FIRST, RUN_SECOND, seedName } from '../sim/run-names';
 import { myCard, myProfile } from './card';
 import { offlineLink, onlineLink, type Replay } from './replay';
 import { openCompendium } from './compendium';
@@ -251,7 +251,9 @@ export class VodScreen {
     if (e.key === 'r') this.act({ t: 'roll' });
     else if (e.key === 'f' && p && p.k !== 'slot') this.drop(p, { k: 'freeze' });
     else if (e.key === 's' && p?.k === 'slot') this.drop(p, { k: 'sell' });
-    else if (e.key === 'Enter') this.fight();
+    // preventDefault: the name dialog focuses its Fight! button, and the rest of this key
+    // press would click it.
+    else if (e.key === 'Enter') { e.preventDefault(); this.fight(); }
     else if (e.key === 'Escape') this.select(null);
     else if (e.key === 'c') openCompendium();
   };
@@ -980,29 +982,53 @@ export class VodScreen {
    * seed to start), or a shuffle. Sent with the turn's moves. Closing it stays in the shop.
    */
   private nameTeam() {
+    // Like Super Auto Pets: three words offered for each half, not the whole list, and no
+    // reroll. The seed's own name is in the offer and picked to start with.
+    const OFFER = 3;
     const [a0, b0] = this.run.name ?? seedName(this.run.seed);
-    const sel = (words: readonly string[], at: number, label: string) => {
-      const s = document.createElement('select');
-      words.forEach((w, i) => s.append(new Option(w, String(i), false, i === at)));
-      s.setAttribute('aria-label', label);
-      return s;
+    const draw = (count: number, keep: number) => {
+      const out = [keep];
+      while (out.length < OFFER) {
+        const i = Math.floor(Math.random() * count);
+        if (!out.includes(i)) out.push(i);
+      }
+      return out.sort(() => Math.random() - 0.5);
     };
-    const first = sel(RUN_FIRST, a0, 'First word');
-    const second = sel(RUN_SECOND, b0, 'Second word');
-    const shuffle = h('button', { type: 'button', textContent: 'Shuffle' });
-    shuffle.onclick = () => {
-      first.value = String(Math.floor(Math.random() * RUN_FIRST.length));
-      second.value = String(Math.floor(Math.random() * RUN_SECOND.length));
+    let chosen: [number, number] = [a0, b0];
+    const pickers = [h('div', { className: 'words' }), h('div', { className: 'words' })] as const;
+    pickers[0].setAttribute('role', 'group'); pickers[0].setAttribute('aria-label', 'First word');
+    pickers[1].setAttribute('role', 'group'); pickers[1].setAttribute('aria-label', 'Second word');
+    const preview = h('p', { className: 'name-preview' });
+    const show = () => { preview.textContent = nameText(chosen); };
+    const fill = (half: 0 | 1, offer: number[]) => {
+      const words = half === 0 ? RUN_FIRST : RUN_SECOND;
+      pickers[half].replaceChildren(...offer.map((i) => {
+        const b = h('button', { type: 'button', className: 'word', textContent: words[i]! });
+        b.setAttribute('aria-pressed', String(i === chosen[half]));
+        b.onclick = () => {
+          chosen[half] = i;
+          for (const x of pickers[half].children) x.setAttribute('aria-pressed', String(x === b));
+          show();
+        };
+        return b;
+      }));
     };
+    fill(0, draw(RUN_FIRST.length, a0));
+    fill(1, draw(RUN_SECOND.length, b0));
+    show();
     const save = h('button', { type: 'submit', className: 'primary', textContent: 'Fight!' });
     const form = document.createElement('form');
     form.className = 'rename';
     const row = (...kids: HTMLElement[]) => { const r = document.createElement('div'); r.className = 'row'; r.append(...kids); return r; };
-    form.append(row(first, second), row(shuffle, save), h('p', { className: 'small' }, 'It stays for the whole run. Players who meet your line see it on your card.'));
+    form.append(preview, pickers[0], pickers[1], row(save), h('p', { className: 'small' }, 'It stays for the whole run. Players who meet your line see it on your card.'));
     const d = paperDialog('Name your team', form);
+    // Enter fights straight away, as it does from the shop, even with a word just clicked
+    // (Space still picks a word from the keyboard).
+    save.focus();
+    form.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); } });
     form.onsubmit = (e) => {
       e.preventDefault();
-      const a: VodAction = { t: 'name', a: Number(first.value), b: Number(second.value) };
+      const a: VodAction = { t: 'name', a: chosen[0], b: chosen[1] };
       d.close();
       if (vodApply(this.run, a)) return;
       this.online?.log.push(a);
@@ -1240,6 +1266,7 @@ export class VodScreen {
       ...(watching ? [] : [stat('gold', 'Gold', `${shown.gold}`, `${shown.gold} gold`, TIPS.gold)]),
       // The team's name, once it's been picked before the first battle.
       ...(watching || !run.name ? [] : [h('span', { className: 'team-name' }, runName(run))]),
+      h('button', { type: 'button', className: 'sound', textContent: 'Sound', title: 'Sound on or off and the volumes (M mutes)', onclick: () => openSound() }),
     );
 
     if (!watching) this.drawBoard();
@@ -2836,6 +2863,13 @@ function gainText(a: number, hp: number) {
  * a Hearthstone board: a die to roll and a ballpoint to click. They do nothing to the
  * game, so they're left out of the keyboard order and hidden from screen readers.
  */
+/** The volumes, from the shop or a battle. One set of controls, made once and reused. */
+let soundPanel: HTMLElement | null = null;
+function openSound() {
+  soundPanel ??= audioControls();
+  paperDialog('Sound', soundPanel).classList.add('sound-dialog');
+}
+
 function deskToys() {
   // Pips on a 3x3 grid, drawn in an SVG so they sit exactly where a die has them.
   const PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];

@@ -8,7 +8,7 @@
  * - Effects are made in code with Web Audio: no files to download.
  * - Voice lines play public/audio/voice/<id>.mp3 when that file exists and stay silent
  *   when it doesn't (lines are rendered one by one, after the owner approves them).
- * - Mute and the two volumes are kept in localStorage.
+ * - Mute and the three volumes (music, effects, voice) are kept in localStorage.
  */
 
 export type Track = 'menu' | 'ancient' | 'igor' | 'cyver' | 'prsek';
@@ -25,9 +25,9 @@ export type Sfx =
 /** Every effect, for the dev sound board (sfx.html). */
 export const SFX_NAMES: Sfx[] = ['hit', 'heavy', 'throw', 'shot', 'death', 'buy', 'slide', 'roll', 'sell', 'coin', 'merge', 'levelUp', 'pen', 'trigger', 'penClick', 'dice', 'deny', 'train', 'baseHit', 'turret', 'taunt', 'ageUp', 'victory', 'defeat'];
 
-type Settings = { muted: boolean; music: number; sfx: number };
+type Settings = { muted: boolean; music: number; sfx: number; voice: number };
 const KEY = 'aoe.audio';
-const DEFAULTS: Settings = { muted: false, music: 0.5, sfx: 0.7 };
+const DEFAULTS: Settings = { muted: false, music: 0.5, sfx: 0.7, voice: 0.7 };
 const FADE_S = 1.6;
 
 function load(): Settings {
@@ -36,7 +36,9 @@ function load(): Settings {
     if (!raw) return { ...DEFAULTS };
     const v = JSON.parse(raw) as Partial<Settings>;
     const vol = (x: unknown, d: number) => (typeof x === 'number' && x >= 0 && x <= 1 ? x : d);
-    return { muted: v.muted === true, music: vol(v.music, DEFAULTS.music), sfx: vol(v.sfx, DEFAULTS.sfx) };
+    const sfx = vol(v.sfx, DEFAULTS.sfx);
+    // The voice used to follow the effects slider: a saved setting from then keeps its level.
+    return { muted: v.muted === true, music: vol(v.music, DEFAULTS.music), sfx, voice: vol(v.voice, sfx) };
   } catch {
     return { ...DEFAULTS };
   }
@@ -145,7 +147,7 @@ class AudioSystem {
     this.master.gain.setTargetAtTime(s.muted ? 0 : 1, t, 0.03);
     this.musicBus.gain.setTargetAtTime(s.music * s.music, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(s.sfx * s.sfx, t, 0.03);
-    this.voiceBus.gain.setTargetAtTime(Math.min(1, s.sfx * s.sfx * 1.3), t, 0.03);
+    this.voiceBus.gain.setTargetAtTime(Math.min(1, s.voice * s.voice * 1.3), t, 0.03);
   }
 
   // ---- music ---------------------------------------------------------------------
@@ -722,7 +724,7 @@ export const audio = new AudioSystem();
 export function eraTrack(age: number): Track { return ERA_TRACKS[Math.max(0, Math.min(ERA_TRACKS.length - 1, age))]!; }
 
 /**
- * Mute button and the two volume sliders, for the menu and the top bar. Returns the
+ * Mute button and the volume sliders (music, effects, voice), for the menu and the top bars. Returns the
  * element; it keeps itself in step with the settings. M toggles mute anywhere.
  */
 export function audioControls(): HTMLElement {
@@ -731,7 +733,7 @@ export function audioControls(): HTMLElement {
   const mute = document.createElement('button');
   mute.type = 'button';
   mute.title = 'Sound on or off (M)';
-  const slider = (label: string, key: 'music' | 'sfx') => {
+  const slider = (label: string, key: 'music' | 'sfx' | 'voice') => {
     const l = document.createElement('label');
     l.className = 'vol';
     const input = document.createElement('input');
@@ -746,17 +748,19 @@ export function audioControls(): HTMLElement {
   };
   const m = slider('Music', 'music');
   const s = slider('Effects', 'sfx');
+  const v = slider('Voice', 'voice');
   const sync = () => {
     const st = audio.settings;
     mute.textContent = st.muted ? 'Sound off' : 'Sound on';
     mute.setAttribute('aria-pressed', String(!st.muted));
     m.input.value = String(Math.round(st.music * 100));
     s.input.value = String(Math.round(st.sfx * 100));
+    v.input.value = String(Math.round(st.voice * 100));
   };
   mute.addEventListener('click', () => audio.toggleMute());
   audio.onChange(sync);
   sync();
-  wrap.append(mute, m.l, s.l);
+  wrap.append(mute, m.l, s.l, v.l);
   return wrap;
 }
 
