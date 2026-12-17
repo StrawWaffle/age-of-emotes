@@ -1492,7 +1492,7 @@
   },
   {
    "emote": "ChokeDank",
-   "inGame": false,
+   "inGame": true,
    "ref": "6683a32b46d81",
    "team": "pepe",
    "pictures": [
@@ -2893,7 +2893,7 @@
   },
   {
    "emote": "diNOWAY",
-   "inGame": false,
+   "inGame": true,
    "ref": "69d070bac8b37",
    "team": "yee",
    "pictures": [
@@ -3567,7 +3567,7 @@
   },
   {
    "emote": "FeelsPeekMan",
-   "inGame": false,
+   "inGame": true,
    "ref": "665add4b94f5c",
    "team": "yee",
    "pictures": [
@@ -4387,7 +4387,7 @@
   },
   {
    "emote": "guh",
-   "inGame": false,
+   "inGame": true,
    "ref": "660ab1a309753",
    "team": "pepe",
    "pictures": [
@@ -5184,7 +5184,7 @@
   },
   {
    "emote": "KYEK",
-   "inGame": false,
+   "inGame": true,
    "ref": "66abf45ae828b",
    "team": "yee",
    "pictures": [
@@ -7773,7 +7773,7 @@
   },
   {
    "emote": "peepoHug",
-   "inGame": false,
+   "inGame": true,
    "ref": "68b20863950b7",
    "team": "pepe",
    "pictures": [
@@ -8310,7 +8310,7 @@
   },
   {
    "emote": "PepoTurtle",
-   "inGame": false,
+   "inGame": true,
    "ref": "6abe6d933aa07",
    "team": "pepe",
    "pictures": [
@@ -8746,7 +8746,7 @@
   },
   {
    "emote": "REE",
-   "inGame": false,
+   "inGame": true,
    "ref": "5c2bbd7a53a86",
    "team": "pepe",
    "pictures": [
@@ -9277,7 +9277,7 @@
   },
   {
    "emote": "Smadge",
-   "inGame": false,
+   "inGame": true,
    "ref": "690b5b8d14db3",
    "team": "pepe",
    "pictures": [
@@ -9335,7 +9335,7 @@
   },
   {
    "emote": "smolguh",
-   "inGame": false,
+   "inGame": true,
    "ref": "690585b25b77c",
    "team": "pepe",
    "pictures": [
@@ -9726,7 +9726,7 @@
   },
   {
    "emote": "Susge",
-   "inGame": false,
+   "inGame": true,
    "ref": "673f133ce53ff",
    "team": "pepe",
    "pictures": [
@@ -9849,7 +9849,7 @@
   },
   {
    "emote": "TeddYEE",
-   "inGame": false,
+   "inGame": true,
    "ref": "665b77f9cb5a6",
    "team": "yee",
    "pictures": [
@@ -10924,7 +10924,7 @@
   },
   {
    "emote": "YAM",
-   "inGame": false,
+   "inGame": true,
    "ref": "665ade4b0a54f",
    "team": "yee",
    "pictures": [
@@ -10997,7 +10997,7 @@
   },
   {
    "emote": "YEEHAW",
-   "inGame": false,
+   "inGame": true,
    "ref": "5dbc2978ba71b",
    "team": "yee",
    "pictures": [
@@ -11019,7 +11019,7 @@
   },
   {
    "emote": "YeeLaugh",
-   "inGame": false,
+   "inGame": true,
    "ref": "5f80473a678f3",
    "team": "yee",
    "pictures": [

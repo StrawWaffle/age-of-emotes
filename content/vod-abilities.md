@@ -51,8 +51,8 @@ bonuses come at fewer emotes and are bigger.
 
 ## Roster
 
-The 36 Live units stay. Added for the classes: 8 Yee and 11 Pepe emotes (all still on
-destiny.gg, ordered by chat use). That makes 55. Live itself is unchanged.
+The 36 Live units stay. Added for the classes: 8 Yee and 12 Pepe emotes (all still on
+destiny.gg, ordered by chat use). That makes 56. Live itself is unchanged.
 
 Ability levels read L1/L2/L3.
 
@@ -113,6 +113,7 @@ Ability levels read L1/L2/L3.
 | Smadge | melee | Pepe | A friend faints: +1/+1 (L2 +2/+2, L3 +3/+3). |
 | Susge | ranged | Pepe | Start of battle: 2/4/6 damage to the enemy with the most attack. |
 | guh | tank | Pepe | Faint: every Pepe friend +1/+2/+3 health. |
+| ChokeDank | melee | Pepe | Its hits also take 1/2/3 attack off whatever it hits, for the battle (double on a Yee). |
 
 ### PRSEK (from round 7)
 
@@ -152,13 +153,14 @@ one replaces the old.
 Named pairs with items: SOY holding Clap gets both effects twice; SMASHit holding
 Chatting attacks first in every clash. GIGACHAD doubles any item.
 
-Looking and ChokeDank are hands too, but they are Pepe emotes; leave them out, or make
-them Pepe-only items (+1/+1, only on a Pepe)?
+ChokeDank is its own emote, not an item, and Looking is not a hand (owner, 17 Dec).
 
 ## Open questions
 
-1. The 19 added emotes need their holiday pictures sorted in the versions tool
-   (`/versions.html`, "only unsorted"), as you did for the game emotes.
-2. Yee has nothing in the PRSEK era. Fine as flavour (Yee stays strong through its
-   bigger bonuses), or should a later Yee emote be pulled forward?
-3. Lanes go away in this design. Keep one-lane only?
+1. Done 17 Dec: the owner sorted the added emotes' holiday pictures. "Own" (not a
+   variant): ChokeDank, FeelsPeekMan, guh, peepoHug and YEE Halloween, PepoTurtle Pride,
+   REE Christmas. YeeLaugh's holiday pictures face the other way (handled in facing.ts).
+2. The added emotes still need their facing picked in the facing tool once they're in.
+
+Settled (owner, 17 Dec): Yee having nothing in the PRSEK era is fine. One lane only, at
+least for now.

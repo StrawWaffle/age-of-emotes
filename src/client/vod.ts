@@ -404,7 +404,7 @@ export class VodScreen {
         const j = TREMBLE.has(f.emote) ? tremble(now, f.id, hh) : { dx: 0, dy: 0, rot: 0 };
         c.translate(x + lunge + j.dx, base + j.dy);
         if (j.rot) c.rotate(j.rot);
-        if (mirrorFor(f.emote, f.side === 1)) c.scale(-1, 1);
+        if (mirrorFor(f.emote, f.side === 1, s)) c.scale(-1, 1);
         c.drawImage(s.img, fx, 0, s.frameW, s.h, -ww / 2, -hh, ww, hh);
         if (now - hitAt < 90) {
           c.globalCompositeOperation = 'lighter';

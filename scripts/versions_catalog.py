@@ -88,6 +88,13 @@ def main():
     sort = json.loads((GATE / "yee-pepe-sort.json").read_text(encoding="utf8"))
     sprites = json.loads((ROOT / "src" / "client" / "sprites.generated.json").read_text(encoding="utf8"))
     in_game = set(sprites)
+    # Emotes in the VOD draft (content/vod-abilities.md tables) count as the game's too.
+    draft = ROOT / "content" / "vod-abilities.md"
+    if draft.exists():
+        for line in draft.read_text(encoding="utf8").splitlines():
+            m = re.match(r"\| (\w+) \| (?:melee|ranged|tank) \|", line)
+            if m:
+                in_game.add(m.group(1))
     files = {p.stem: p for p in (HIST / "img" / "emotes").iterdir()}
     widths = frame_widths()
     THUMBS.mkdir(parents=True, exist_ok=True)
