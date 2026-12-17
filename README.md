@@ -104,7 +104,7 @@ more from seed to seed. `runBattle(a, b, seed, false)` skips the frames for this
 to what it's about (buy, the front, roll/freeze/sell, End turn, then merging in round 2).
 A tip moves on when you do the thing or press Got it; Skip tips ends them.
 
-**Feedback** (menu footer and the result card): bug reports and emote ideas go to
+**Feedback** (menu footer and the bar on the battle result): bug reports and emote ideas go to
 `POST /api/feedback` (`server/feedback.ts`; 8 an hour per address in memory, 30 a day
 per account). **Admin pages** at `https://age-of-emotes-api.strawwaffle.dev/api/admin`
 (`server/admin.ts`): the feedback (with Delete) and **VOD balance**, the win rate of lines
@@ -121,7 +121,7 @@ Sell or Freeze; or tap a thing and then where it goes. Hover, or a long press on
 shows a card with the ability, what its keywords mean and the level. Like Super Auto
 Pets there is no portrait layout: an upright phone is asked to turn sideways, and on
 Android the run goes fullscreen in landscape. Keys: R roll, F freeze, S
-sell, Enter end turn, Space skip the battle.
+sell, Enter end turn, Space skip the battle, P pause it.
 
 The look is an MS Paint meme on ruled paper (owner's pick of four drafts, 17 Dec):
 marker-outlined cards, a sticky-note shop, words in Patrick Hand. Numbers stay in heavy
@@ -138,13 +138,28 @@ The menu is on the same paper; on a phone held sideways it splits into two colum
 nothing scrolls. Sign-in is in the menu again (it was inside the hidden Live card), for
 the coming tournaments and profiles; with Live off it opens no match connection.
 
-The battle plays out on a canvas: the lines walk in, a banner names the round and each
-turn, fronts lunge and clash, thrown things fly, speech bubbles say what an ability did,
-and the knocked-out fly off under a scrawled "KO!" ("double KO!" when one emote takes
-out a second). The blow that settles the battle plays slower with the camera leaning in.
-CPU opponents get the last word on their card, the result card has Replay, and the
-battle speed is remembered (`aoe.vod-speed`). The opponent's card sits in the corner like a destiny.gg
-profile (tier, team, member since, bio, signature). CPU opponents have made-up profiles
+The battle plays out on a canvas (17 Dec rework after the UI review): the shop slides
+off as the lines walk in, each side on its own highlighter wash (green yours, red
+theirs) with a torn seam and a scribbled VS between, "you" and the opponent at the outer
+ends. Slots are sized by the longest line in that battle, so small lines get big
+emotes; every emote has an ink outline so pale and dark ones show on either paper.
+A banner names the round and each turn. An ability puts a word or two on a sticker over
+whoever did it ("Throws 4", "+1 health") and the full sentence in the log line in the
+bottom bar, which stays until the next thing happens; both lines' class bonuses show in
+one beat. Fronts wind up, lunge and clash: a 70 ms hit-stop, squash, impact lines, the
+loser knocked back, damage on a torn red starburst, hits tinted red. Shots are paper
+balls or ink blots (Klappa still throws the mascot). The knocked-out are thrown off the
+page edge and leave a red X. The blow that settles it plays slower with the camera
+leaning in; a win hops and throws ink stars, a loss sways. Frames take 450 ms for an
+ability and 600 ms for a clash at 1×, the tail 900 ms. Speed is three buttons (1×, 2×,
+4×, remembered in `aoe.vod-speed`) with pause beside them; tapping the field pauses
+too. Skip sits on the left, away from End turn, and ignores presses for 600 ms. Under
+reduced motion there is no shake or zoom. The result is a banner across the top (a life
+crossed out, or a tally stroke added) with Replay and Continue in the bar where End
+turn was, and Feedback at its left. During the fight the top bar drops gold and "?".
+The opponent's card sits in the corner like a destiny.gg
+profile (tier, team, member since, bio, signature) during the walk-in, then folds to a
+name tag; a CPU opponent gets a short last word on it. CPU opponents have made-up profiles
 with names that can't be destiny.gg names and no link; a real player's card links to
 their destiny.gg page in a new tab. `server/dgg-profile.ts`
 reads those pages the way dgg-awards does, and passes on no photo or other markup.

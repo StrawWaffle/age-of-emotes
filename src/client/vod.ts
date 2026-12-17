@@ -20,7 +20,7 @@ import {
 import { ITEMS, VOD_ROSTER, vodDef, type ItemId } from '../sim/vod-roster';
 import type { Holiday } from '../sim/schema';
 import { emoteIcon } from './hud';
-import { frameX, preload, sprite } from './sprites';
+import { frameX, preload, sprite, type Sprite } from './sprites';
 import { mirrorFor } from './facing';
 import { themeButton } from './theme';
 import { TREMBLE, tremble, WALK_FRAMES } from './visuals';
@@ -51,8 +51,14 @@ function readPalette() {
 const HAND = '"Patrick Hand", "Segoe Print", "Comic Sans MS", cursive';
 const NUM = 'Rubik, system-ui, sans-serif';
 const STATUS_TAG: Record<string, string> = { muted: 'Muted', jaq: "JAQ'd", sus: 'Sus', cooked: 'Cooked' };
-/** The lines walking in before a battle, at 1×. */
-const INTRO_MS = 1300;
+/** The lines walking in before a battle, at 1×, while the shop slides away. */
+const INTRO_MS = 750;
+/** Skip and Continue ignore presses this soon after they appear, so a double tap on End turn doesn't throw the fight away. */
+const SKIP_GUARD_MS = 600;
+const CONTINUE_GUARD_MS = 450;
+/** How long a hit holds still on contact, in real ms. */
+const HIT_STOP_MS = 70;
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 /** A press this long without moving shows the card (touch has no hover). */
 const LONG_PRESS_MS = 420;
 /** Moving this far turns a press into a drag. */
@@ -106,18 +112,45 @@ type Watching = {
   res: BattleResult; result: RoundResult; name: string; profile: VodProfile; round: number;
   /** Lives, wins and gold from before the round, so the top bar doesn't give the result away. */
   before: { lives: number; wins: number; gold: number };
-  i: number; t0: number; speed: number; prevX: Map<number, { x: number; y: number }>;
-  /** When the walk-in ends; the first frame starts then. */
-  introEnd: number;
-  /** Whether this frame's hits have landed yet, when the last one shook the board, and sparks in the air. */
-  impacted: boolean; shakeAt: number; parts: Particle[];
+  speed: number;
+  /**
+   * Battle time in ms at 1×, from the start of the walk-in. It runs only while playing
+   * (not paused, not in a hit-stop), so speed changes and pauses never jump.
+   */
+  vt: number;
+  /** Real time of the last tick. */
+  last: number;
+  paused: boolean;
+  /** Real time until which battle time holds still (the hit-stop). */
+  holdUntil: number;
+  /** Real time the board last shook. */
+  shakeAt: number;
+  /** Real time before which Skip (or Continue, on the result) is ignored. */
+  armedAt: number;
+  /** When each frame starts, in battle time; starts[n] is the end of the last one. */
+  starts: number[];
+  /** Frames shown together with the next one (both lines' class bonuses), so they take no time of their own. */
+  fold: boolean[];
+  /** The longest line in this battle, which sizes the slots. */
+  longest: number;
+  /** The frame showing, and whether its hits have landed yet. */
+  i: number; impacted: boolean;
+  /** Ink in the air: impact lines, splats, damage stickers, the knocked out flying off, X marks. */
+  fx: Fx[];
   /** Knock-outs by the frame they show in: who fell, and how many the one who did it has by then. */
   kos: Map<number, { id: number; combo: number }[]>;
   /** The frame with the blow that settles the battle, played slower and closer. */
   finisher: number;
 };
 const SPEED_KEY = 'aoe.vod-speed';
-type Particle = { x: number; y: number; vx: number; vy: number; t0: number; life: number; color: string; r: number };
+/** Battle effects that outlive their frame. Times are battle time. */
+type Fx =
+  | { k: 'lines'; x: number; y: number; t0: number; size: number }
+  | { k: 'splat'; x: number; y: number; t0: number; size: number; seed: number; color: string }
+  | { k: 'dmg'; x: number; y: number; t0: number; size: number; text: string; blocked: boolean; seed: number }
+  | { k: 'fly'; v: FighterView; side: 0 | 1; x: number; y: number; t0: number }
+  | { k: 'x'; x: number; y: number; t0: number; size: number; combo: number }
+  | { k: 'star'; x: number; y: number; t0: number; size: number; vx: number; vy: number; color: string };
 type Press = {
   src: Src; el: HTMLElement; id: number; x0: number; y0: number;
   ghost: HTMLElement | null; timer: number; long: boolean; over: HTMLElement | null;
@@ -146,6 +179,9 @@ export class VodScreen {
   private coachEl = h('div', { className: 'vod-coach', hidden: true });
   /** Waiting on the server for the opponent and the battle. */
   private busy = false;
+  /** The battle's one-line log in the bottom bar: the whole sentence for what just happened. */
+  private logEl = h('p', { className: 'vod-log' });
+  private boardTimer = 0;
   private els: {
     top: HTMLElement; stage: HTMLElement; board: HTMLElement; classes: HTMLElement; line: HTMLElement; shop: HTMLElement;
     canvas: HTMLCanvasElement; foe: HTMLElement; result: HTMLElement; toast: HTMLElement; pop: HTMLElement; bar: HTMLElement;
@@ -160,11 +196,12 @@ export class VodScreen {
   private keyHandler = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (this.phase === 'battle') {
-      if (e.key === ' ' || e.key === 'Escape') { e.preventDefault(); this.endBattle(); }
+      if (e.key === ' ' || e.key === 'Escape') { e.preventDefault(); this.skip(); }
+      else if (e.key === 'p' || e.key === 'k') this.togglePause();
       return;
     }
     if (this.phase === 'result') {
-      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); this.continueRun(); }
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); this.leaveResult(); }
       return;
     }
     const p = this.pick;
@@ -193,7 +230,10 @@ export class VodScreen {
       h('div', { className: 'vod-linewrap' }, classes, line),
       h('div', { className: 'vod-shopwrap' }, tipped(h('button', { type: 'button', className: 'label' }, 'Shop'), TIPS.shop), shop));
     const canvas = h('canvas', { className: 'vod-field' });
-    canvas.setAttribute('aria-label', 'The battle');
+    canvas.setAttribute('aria-label', 'The battle. Tap to pause or go on.');
+    // Tap the field to hold the battle, again to go on.
+    canvas.addEventListener('pointerdown', (e) => { if (this.phase === 'battle' && e.button <= 0) { e.preventDefault(); this.togglePause(); } });
+    this.logEl.setAttribute('aria-live', 'polite');
     const result = h('div', { className: 'vod-result', hidden: true });
     result.setAttribute('role', 'status');
     const toast = h('p', { className: 'vod-toast' });
@@ -384,14 +424,49 @@ export class VodScreen {
     this.persist();
     const speed = this.battle?.speed ?? savedSpeed();
     const now = performance.now();
+    const fold = battle.frames.map((f, i) => isClassNote(f.note) && isClassNote(battle.frames[i + 1]?.note ?? ''));
+    const longest = Math.max(3, Math.min(VOD_SLOTS, Math.max(...battle.frames.map((f) => Math.max(f.lines[0].length, f.lines[1].length)))));
     this.battle = {
-      res: battle, result, name, profile, round, before, i: 0, speed, prevX: new Map(),
-      introEnd: now + INTRO_MS / speed, t0: now + INTRO_MS / speed, impacted: false, shakeAt: 0, parts: [], ...knockouts(battle),
+      res: battle, result, name, profile, round, before, speed, vt: 0, last: now, paused: false, holdUntil: 0, shakeAt: -1e9,
+      armedAt: now + SKIP_GUARD_MS, starts: [], fold, longest, i: 0, impacted: false, fx: [], ...knockouts(battle),
     };
+    this.battle.starts = this.frameStarts(this.battle);
     this.phase = 'battle';
     this.els.result.hidden = true;
+    this.logEl.textContent = '';
     this.showFoe(profile);
+    this.slideBoard('leave');
     this.draw();
+  }
+
+  /** The shop slides off the bottom as the lines walk in, and back up after the battle. */
+  private slideBoard(way: 'leave' | 'enter') {
+    const board = this.els.board;
+    clearTimeout(this.boardTimer);
+    board.classList.remove('leave', 'enter');
+    if (reducedMotion()) return;
+    void board.offsetWidth;
+    board.classList.add(way);
+    this.boardTimer = window.setTimeout(() => { board.classList.remove(way); if (way === 'leave') board.hidden = this.phase !== 'shop'; }, way === 'leave' ? 420 : 360);
+  }
+
+  private togglePause() {
+    const b = this.battle;
+    if (!b || this.phase !== 'battle') return;
+    b.paused = !b.paused;
+    this.drawBar();
+  }
+
+  /** Skip, from the button or the keyboard: not in the first moments, so a double tap on End turn can't. */
+  private skip() {
+    if (!this.battle || performance.now() < this.battle.armedAt) return;
+    this.endBattle();
+  }
+
+  /** Continue after the result; ignored for a moment after the result shows. */
+  private leaveResult() {
+    if (!this.battle || this.phase !== 'result' || performance.now() < this.battle.armedAt) return;
+    this.continueRun();
   }
 
   /**
@@ -412,44 +487,45 @@ export class VodScreen {
       ...(p.signature ? [signature(p.signature)] : []),
     );
     card.setAttribute('aria-label', `Opponent: ${p.name}`);
+    card.classList.remove('tag');
   }
 
   private endBattle() {
     const b = this.battle;
     if (!b || this.phase !== 'battle') return;
-    b.i = b.res.frames.length - 1;
-    b.t0 = performance.now() - 10_000;
-    b.introEnd = 0;
-    b.prevX = new Map();
+    const n = b.res.frames.length;
+    b.i = n - 1;
+    b.vt = b.starts[n]!;
+    b.impacted = true;
+    b.paused = false;
+    b.fx = [];
+    b.armedAt = performance.now() + CONTINUE_GUARD_MS;
     this.phase = 'result';
+    this.els.foe.classList.add('tag');
+    this.logEl.textContent = b.res.frames[n - 1]!.note;
     seeDuos([...b.res.duos[0], ...b.res.duos[1]]);
     const r = b.result;
-    const head = r.outcome === 'win' ? 'Win' : r.outcome === 'loss' ? 'Loss' : 'Draw';
-    let more = r.outcome === 'win' ? `${this.run.wins}/${VOD_WINS} wins` : r.outcome === 'loss' ? `${this.run.lives} ${this.run.lives === 1 ? 'life' : 'lives'} left` : 'Nobody loses a life';
-    if (this.run.over === 'won') more = `${VOD_WINS} wins: the run is a highlight.`;
-    else if (this.run.over === 'lost') more = `Out of lives after ${this.run.wins} wins.`;
-    const era = ERA_ROUND.includes(this.run.round) && !this.run.over ? `The ${AGES[topEra(this.run.round)]!.name} era opens in the shop.` : '';
+    const run = this.run;
+    const head = run.over === 'won' ? 'Highlight run!' : run.over === 'lost' ? 'Run over' : r.outcome === 'win' ? 'Win' : r.outcome === 'loss' ? 'Loss' : 'Draw';
+    let more = r.outcome === 'win' ? `${run.wins}/${VOD_WINS} wins` : r.outcome === 'loss' ? `${run.lives} ${run.lives === 1 ? 'life' : 'lives'} left` : 'nobody loses a life';
+    if (run.over === 'won') more = `${VOD_WINS} wins`;
+    else if (run.over === 'lost') more = `out of lives, ${run.wins} ${run.wins === 1 ? 'win' : 'wins'}`;
+    const era = ERA_ROUND.includes(run.round) && !run.over ? `the ${AGES[topEra(run.round)]!.name} era opens` : '';
     const res = this.els.result;
     res.className = `vod-result ${r.outcome}`;
-    const buttons = this.run.over
-      ? [h('button', { type: 'button', className: 'primary big', textContent: 'New run', onclick: () => this.newRun() }),
-        h('button', { type: 'button', className: 'big', textContent: 'Menu', onclick: () => this.onExit() })]
-      : [h('button', { type: 'button', className: 'primary big', textContent: 'Continue', onclick: () => this.continueRun() })];
-    buttons.push(h('button', { type: 'button', className: 'big', textContent: 'Replay', onclick: () => this.replay() }));
-    buttons.push(h('button', { type: 'button', className: 'link feedback', textContent: 'Feedback',
-      onclick: () => openFeedback({ screen: 'vod', round: b.round, online: !!this.online }) }));
+    // Lives as marks with the one just lost crossed out; wins as a tally with the new stroke drawn in.
+    const marks = r.outcome === 'loss' ? lifeMarks(run.lives, b.before.lives) : r.outcome === 'win' ? tallyMarks(run.wins, b.before.wins) : null;
     res.replaceChildren(
       h('strong', {}, head),
-      h('span', {}, `against ${b.name}`),
+      ...(marks ? [marks] : []),
       h('span', { className: 'more' }, more),
       ...(era ? [h('span', { className: 'era-note' }, era)] : []),
-      h('div', { className: 'row' }, ...buttons),
     );
     res.hidden = false;
-    // The opponent has the last word, on its card.
+    // The opponent has the last word, on its name tag.
     const line = b.profile.taunt && r.outcome !== 'draw' ? (r.outcome === 'loss' ? b.profile.taunt.win : b.profile.taunt.lose) : null;
     this.els.foe.querySelector('.taunt')?.remove();
-    if (line) this.els.foe.append(h('p', { className: 'taunt' }, line));
+    if (line && line.replace(/\W/g, '')) this.els.foe.append(h('p', { className: 'taunt' }, shortLine(line)));
     if (r.outcome !== 'draw') audio.sfx(r.outcome === 'win' ? 'victory' : 'defeat');
     // A voice line (content/voice-lines.md) once a round, not again on replays: a new era
     // opening in the shop gets its own; the end of a run always gets one; a plain round sometimes.
@@ -457,11 +533,11 @@ export class VodScreen {
       this.spoke = b;
       const pick = (ids: string[]) => ids[Math.floor(Math.random() * ids.length)]!;
       const said = r.outcome === 'win' ? pick(['win-1', 'win-2']) : r.outcome === 'loss' ? pick(['lose-1', 'lose-2']) : null;
-      const line = this.run.over ? said : era ? `era-${AGES[topEra(this.run.round)]!.name.toLowerCase()}` : Math.random() < 0.4 ? said : null;
-      if (line) window.setTimeout(() => audio.voice(line, true), 900);
+      const voice = run.over ? said : era ? `era-${AGES[topEra(run.round)]!.name.toLowerCase()}` : Math.random() < 0.4 ? said : null;
+      if (voice) window.setTimeout(() => audio.voice(voice, true), 900);
     }
     this.draw();
-    (buttons[0] as HTMLButtonElement).focus();
+    this.els.bar.querySelector<HTMLButtonElement>('.end')?.focus({ preventScroll: true });
   }
 
   /** Plays the round just fought again from the walk-in; the result is already counted. */
@@ -469,18 +545,22 @@ export class VodScreen {
     const b = this.battle;
     if (!b || this.phase !== 'result') return;
     const now = performance.now();
-    Object.assign(b, { i: 0, prevX: new Map(), introEnd: now + INTRO_MS / b.speed, t0: now + INTRO_MS / b.speed, impacted: false, shakeAt: 0, parts: [] });
+    Object.assign(b, { i: 0, vt: 0, last: now, paused: false, holdUntil: 0, shakeAt: -1e9, armedAt: now + SKIP_GUARD_MS, impacted: false, fx: [] });
     this.phase = 'battle';
     this.els.result.hidden = true;
+    this.logEl.textContent = '';
     this.els.foe.querySelector('.taunt')?.remove();
+    this.els.foe.classList.remove('tag');
     this.draw();
   }
 
   private continueRun() {
+    const was = this.phase;
     this.battle = null;
     this.phase = 'shop';
     this.els.result.hidden = true;
     this.draw();
+    if (was !== 'shop') this.slideBoard('enter');
     this.animateShop();
   }
 
@@ -604,20 +684,21 @@ export class VodScreen {
     const watching = this.phase !== 'shop' && this.battle;
     audio.music(ERA_TRACKS[topEra(watching ? this.battle!.round : run.round)]!);
     stage.dataset.era = String(topEra(watching ? this.battle!.round : run.round));
-    board.hidden = !!watching;
+    // While the shop slides away it stays in view under the canvas.
+    board.hidden = !!watching && !board.classList.contains('leave');
     canvas.hidden = !watching;
     this.els.foe.hidden = !watching;
 
     // Top: the run.
     const shown = this.phase === 'battle' ? this.battle!.before : run;
+    // In the battle the shop's gold and "?" are put away; the opponent's name is on its tag and the field.
     top.replaceChildren(
       h('button', { type: 'button', className: 'back', textContent: 'Menu', onclick: () => this.onExit() }),
       tipped(h('button', { type: 'button', className: 'round' }, `Round ${watching ? this.battle!.round : run.round}`), TIPS.round),
-      tipped(h('button', { type: 'button', className: 'help', textContent: '?' }), TIPS.help, 'How to play'),
+      ...(watching ? [] : [tipped(h('button', { type: 'button', className: 'help', textContent: '?' }), TIPS.help, 'How to play')]),
       stat('lives', 'Lives', `${shown.lives}`, `${shown.lives} of ${VOD_LIVES} lives left`, TIPS.lives),
       stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`, TIPS.wins),
-      stat('gold', 'Gold', `${shown.gold}`, `${shown.gold} gold`, TIPS.gold),
-      ...(watching ? [h('span', { className: 'vs' }, `vs ${this.battle!.name}`)] : []),
+      ...(watching ? [] : [stat('gold', 'Gold', `${shown.gold}`, `${shown.gold} gold`, TIPS.gold)]),
       this.themeBtn,
     );
 
@@ -744,19 +825,7 @@ export class VodScreen {
   private drawBar() {
     const run = this.run;
     const bar = this.els.bar;
-    if (this.phase !== 'shop') {
-      const b = this.battle!;
-      const speed = h('button', { type: 'button', className: 'big', textContent: `${b.speed}×`, title: 'Battle speed' });
-      speed.onclick = () => {
-        b.speed = b.speed === 1 ? 2 : b.speed === 2 ? 4 : 1;
-        speed.textContent = `${b.speed}×`;
-        try { localStorage.setItem(SPEED_KEY, String(b.speed)); } catch { /* private mode */ }
-      };
-      bar.replaceChildren(...(this.phase === 'battle'
-        ? [speed, h('span', { className: 'spacer' }), h('button', { type: 'button', className: 'big', textContent: 'Skip', onclick: () => this.endBattle() })]
-        : []));
-      return;
-    }
+    if (this.phase !== 'shop') { this.drawBattleBar(); return; }
     const roll = h('button', { type: 'button', className: 'big roll', disabled: run.gold < ROLL_COST || !!run.over },
       'Roll', h('span', { className: 'coin' }, String(ROLL_COST)));
     roll.onclick = () => { this.pick = null; this.hidePop(); if (this.act({ t: 'roll' })) this.animateShop(); };
@@ -780,6 +849,46 @@ export class VodScreen {
       : h('button', { type: 'button', className: 'big primary end', textContent: this.busy ? 'Waiting…' : 'End turn', disabled: this.busy, onclick: () => this.fight() });
     end.title = 'Fight this round (Enter)';
     bar.replaceChildren(roll, zone, h('span', { className: 'spacer' }), end);
+  }
+
+  /**
+   * The bar in the battle: Skip, speed and pause on the left (End turn's spot on the right
+   * stays empty, so a second tap there does nothing), the log in the middle. On the result:
+   * Feedback on the left, Replay and Continue on the right where End turn was.
+   */
+  private drawBattleBar() {
+    const b = this.battle!;
+    const bar = this.els.bar;
+    if (this.phase === 'battle') {
+      const skip = h('button', { type: 'button', className: 'big skip', textContent: 'Skip', title: 'Skip to the result (Space)', onclick: () => this.skip() });
+      const speeds = h('span', { className: 'speeds', role: 'group' });
+      speeds.setAttribute('aria-label', 'Battle speed');
+      for (const v of [1, 2, 4]) {
+        const btn = h('button', { type: 'button', className: `spd${b.speed === v ? ' on' : ''}`, textContent: `${v}\u00d7`, title: `Speed ${v}\u00d7` });
+        btn.setAttribute('aria-pressed', String(b.speed === v));
+        btn.onclick = () => {
+          b.speed = v;
+          try { localStorage.setItem(SPEED_KEY, String(v)); } catch { /* private mode */ }
+          this.drawBar();
+        };
+        speeds.append(btn);
+      }
+      const pause = h('button', { type: 'button', className: `pause${b.paused ? ' on' : ''}`, title: b.paused ? 'Go on (P, or tap the field)' : 'Pause (P, or tap the field)' });
+      pause.append(b.paused ? playGlyph() : pauseGlyph());
+      pause.setAttribute('aria-label', b.paused ? 'Go on' : 'Pause');
+      pause.setAttribute('aria-pressed', String(b.paused));
+      pause.onclick = () => this.togglePause();
+      bar.replaceChildren(skip, speeds, pause, this.logEl);
+      return;
+    }
+    const feedback = h('button', { type: 'button', className: 'link feedback', textContent: 'Feedback',
+      onclick: () => openFeedback({ screen: 'vod', round: b.round, online: !!this.online }) });
+    const replay = h('button', { type: 'button', className: 'big', textContent: 'Replay', onclick: () => this.replay() });
+    const next = this.run.over
+      ? [h('button', { type: 'button', className: 'big', textContent: 'Menu', onclick: () => this.onExit() }), replay,
+        h('button', { type: 'button', className: 'big primary end', textContent: 'New run', onclick: () => this.newRun() })]
+      : [replay, h('button', { type: 'button', className: 'big primary end', textContent: 'Continue', title: 'Back to the shop (Enter)', onclick: () => this.leaveResult() })];
+    bar.replaceChildren(feedback, this.logEl, ...next);
   }
 
   /** An emote in the line or the shop: picture, attack and health, level. */
@@ -949,61 +1058,132 @@ export class VodScreen {
 
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
-    const now = performance.now();
     const b = this.battle;
     if (!b || this.phase === 'shop') return;
-    if (this.phase === 'battle' && now >= b.introEnd) {
-      if (now - b.t0 >= this.frameLen(b.i) / b.speed) {
-        if (b.i >= b.res.frames.length - 1) { this.paint(now); this.endBattle(); return; }
-        // Remember where everyone stood, so the next frame slides from there.
-        b.prevX = new Map(this.positions(b.res.frames[b.i]!).map((p) => [p.v.id, { x: p.x, y: p.y }]));
-        b.i += 1;
-        b.t0 = now;
-        b.impacted = false;
-        const nf = b.res.frames[b.i]!;
-        const prev = b.res.frames[b.i - 1]!;
-        const gone = prev.lines.flat().filter((v) => !nf.lines.flat().some((x) => x.id === v.id)).length;
-        if (gone) audio.sfx('death');
-        if (nf.actor !== null && nf.hits.some((x) => x.from === nf.actor)) audio.sfx('throw');
-      }
+    const now = performance.now();
+    const dt = Math.min(100, Math.max(0, now - b.last));
+    b.last = now;
+    // Battle time runs at the chosen speed, holds while paused and for a moment on each hit.
+    if (this.phase === 'result' || (!b.paused && now >= b.holdUntil)) b.vt += dt * b.speed;
+    if (this.phase === 'battle') {
+      const n = b.res.frames.length;
+      if (b.vt >= b.starts[n]!) { this.paint(now); this.endBattle(); return; }
+      while (b.i < n - 1 && b.vt >= b.starts[b.i + 1]!) { b.i += 1; this.enterFrame(b.i); }
+      // After the walk-in the opponent's card folds down to a name tag.
+      if (b.vt >= INTRO_MS) this.els.foe.classList.add('tag');
     }
     this.paint(now);
   };
 
+  /** When each frame starts, in battle time at 1×: after the walk-in, one after another. */
+  private frameStarts(b: Watching) {
+    const out = [INTRO_MS];
+    b.res.frames.forEach((_, i) => out.push(out[i]! + this.frameLen(b, i)));
+    return out;
+  }
+
   /** How long a frame of the battle shows, at 1×: by what happens in it. */
-  private frameLen(i: number) {
-    const f = this.battle!.res.frames[i]!;
-    const base = f.last ? 1500 : f.clash ? 860 : f.actor !== null ? 820 : f.note ? 640 : 320;
-    return base * (i === this.battle!.finisher ? 2.2 : 1) + this.leadMs(i);
+  private frameLen(b: Watching, i: number) {
+    if (b.fold[i]) return 0;
+    const f = b.res.frames[i]!;
+    const base = f.last ? 900 : f.clash ? 600 : f.actor !== null || isClassNote(f.note) ? 450 : i === 0 ? 200 : f.note ? 400 : 260;
+    return base * (i === b.finisher ? 2 : 1) + this.leadMs(b, i);
   }
 
   /** A new stage (start of battle, a new turn) gets its banner before the action. */
-  private stageOf(i: number): string | null {
-    const frames = this.battle!.res.frames;
+  private stageOf(b: Watching, i: number): string | null {
+    const frames = b.res.frames;
     const f = frames[i]!;
-    if (i === 0 || f.last) return null;
-    const prev = frames[i - 1]!;
-    if (f.turn === 0) return i === 1 ? 'Start of battle' : null;
-    return f.turn !== prev.turn ? `Turn ${f.turn}` : null;
+    if (i === 0 || f.last || b.fold[i]) return null;
+    if (f.turn === 0) {
+      let k = 1;
+      while (k < i && b.fold[k]) k++;
+      return k === i ? 'Start of battle' : null;
+    }
+    return f.turn !== frames[i - 1]!.turn ? `Turn ${f.turn}` : null;
   }
 
-  private leadMs(i: number) {
-    return this.stageOf(i) ? 420 : 0;
+  private leadMs(b: Watching, i: number) {
+    return this.stageOf(b, i) ? 380 : 0;
   }
 
-  /** Room for one fighter along its line: six a side, with a gap in the middle. */
-  private slotW() {
-    return Math.min(130, (this.w / 2 - 30) / 6.1);
+  /** The frame shown before frame i; frames folded into i show with it. -1 for none. */
+  private baseOf(b: Watching, i: number) {
+    let p = i - 1;
+    while (p >= 0 && b.fold[p]) p--;
+    return p;
+  }
+
+  /** A frame starts: the log line, sounds, and the knocked out thrown off the page. */
+  private enterFrame(i: number) {
+    const b = this.battle!;
+    b.impacted = false;
+    if (b.fold[i]) return;
+    const frames = b.res.frames;
+    const f = frames[i]!;
+    const p = this.baseOf(b, i);
+    const prev = p >= 0 ? frames[p]! : null;
+    const said = frames.slice(p + 1, i + 1).map((x) => x.note || (x.hits.length ? hitsSentence(x, prev ?? x) : '')).filter(Boolean);
+    if (said.length) this.logEl.textContent = said.join(' ');
+    if (prev) {
+      const here = new Set(f.lines.flat().map((v) => v.id));
+      const gone = prev.lines.flat().filter((v) => !here.has(v.id));
+      if (gone.length) {
+        audio.sfx('death');
+        const L = this.layout(b);
+        const at = new Map(this.positions(prev, L).map((q) => [q.v.id, q]));
+        const kos = b.kos.get(i) ?? [];
+        for (const v of gone) {
+          const q = at.get(v.id);
+          if (!q) continue;
+          b.fx.push({ k: 'fly', v, side: q.side, x: q.x, y: q.y, t0: b.starts[i]! });
+          b.fx.push({ k: 'x', x: q.x, y: q.y, t0: b.starts[i]!, size: Math.max(18, Math.min(L.slotW * 0.42, L.unitH * 0.45)), combo: kos.find((k) => k.id === v.id)?.combo ?? 0 });
+        }
+      }
+    }
+    if (f.actor !== null && f.hits.some((x) => x.from === f.actor)) audio.sfx('throw');
+    // A win throws ink stars around the banner.
+    if (f.last && b.res.winner === 0 && !reducedMotion()) {
+      const cy = this.bannerY(this.layout(b));
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        const v = 0.12 + (k % 3) * 0.05;
+        b.fx.push({ k: 'star', x: this.w / 2, y: cy - 14, t0: b.starts[i]!, size: 7 + (k % 4) * 2, vx: Math.cos(a) * v * 1.6, vy: Math.sin(a) * v - 0.05, color: k % 2 ? COLORS.me : COLORS.gold });
+      }
+    }
+  }
+
+  /**
+   * Sizes for this battle on this canvas: slots by the longest line fighting (3 at least),
+   * a gap of more than a slot in the middle, emotes up to about 45% of the height.
+   */
+  private layout(b: Watching): Layout {
+    const { w, hgt } = this;
+    const n = b.longest;
+    const margin = w < 700 ? 40 : 46;
+    const slotW = Math.min(170, (w / 2 - margin) / (n + 0.6));
+    const gapHalf = slotW * 0.6;
+    const r = Math.round(Math.max(8, Math.min(17, slotW * 0.16, hgt * 0.035)));
+    const lab = w < 700 ? 17 : 20;
+    const below = 2 * r + 14 + lab + 8;
+    const maxGround = hgt - below;
+    // A little taller than a slot is wide: neighbours in a long line overlap a bit, front on top.
+    const unitH = Math.max(20, Math.min(hgt * 0.45, slotW * (n >= 5 ? 1.15 : 0.95), maxGround - hgt * 0.17));
+    const ground = Math.round(Math.min(maxGround, Math.max(hgt * 0.17 + unitH + 10, hgt * 0.52 + unitH * 0.5)));
+    return { n, margin, slotW, gapHalf, r, lab, unitH, ground };
+  }
+
+  /** Where the banners go: high, clear of the heads where there's room. */
+  private bannerY(L: Layout) {
+    return Math.max(this.w < 700 ? 40 : 52, Math.min(this.hgt * 0.17, L.ground - L.unitH - 46));
   }
 
   /** Where each fighter of a frame stands (x, and y of the ground under it): yours left of the middle, front nearest it. */
-  private positions(f: { lines: [FighterView[], FighterView[]] }) {
-    const slotW = this.slotW();
+  private positions(f: { lines: [FighterView[], FighterView[]] }, L: Layout) {
     const out: { v: FighterView; side: 0 | 1; i: number; x: number; y: number }[] = [];
-    const ground = Math.round(this.hgt * 0.64);
     f.lines.forEach((line, side) => line.forEach((v, i) => {
-      const off = 8 + slotW / 2 + i * slotW;
-      out.push({ v, side: side as 0 | 1, i, x: side === 0 ? this.w / 2 - off : this.w / 2 + off, y: ground });
+      const off = L.gapHalf + L.slotW / 2 + i * L.slotW;
+      out.push({ v, side: side as 0 | 1, i, x: side === 0 ? this.w / 2 - off : this.w / 2 + off, y: L.ground });
     }));
     return out;
   }
@@ -1012,140 +1192,172 @@ export class VodScreen {
     const b = this.battle!;
     const c = this.els.canvas.getContext('2d')!;
     const { w, hgt } = this;
+    const L = this.layout(b);
+    const { slotW, unitH, ground } = L;
     const frames = b.res.frames;
     const f: Frame = frames[b.i]!;
-    const prev = b.i > 0 ? frames[b.i - 1]! : null;
-    const intro = now < b.introEnd;
-    const introT = intro ? 1 - (b.introEnd - now) / (INTRO_MS / b.speed) : 1;
-    const lead = this.leadMs(b.i) / b.speed;
-    const len = this.frameLen(b.i) / b.speed;
-    const el = intro ? 0 : Math.max(0, now - b.t0);
+    const p = this.baseOf(b, b.i);
+    const prev = p >= 0 ? frames[p]! : null;
+    const settled = this.phase === 'result';
+    const intro = !settled && b.vt < INTRO_MS;
+    const introT = clamp01(b.vt / INTRO_MS);
+    const lead = this.leadMs(b, b.i);
+    const len = this.frameLen(b, b.i);
+    const el = intro ? 0 : Math.max(0, b.vt - b.starts[b.i]!);
     // t: how far the frame's action is, 0 to 1, after its stage banner.
-    const t = clamp01((el - lead) / Math.max(1, len - lead));
-    const impactAt = f.clash ? 0.42 : f.actor !== null ? 0.5 : 0.25;
-    const slotW = this.slotW();
-    const unitH = Math.max(20, Math.min(118, slotW * 0.9, hgt * 0.3));
-    const ground = Math.round(hgt * 0.64);
+    const t = settled ? 1 : clamp01((el - lead) / Math.max(1, len - lead));
+    const impactAt = f.clash ? 0.42 : f.actor !== null ? 0.45 : 0.25;
+    const tm = b.vt;
+    const reduced = reducedMotion();
 
-    // The moment things land: sparks, a shake, the hit sound. Once per frame.
-    const pos = this.positions(f);
-    const byId = new Map(pos.map((p) => [p.v.id, p]));
-    const prevPos = prev ? new Map(this.positions(prev).map((p) => [p.v.id, p])) : new Map<number, ReturnType<VodScreen['positions']>[number]>();
-    if (!intro && !b.impacted && t >= impactAt && (f.hits.length || f.clash)) {
+    const pos = this.positions(f, L);
+    const byId = new Map(pos.map((q) => [q.v.id, q]));
+    const prevPos = prev ? new Map(this.positions(prev, L).map((q) => [q.v.id, q])) : new Map<number, ReturnType<VodScreen['positions']>[number]>();
+
+    // The moment things land: a hit-stop, a shake, ink, damage stickers, the hit sound. Once per frame.
+    if (!intro && !settled && !b.impacted && t >= impactAt && (f.hits.length || f.clash)) {
       b.impacted = true;
-      if (f.hits.some((x) => x.dmg > 0) || f.clash) { audio.sfx('hit'); b.shakeAt = now; }
-      for (const hit of f.hits) {
-        const p = byId.get(hit.id) ?? prevPos.get(hit.id);
-        if (p) this.burst(b, p.x, p.y - unitH * 0.5, hit.dmg > 0 ? COLORS.gold : COLORS.blue, hit.dmg > 0 ? 10 : 5, now);
+      if (f.hits.some((x) => x.dmg > 0) || f.clash) {
+        audio.sfx('hit');
+        b.shakeAt = now;
+        b.holdUntil = now + HIT_STOP_MS / Math.sqrt(b.speed);
       }
-      if (f.clash) this.burst(b, w / 2, ground - unitH * 0.5, COLORS.ink, 14, now);
+      const stacked = new Map<number, number>();
+      for (const hit of f.hits) {
+        const q = byId.get(hit.id) ?? prevPos.get(hit.id);
+        if (!q) continue;
+        const from = hit.from !== null ? byId.get(hit.from) ?? prevPos.get(hit.from) : null;
+        const dir = from && from.x !== q.x ? Math.sign(from.x - q.x) : q.side === 0 ? 1 : -1;
+        const fronts = f.clash && q.i === 0 && from?.i === 0;
+        if (hit.dmg > 0 && !fronts) {
+          b.fx.push({ k: 'splat', x: q.x + dir * unitH * 0.28, y: ground - unitH * 0.55, t0: b.vt, size: Math.max(9, unitH * 0.2), seed: hit.id * 7 + b.i, color: COLORS.ink });
+        }
+        const n = stacked.get(hit.id) ?? 0;
+        stacked.set(hit.id, n + 1);
+        const size = Math.max(20, L.r * 1.77);
+        b.fx.push({ k: 'dmg', x: q.x + (n % 2 ? size * 0.7 : 0), y: ground - unitH - size * 0.9 - n * size * 1.1, t0: b.vt, size, text: hit.dmg > 0 ? `\u2212${hit.dmg}` : 'blocked', blocked: hit.dmg <= 0, seed: hit.id + b.i * 13 });
+      }
+      if (f.clash) b.fx.push({ k: 'lines', x: w / 2, y: ground - unitH * 0.5, t0: b.vt, size: Math.max(44, unitH * 0.95) });
     }
-    const shake = now - b.shakeAt < 200 ? (1 - (now - b.shakeAt) / 200) * 5 : 0;
+    const shake = reduced ? 0 : now - b.shakeAt < 220 ? (1 - (now - b.shakeAt) / 220) * 6 : 0;
 
     // The paper is the stage's own background; the canvas only draws in ink on top.
     c.save();
     c.clearRect(0, 0, w, hgt);
     if (shake) c.translate(Math.sin(now * 0.09) * shake, Math.cos(now * 0.11) * shake * 0.6);
     // The blow that settles it: the camera leans in on the middle and back out.
-    if (!intro && b.i === b.finisher) {
-      const z = 1 + 0.16 * Math.sin(Math.PI * clamp01(t));
+    if (!intro && !settled && b.i === b.finisher && !reduced) {
+      const z = 1 + 0.14 * Math.sin(Math.PI * clamp01(t));
       c.translate(w / 2, ground - unitH * 0.5);
       c.scale(z, z);
       c.translate(-w / 2, -(ground - unitH * 0.5));
     }
-    // The ground: a hand-drawn line with light pencil hatching under it.
-    c.strokeStyle = COLORS.ink;
-    c.lineWidth = 2.5;
-    c.lineCap = 'round';
-    c.beginPath();
-    for (let gx = 44; gx <= w - 10; gx += 12) {
-      const gy = ground + 3 + Math.sin(gx * 0.05) * 1.2 + Math.sin(gx * 0.013) * 1.5;
-      if (gx === 44) c.moveTo(gx, gy); else c.lineTo(gx, gy);
-    }
-    c.stroke();
-    c.strokeStyle = COLORS.ink + '22';
-    c.lineWidth = 1.5;
-    c.beginPath();
-    for (let gx = 50; gx < w - 10; gx += 14) { c.moveTo(gx, ground + 10); c.lineTo(gx - 8, ground + 20); }
-    c.stroke();
+    this.drawField(c, b, L, intro ? easeOut(introT) : 1);
+    b.fx = b.fx.filter((x) => tm - x.t0 < FX_LIFE[x.k]);
+    for (const x of b.fx) if (x.k === 'x') xMark(c, x, tm - x.t0);
 
-    // Knocked out since the last frame: thrown back off the board, spinning.
-    if (prev && !intro) {
-      const kt = clamp01(el / (520 / b.speed));
-      for (const p of prevPos.values()) {
-        if (byId.has(p.v.id) || kt >= 1) continue;
-        const back = p.side === 0 ? -1 : 1;
-        this.drawFighter(c, { ...p.v, hp: 0 }, p.x + back * kt * slotW * 1.6, p.y - (kt * 120 - kt * kt * 60), unitH, p.side, now,
-          { alpha: 1 - kt, rot: back * kt * 5, flash: kt < 0.3 });
-      }
-      // "KO!" scrawled where it stood, and the count when one emote takes out several.
-      const mt = clamp01(el / (1100 / b.speed));
-      for (const ko of b.kos.get(b.i) ?? []) {
-        const p = prevPos.get(ko.id);
-        if (!p || mt >= 1) continue;
-        koMark(c, p.x, p.y - unitH * 0.55 - mt * 18, 1 - mt * mt, mt, ko.combo);
+    // Who gets knocked back in a clash: the front that took more (or fell).
+    const knocked = new Map<number, number>();
+    if (f.clash) {
+      const [a, z] = [f.lines[0][0], f.lines[1][0]];
+      const took = (v: FighterView) => f.hits.filter((x) => x.id === v.id).reduce((n, x) => n + x.dmg, 0);
+      if (a && z) {
+        const [ta, tz] = [took(a), took(z)];
+        if (a.hp <= 0 || ta > tz) knocked.set(a.id, a.hp <= 0 ? 1 : 0.8);
+        if (z.hp <= 0 || tz > ta) knocked.set(z.id, z.hp <= 0 ? 1 : 0.8);
+        if (!knocked.size && ta) { knocked.set(a.id, 0.35); knocked.set(z.id, 0.35); }
       }
     }
 
     // Everyone in place: sliding up after a knockout, lunging in a clash, hopping when acting.
-    const move = easeInOut(clamp01(t / 0.4));
+    const move = settled ? 1 : easeInOut(clamp01(t / 0.4));
     const winner = f.last ? b.res.winner : undefined;
-    for (const p of pos) {
-      const from = b.prevX.get(p.v.id) ?? p;
-      let x = from.x + (p.x - from.x) * move;
-      let y = p.y;
-      let walking = move < 1 && Math.abs(p.x - from.x) > 1;
+    // Back to front, so where a long line overlaps the one nearer the middle is on top.
+    for (const q of [...pos].sort((m, n) => n.i - m.i)) {
+      const from = prevPos.get(q.v.id) ?? q;
+      let x = from.x + (q.x - from.x) * move;
+      let y = q.y;
+      let walking = move < 1 && Math.abs(q.x - from.x) > 1;
+      let squash = 0;
+      let rot = 0;
       if (intro) {
-        const back = p.side === 0 ? -1 : 1;
-        x = p.x + back * (w / 2 + 60) * (1 - easeOut(clamp01(introT * 1.15 - p.i * 0.04)));
-        walking = true;
+        const back = q.side === 0 ? -1 : 1;
+        x = q.x + back * (w / 2 + 60) * (1 - easeOut(clamp01(introT * 1.15 - q.i * 0.04)));
+        walking = introT < 0.98;
       }
-      if (f.clash && p.i === 0 && !intro) {
-        const toward = p.side === 0 ? 1 : -1;
+      if (f.clash && q.i === 0 && !intro && !settled) {
+        const toward = q.side === 0 ? 1 : -1;
         // Wind up, lunge to the middle, spring back.
         const k = t < 0.25 ? -0.25 * (t / 0.25) : t < impactAt ? -0.25 + 1.25 * easeIn((t - 0.25) / (impactAt - 0.25)) : 1 - easeOut((t - impactAt) / (1 - impactAt));
-        x += toward * k * Math.max(8, Math.abs(w / 2 - p.x) - unitH * 0.45);
+        x += toward * k * Math.max(8, Math.abs(w / 2 - q.x) - unitH * 0.45);
+        // Squashed into each other on contact.
+        squash = t < impactAt * 0.85 ? 0 : t < impactAt ? (t - impactAt * 0.85) / (impactAt * 0.15) : Math.max(0, 1 - (t - impactAt) / 0.16);
+        // The one that lost the exchange is knocked back half a slot.
+        const kb = knocked.get(q.v.id);
+        if (kb && t > impactAt) {
+          const u = Math.sin(Math.PI * Math.min(1, ((t - impactAt) / (1 - impactAt)) * 1.15));
+          x -= toward * slotW * 0.5 * kb * u;
+          rot = -toward * 0.2 * kb * u;
+        }
       }
-      const acting = f.actor === p.v.id && !intro;
-      if (acting) y -= Math.sin(clamp01(t / 0.5) * Math.PI) * 14;
-      if (winner !== undefined && winner !== null && p.side === winner) y -= Math.abs(Math.sin((el / 1000) * Math.PI * 2.5 + p.i * 0.6)) * 12;
+      const acting = f.actor === q.v.id && !intro && !settled;
+      if (acting) y -= Math.sin(clamp01(t / 0.5) * Math.PI) * Math.min(18, unitH * 0.15);
+      if (winner !== undefined && winner !== null && q.side === winner) {
+        const s = el / 1000;
+        if (s < 3.2) {
+          if (winner === 0) {
+            // A win: high hops, squashed on each landing.
+            const hop = Math.abs(Math.sin(s * Math.PI * 2.2 + q.i * 0.6));
+            y -= hop * Math.min(28, unitH * 0.3);
+            if (hop < 0.2) squash = -(0.2 - hop) * 3;
+          } else rot = Math.sin(s * Math.PI * 1.6 + q.i) * 0.09; // A loss: they sway, pleased with themselves.
+        }
+      }
       if (acting) {
-        // A glow under the one whose ability fires, like a card triggering.
+        // A highlighter mark under the one whose ability fires, like a card triggering.
         c.save();
-        c.globalAlpha = 0.25 + 0.35 * Math.sin(clamp01(t) * Math.PI);
+        c.globalAlpha = 0.3 + 0.35 * Math.sin(clamp01(t) * Math.PI);
         c.fillStyle = COLORS.glow;
         c.beginPath();
-        c.ellipse(x, p.y, unitH * 0.65, unitH * 0.17, 0, 0, Math.PI * 2);
+        c.ellipse(x, q.y, unitH * 0.6, unitH * 0.15, 0, 0, Math.PI * 2);
         c.fill();
         c.restore();
       }
-      const hit = f.hits.find((hh) => hh.id === p.v.id);
-      const was = prevPos.get(p.v.id)?.v;
+      const hit = f.hits.find((hh) => hh.id === q.v.id);
+      const was = prevPos.get(q.v.id)?.v;
       const pulse = (changed: boolean) => (changed && t > impactAt * 0.8 ? 1 + 0.4 * Math.sin(clamp01((t - impactAt * 0.8) * 4) * Math.PI) : 1);
-      this.drawFighter(c, p.v, x, y, unitH, p.side, now, {
-        flash: !!hit && hit.dmg > 0 && t >= impactAt && t < impactAt + 0.18,
-        acting, walking,
-        pulse: [pulse(!!was && was.atk !== p.v.atk), pulse(!!was && was.hp !== p.v.hp)],
+      this.drawFighter(c, q.v, x, y, L, q.side, tm, {
+        flash: !settled && !!hit && hit.dmg > 0 && t >= impactAt && t < impactAt + 0.14,
+        acting, walking, squash, rot,
+        pulse: [pulse(!!was && was.atk !== q.v.atk), pulse(!!was && was.hp !== q.v.hp)],
         // Until the hit lands, show the numbers from before it.
-        shown: was && t < impactAt ? { atk: was.atk, hp: was.hp } : undefined,
+        shown: was && t < impactAt && !settled ? { atk: was.atk, hp: was.hp } : undefined,
       });
-      // Floating numbers: damage once it lands, gains in green.
-      if (!intro && t >= impactAt && hit) {
-        const ft = clamp01((t - impactAt) / (1 - impactAt));
-        floatText(c, hit.dmg > 0 ? `-${hit.dmg}` : 'blocked', x, y - unitH - 18 - ft * 22, hit.dmg > 0 ? COLORS.them : COLORS.blue, 1 - ft * 0.7, Math.max(13, unitH * 0.3));
-      } else if (!intro && was && t > 0.15) {
-        const da = p.v.atk - was.atk;
-        const dh = p.v.hp - was.hp;
+      // Gains float up in green.
+      if (!intro && !settled && was && !hit && t > 0.15) {
+        const da = q.v.atk - was.atk;
+        const dh = q.v.hp - was.hp;
         if (da > 0 || dh > 0) {
           const ft = clamp01((t - 0.15) / 0.85);
-          floatText(c, `+${Math.max(0, da)}/+${Math.max(0, dh)}`, x, y - unitH - 18 - ft * 22, COLORS.me, 1 - ft * 0.6, Math.max(12, unitH * 0.26));
+          floatText(c, `+${Math.max(0, da)}/+${Math.max(0, dh)}`, x, y - unitH - 20 - ft * 20, COLORS.me, 1 - ft * 0.5, Math.max(18, unitH * 0.22));
         }
       }
     }
 
-    // Shots in flight: the shooter's own emote, spinning, from it to what it hits.
-    if (!intro) {
-      const launch = f.clash ? 0.08 : 0.12;
+    // The knocked out, thrown off the edge of the page in an arc.
+    for (const x of b.fx) {
+      if (x.k !== 'fly') continue;
+      const k = clamp01((tm - x.t0) / FX_LIFE.fly);
+      const back = x.side === 0 ? -1 : 1;
+      const dist = x.side === 0 ? x.x + unitH * 1.5 : w - x.x + unitH * 1.5;
+      const fx = x.x + back * dist * (easeIn(k) * 0.4 + k * 0.6);
+      const fy = x.y - 4 * unitH * 1.3 * k * (1 - k) + k * k * unitH * 0.6;
+      this.drawFighter(c, x.v, fx, fy, L, x.side, tm, { rot: back * k * 8, flash: k < 0.18, bare: true });
+    }
+
+    // Shots in flight: a paper ball or an ink blot with a short trail (Klappa still throws the mascot).
+    if (!intro && !settled) {
+      const launch = f.clash ? 0.08 : 0.1;
       if (t > launch && t < impactAt) {
         const k = (t - launch) / (impactAt - launch);
         for (const hit of f.hits) {
@@ -1158,116 +1370,268 @@ export class VodScreen {
           const dx = dst.x;
           const dy = dst.y - unitH * 0.5;
           const arc = Math.min(110, Math.abs(dx - sx) * 0.35 + 30);
-          const px = sx + (dx - sx) * k;
-          const py = sy + (dy - sy) * k - Math.sin(k * Math.PI) * arc;
-          this.drawProjectile(c, src.v.emote, src.v.look, px, py, Math.max(14, unitH * 0.34), now);
+          const at = (kk: number) => ({ x: sx + (dx - sx) * kk, y: sy + (dy - sy) * kk - Math.sin(kk * Math.PI) * arc });
+          const kind = src.v.emote === 'Klappa' ? 'face' : SHOOTERS.has(src.v.emote) || /shoots|fires|SoyPoint/.test(f.note) ? 'blot' : 'ball';
+          this.drawProjectile(c, kind, src.v, at, k, Math.max(14, unitH * 0.3), tm, hit.id);
         }
       }
     }
 
-    this.drawParticles(c, b, now);
+    for (const x of b.fx) {
+      const age = tm - x.t0;
+      if (x.k === 'splat') splat(c, x, age);
+      else if (x.k === 'lines') impactLines(c, x, age);
+    }
+    for (const x of b.fx) if (x.k === 'dmg') dmgSticker(c, x, tm - x.t0, w);
+    for (const x of b.fx) if (x.k === 'star') inkStar(c, x, tm - x.t0);
 
-    // Words: a speech bubble over whoever acts, a caption for the rest, banners for stages.
-    if (!intro && f.note) {
-      const actor = f.actor !== null ? byId.get(f.actor) ?? prevPos.get(f.actor) : null;
-      const a = clamp01(t * 5) * (1 - clamp01((t - 0.85) / 0.15));
-      if (actor && !f.last) bubble(c, f.note, actor.x, actor.y - unitH - 30, w, a);
-      else if (!f.last) caption(c, f.note, w / 2, 34, w, a);
+    // What the ability did, in a word or two on a sticker over whoever did it; the log has the sentence.
+    if (!intro && !settled) {
+      const a = clamp01(t * 8);
+      const k = t < 0.12 ? 0.75 + 0.25 * easeOut(t / 0.12) : 1;
+      const size = Math.max(18, Math.min(26, unitH * 0.2));
+      for (const s of beatStickers(frames, p, b.i)) {
+        let sx: number;
+        let top: number;
+        if (s.actor !== null) {
+          const q = byId.get(s.actor) ?? prevPos.get(s.actor);
+          if (!q) continue;
+          sx = q.x;
+          top = ground - unitH * 1.15 - (q.v.level > 1 || q.v.status ? 26 : 8);
+        } else {
+          sx = w / 2 + (s.side === 0 ? -1 : 1) * (L.gapHalf + (L.n * slotW) / 2);
+          top = ground - unitH * 1.15 - 8;
+        }
+        sticker(c, s.text, sx, top - size * 0.8, size, a, k, w, s.actor ?? s.side);
+      }
     }
-    const stage = intro ? `Round ${b.round}` : this.stageOf(b.i);
-    if (stage) {
-      const st = intro ? introT : clamp01(el / (lead + 520 / b.speed));
-      banner(c, stage, intro ? `vs ${b.name}` : null, w / 2, hgt * 0.2, st);
+
+    // Banners: the round on the walk-in, then each stage, then the outcome.
+    const by = this.bannerY(L);
+    const stage = intro ? `Round ${b.round}` : settled ? null : this.stageOf(b, b.i);
+    if (stage) banner(c, stage, w / 2, by, intro ? introT : clamp01(el / (lead + 520)), w < 700 ? 36 : 48);
+    if (f.last && !intro && !settled) {
+      const mood = b.res.winner === 0 ? 'win' : b.res.winner === 1 ? 'loss' : 'draw';
+      const text = mood === 'win' ? 'You win!' : mood === 'loss' ? 'They win' : 'Draw';
+      const col = mood === 'win' ? COLORS.me : mood === 'loss' ? COLORS.them : COLORS.text;
+      banner(c, text, w / 2, by, clamp01(el / len) * 0.78, w < 700 ? 40 : 56, col, mood);
     }
-    if (f.last && !intro) {
-      const text = b.res.winner === 0 ? 'You win!' : b.res.winner === 1 ? 'They win' : 'Draw';
-      const col = b.res.winner === 0 ? COLORS.me : b.res.winner === 1 ? COLORS.them : COLORS.text;
-      banner(c, text, null, w / 2, hgt * 0.2, clamp01(el / len) * 0.75, col);
+    c.restore();
+    // Paused: a sticker at the foot of the page, between the two names.
+    if (b.paused && this.phase === 'battle') {
+      const size = w < 700 ? 17 : 20;
+      sticker(c, 'Paused \u00b7 tap to go on', w / 2, Math.min(hgt - size, ground + 2 * L.r + 14 + L.lab), size, 1, 1, w, 3);
     }
-    c.font = `20px ${HAND}`;
+  }
+
+  /** The ground, a highlighter wash under each line (green yours, red theirs), a torn seam and VS between, and who's who at the outer ends. */
+  private drawField(c: CanvasRenderingContext2D, b: Watching, L: Layout, alpha: number) {
+    const { w, hgt } = this;
+    const { ground, r, slotW, gapHalf, n, unitH, lab } = L;
+    const outer = gapHalf + n * slotW;
+    const bandTop = ground - 4;
+    const bandBot = ground + 2 * r + 14;
+    const dark = document.documentElement.dataset.theme === 'dark';
+    c.save();
+    for (const side of [0, 1] as const) {
+      const x0 = side === 0 ? Math.max(L.margin - 4, w / 2 - outer - 8) : w / 2 + gapHalf * 0.3;
+      const x1 = side === 0 ? w / 2 - gapHalf * 0.3 : Math.min(w - 6, w / 2 + outer + 8);
+      c.globalAlpha = alpha * (dark ? 0.3 : 0.2);
+      c.fillStyle = side === 0 ? COLORS.me : COLORS.them;
+      highlighter(c, x0, bandTop, x1, bandBot);
+    }
+    c.globalAlpha = alpha;
+    // The ground: a hand-drawn line.
+    c.strokeStyle = COLORS.ink;
+    c.lineWidth = 2.5;
+    c.lineCap = 'round';
+    c.beginPath();
+    for (let gx = L.margin; gx <= w - 10; gx += 12) {
+      const gy = ground + 3 + Math.sin(gx * 0.05) * 1.2 + Math.sin(gx * 0.013) * 1.5;
+      if (gx === L.margin) c.moveTo(gx, gy); else c.lineTo(gx, gy);
+    }
+    c.stroke();
+    // The seam down the middle, torn, broken by a scribbled VS.
+    const vs = Math.round(Math.max(22, Math.min(56, gapHalf * 1.1)));
+    const vsY = ground - unitH * 0.5;
+    c.globalAlpha = alpha * 0.45;
+    c.lineWidth = 1.8;
+    c.beginPath();
+    const seam = (y0: number, y1: number) => {
+      for (let y = y0, k = 0; y <= y1; y += 9, k++) {
+        const x = w / 2 + (k % 2 ? 3.5 : -3.5) + Math.sin(y * 0.07) * 1.5;
+        if (k === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+    };
+    seam(Math.max(10, hgt * 0.05), vsY - vs * 0.75);
+    seam(vsY + vs * 0.45, bandBot + 6);
+    c.stroke();
+    c.globalAlpha = alpha * 0.9;
+    c.save();
+    c.translate(w / 2, vsY);
+    c.rotate(-0.1);
+    c.font = `${vs}px ${HAND}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = COLORS.ink;
+    c.fillText('VS', 0, 0);
+    // Gone over twice, like a doodle in the margin.
+    c.lineWidth = Math.max(1.5, vs * 0.045);
+    c.strokeStyle = COLORS.ink;
+    c.strokeText('VS', 1.5, 1);
+    c.restore();
+    // Who's who, at the outer end of each line.
+    c.globalAlpha = alpha;
+    c.font = `${lab}px ${HAND}`;
+    c.textBaseline = 'alphabetic';
+    const ly = bandBot + lab + 2;
     c.fillStyle = COLORS.me;
     c.textAlign = 'left';
-    c.fillText('you', 50, hgt - 12);
+    c.fillText('you', Math.max(L.margin, w / 2 - outer), ly);
     c.fillStyle = COLORS.them;
     c.textAlign = 'right';
-    c.fillText(b.name, w - 12, hgt - 12);
+    c.fillText(fitText(c, b.name, w / 2 - gapHalf - 16), Math.min(w - 10, w / 2 + outer), ly);
     c.restore();
   }
 
-  private burst(b: Watching, x: number, y: number, color: string, n: number, now: number) {
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * Math.PI * 2 + Math.random() * 0.5;
-      const v = 0.08 + Math.random() * 0.14;
-      b.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.06, t0: now, life: 380 + Math.random() * 200, color, r: 1.5 + Math.random() * 2 });
-    }
-  }
-
-  private drawParticles(c: CanvasRenderingContext2D, b: Watching, now: number) {
-    b.parts = b.parts.filter((p) => now - p.t0 < p.life);
-    for (const p of b.parts) {
-      const dt = now - p.t0;
-      c.globalAlpha = 1 - dt / p.life;
-      c.fillStyle = p.color;
+  private drawProjectile(c: CanvasRenderingContext2D, kind: 'face' | 'blot' | 'ball', v: FighterView, at: (k: number) => { x: number; y: number }, k: number, size: number, tm: number, seed: number) {
+    const head = at(k);
+    c.save();
+    // A short trail of ink behind it.
+    c.fillStyle = COLORS.ink;
+    for (let j = 1; j <= 4; j++) {
+      const kk = k - j * 0.06;
+      if (kk <= 0) break;
+      const q = at(kk);
+      c.globalAlpha = 0.45 * (1 - j / 5);
       c.beginPath();
-      c.arc(p.x + p.vx * dt, p.y + p.vy * dt + 0.00018 * dt * dt, p.r, 0, Math.PI * 2);
+      c.arc(q.x, q.y, Math.max(1.5, size * (kind === 'blot' ? 0.16 : 0.12) * (1 - j * 0.15)), 0, Math.PI * 2);
       c.fill();
     }
     c.globalAlpha = 1;
-  }
-
-  private drawProjectile(c: CanvasRenderingContext2D, emote: string, look: Holiday | null, x: number, y: number, size: number, now: number) {
-    const s = sprite(emote, look);
-    c.save();
-    c.translate(x, y);
-    c.rotate(now / 90);
-    if (s?.ready) {
-      const ww = size * s.frameW / s.h;
-      c.drawImage(s.img, (s.still ?? 0) * s.frameW, 0, s.frameW, s.h, -ww / 2, -size / 2, ww, size);
-    } else {
-      c.fillStyle = COLORS.gold;
+    c.translate(head.x, head.y);
+    if (kind === 'face') {
+      const s = sprite(v.emote, v.look);
+      c.rotate(tm / 90);
+      if (s?.ready) {
+        const ww = size * s.frameW / s.h;
+        c.drawImage(s.img, (s.still ?? 0) * s.frameW, 0, s.frameW, s.h, -ww / 2, -size / 2, ww, size);
+      }
+    } else if (kind === 'blot') {
+      // An ink blot, stretched along its flight.
+      const ahead = at(Math.min(1, k + 0.02));
+      c.rotate(Math.atan2(ahead.y - head.y, ahead.x - head.x));
+      c.fillStyle = COLORS.ink;
       c.beginPath();
-      c.arc(0, 0, size / 3, 0, Math.PI * 2);
+      c.ellipse(0, 0, size * 0.36, size * 0.22, 0, 0, Math.PI * 2);
       c.fill();
+      c.beginPath();
+      c.arc(-size * 0.3, size * 0.12, size * 0.08, 0, Math.PI * 2);
+      c.arc(-size * 0.42, -size * 0.1, size * 0.05, 0, Math.PI * 2);
+      c.fill();
+    } else {
+      // A crumpled paper ball.
+      c.rotate(tm / 120 + seed);
+      const rr = size * 0.42;
+      c.fillStyle = COLORS.card;
+      c.strokeStyle = COLORS.ink;
+      c.lineWidth = Math.max(1.5, size * 0.07);
+      c.lineJoin = 'round';
+      c.beginPath();
+      for (let a = 0; a < 9; a++) {
+        const ang = (a / 9) * Math.PI * 2;
+        const rad = rr * (0.82 + 0.2 * rand(seed * 31 + a));
+        if (a === 0) c.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad); else c.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+      }
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.lineWidth = Math.max(1, size * 0.045);
+      c.beginPath();
+      c.moveTo(-rr * 0.5, -rr * 0.2); c.lineTo(rr * 0.05, rr * 0.1); c.lineTo(rr * 0.35, -rr * 0.35);
+      c.moveTo(-rr * 0.1, rr * 0.5); c.lineTo(rr * 0.1, rr * 0.1);
+      c.stroke();
     }
     c.restore();
   }
 
-  private drawFighter(c: CanvasRenderingContext2D, v: FighterView, x: number, ground: number, unitH: number, side: 0 | 1, now: number,
-    o: { alpha?: number; flash?: boolean; acting?: boolean; walking?: boolean; rot?: number; pulse?: [number, number]; shown?: { atk: number; hp: number } } = {}) {
+  /** The emote's picture filled with one colour: its outline (grown by `pad`) or a tint. Cached by frame and size. */
+  private inkCache = new Map<string, { cv: HTMLCanvasElement; pad: number }>();
+  private inked(s: Sprite, fx: number, ww: number, hh: number, color: string, outline: boolean) {
+    const W = Math.max(1, Math.round(ww));
+    const H = Math.max(1, Math.round(hh));
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const pad = outline ? Math.max(1.5, Math.min(3, H * 0.028)) : 0;
+    const key = `${s.file}|${fx}|${W}|${H}|${color}|${pad}|${dpr}`;
+    const got = this.inkCache.get(key);
+    if (got) return got;
+    if (this.inkCache.size > 400) this.inkCache.clear();
+    const P = Math.ceil(pad);
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil((W + 2 * P) * dpr);
+    cv.height = Math.ceil((H + 2 * P) * dpr);
+    const g = cv.getContext('2d')!;
+    g.scale(dpr, dpr);
+    if (outline) {
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        g.drawImage(s.img, fx, 0, s.frameW, s.h, P + Math.cos(a) * pad, P + Math.sin(a) * pad, W, H);
+      }
+    } else g.drawImage(s.img, fx, 0, s.frameW, s.h, P, P, W, H);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, W + 2 * P, H + 2 * P);
+    const made = { cv, pad: P };
+    this.inkCache.set(key, made);
+    return made;
+  }
+
+  private drawFighter(c: CanvasRenderingContext2D, v: FighterView, x: number, ground: number, L: Layout, side: 0 | 1, tm: number,
+    o: { alpha?: number; flash?: boolean; acting?: boolean; walking?: boolean; rot?: number; squash?: number; bare?: boolean; pulse?: [number, number]; shown?: { atk: number; hp: number } } = {}) {
+    const { unitH, slotW } = L;
     const alpha = o.alpha ?? 1;
     const s = sprite(v.emote, v.look);
     let hh = v.role === 'heavy' ? unitH * 1.15 : unitH;
     // Wide pictures are kept to about one slot, so neighbours don't pile on each other.
-    if (s?.ready) { const maxW = this.slotW() * 1.12; if (hh * s.frameW / s.h > maxW) hh = maxW * s.h / s.frameW; }
+    if (s?.ready) { const maxW = slotW * 1.2; if (hh * s.frameW / s.h > maxW) hh = maxW * s.h / s.frameW; }
     c.save();
     c.globalAlpha = alpha;
     if (s?.ready) {
       const ww = hh * s.frameW / s.h;
-      const j = TREMBLE.has(v.emote) ? tremble(now, v.id, hh) : { dx: 0, dy: 0, rot: 0 };
+      const j = TREMBLE.has(v.emote) ? tremble(tm, v.id, hh) : { dx: 0, dy: 0, rot: 0 };
       c.save();
       c.translate(x + j.dx, ground + j.dy);
       if (o.rot) { c.translate(0, -hh / 2); c.rotate(o.rot); c.translate(0, hh / 2); }
       if (j.rot) c.rotate(j.rot);
+      // Squash: pressed sideways on a hit (positive), flattened on a landing (negative).
+      const sq = o.squash ?? 0;
+      if (sq > 0) c.scale(1 - 0.2 * sq, 1 + 0.1 * sq);
+      else if (sq < 0) c.scale(1 - 0.15 * sq, 1 + 0.18 * sq);
       // Yours face right (toward the enemy), theirs left.
       if (mirrorFor(v.emote, side === 1, s)) c.scale(-1, 1);
       // Attacks play the whole strip; strips that also hold a walk loop it while sliding forward.
       const walk = WALK_FRAMES[v.emote];
-      const fx = o.acting ? frameX(s, now, v.id)
-        : o.walking && walk ? (walk[0] + (Math.floor(now / 100 + v.id) % (walk[1] - walk[0]))) * s.frameW
+      const fx = o.acting ? frameX(s, tm, v.id)
+        : o.walking && walk ? (walk[0] + (Math.floor(tm / 100 + v.id) % (walk[1] - walk[0]))) * s.frameW
           : (s.still ?? 0) * s.frameW;
       // A little bob while walking.
-      const bob = o.walking ? -Math.abs(Math.sin(now / 90 + v.id)) * hh * 0.06 : 0;
+      const bob = o.walking ? -Math.abs(Math.sin(tm / 90 + v.id)) * hh * 0.06 : 0;
+      // An ink outline, so pale emotes show on cream paper and dark ones on black.
+      const line = this.inked(s, fx, ww, hh, COLORS.ink, true);
+      c.drawImage(line.cv, -ww / 2 - line.pad, -hh + bob - line.pad, ww + 2 * line.pad, hh + 2 * line.pad);
       c.drawImage(s.img, fx, 0, s.frameW, s.h, -ww / 2, -hh + bob, ww, hh);
       if (o.flash) {
-        c.globalCompositeOperation = 'lighter';
-        c.globalAlpha = alpha * 0.7;
-        c.drawImage(s.img, fx, 0, s.frameW, s.h, -ww / 2, -hh + bob, ww, hh);
+        // Hit: a red ink tint over the picture (not a white flash, which bleaches it into the paper).
+        const tint = this.inked(s, fx, ww, hh, HIT_RED, false);
+        c.globalAlpha = alpha * 0.42;
+        c.drawImage(tint.cv, -ww / 2, -hh + bob, ww, hh);
       }
       c.restore();
     } else {
       c.fillStyle = side === 0 ? COLORS.me : COLORS.them;
       c.fillRect(x - hh / 3, ground - hh, hh * 0.66, hh);
     }
+    if (o.bare) { c.restore(); return; }
     // The held item, in front of it at hand height, facing the same way it does.
     if (v.item && !o.rot) {
       const is = sprite(v.item);
@@ -1278,13 +1642,15 @@ export class VodScreen {
         c.save();
         c.translate(ix, ground - hh * 0.25);
         if (mirrorFor(v.item, side === 1, is)) c.scale(-1, 1);
+        const line = this.inked(is, 0, iw, ih, COLORS.ink, true);
+        c.drawImage(line.cv, -iw / 2 - line.pad, -ih - line.pad, iw + 2 * line.pad, ih + 2 * line.pad);
         c.drawImage(is.img, 0, 0, is.frameW, is.h, -iw / 2, -ih, iw, ih);
         c.restore();
       }
     }
     // Attack and health under it (they pulse when they change), level and status over it.
     // Attack on an orange starburst, health on a red heart, both outlined in ink: the board's stickers.
-    const r = Math.max(7, Math.min(14, unitH * 0.2, (this.slotW() - 4) / 4));
+    const r = L.r;
     const badge = (bx: number, by: number, text: string, color: string, k: number) => {
       const rr = r * k;
       c.fillStyle = color;
@@ -1308,12 +1674,17 @@ export class VodScreen {
       badge(x - r - 2, ground + r + 8, String(shown.atk), COLORS.atk, o.pulse?.[0] ?? 1);
       badge(x + r + 2, ground + r + 8, String(Math.max(0, shown.hp)), COLORS.hp, o.pulse?.[1] ?? 1);
     }
-    const fs = unitH < 40 ? 13 : 16;
-    c.font = `${fs}px ${HAND}`;
-    c.textAlign = 'center';
-    let y = ground - hh - 6;
-    if (v.level > 1) { c.fillStyle = COLORS.gold; c.fillText(`lv ${v.level}`, x, y); y -= fs; }
-    if (v.status) { c.fillStyle = COLORS.status; c.fillText(STATUS_TAG[v.status]!, x, y); }
+    // Level as on the cards ("Lv2" in the number font), status on a purple sticker.
+    let y = ground - hh - 8;
+    if (v.level > 1) {
+      const fs = Math.max(12, Math.round(r * 0.95));
+      tab(c, `Lv${v.level}`, x, y, `800 ${fs}px ${NUM}`, fs, COLORS.card, COLORS.ink);
+      y -= fs + 12;
+    }
+    if (v.status) {
+      const fs = unitH < 50 ? 16 : 18;
+      tab(c, STATUS_TAG[v.status]!, x, y, `${fs}px ${HAND}`, fs, COLORS.status, COLORS.card);
+    }
     c.restore();
   }
 }
@@ -1522,70 +1893,6 @@ function floatText(c: CanvasRenderingContext2D, text: string, x: number, y: numb
   c.restore();
 }
 
-/** Lines of text no wider than maxW. */
-function wrapLines(c: CanvasRenderingContext2D, text: string, maxW: number) {
-  const out: string[] = [];
-  let line = '';
-  for (const word of text.split(' ')) {
-    const test = line ? `${line} ${word}` : word;
-    if (c.measureText(test).width > maxW && line) { out.push(line); line = word; } else line = test;
-  }
-  if (line) out.push(line);
-  return out;
-}
-
-/** What an emote's ability does, in a speech bubble over it. */
-function bubble(c: CanvasRenderingContext2D, text: string, x: number, y: number, w: number, alpha: number) {
-  if (alpha <= 0) return;
-  c.save();
-  c.globalAlpha = alpha;
-  const size = w < 700 ? 15 : 18;
-  c.font = `${size}px ${HAND}`;
-  const lines = wrapLines(c, text, Math.min(220, w * 0.4));
-  const lw = Math.max(...lines.map((l) => c.measureText(l).width)) + 16;
-  const lh = size + 1;
-  const bh = lines.length * lh + 10;
-  const bx = Math.max(6, Math.min(w - lw - 6, x - lw / 2));
-  const by = Math.max(6, y - bh);
-  // A comic speech bubble: white, outlined in ink, with its tail drawn into the outline.
-  const tipX = Math.max(bx + 12, Math.min(bx + lw - 12, x));
-  c.fillStyle = COLORS.card;
-  c.strokeStyle = COLORS.ink;
-  c.lineWidth = 2;
-  c.lineJoin = 'round';
-  c.beginPath();
-  c.roundRect(bx, by, lw, bh, 10);
-  c.fill();
-  c.stroke();
-  c.beginPath();
-  c.moveTo(tipX - 7, by + bh - 1);
-  c.lineTo(tipX + 2, by + bh + 9);
-  c.lineTo(tipX + 6, by + bh - 1);
-  c.fill();
-  c.beginPath();
-  c.moveTo(tipX - 7, by + bh);
-  c.lineTo(tipX + 2, by + bh + 9);
-  c.lineTo(tipX + 6, by + bh);
-  c.stroke();
-  c.fillStyle = COLORS.ink;
-  c.textAlign = 'center';
-  lines.forEach((l, k) => c.fillText(l, bx + lw / 2, by + 5 + size + k * lh - 2));
-  c.restore();
-}
-
-/** A line about the battle that isn't one emote's doing. */
-function caption(c: CanvasRenderingContext2D, text: string, x: number, y: number, w: number, alpha: number) {
-  if (alpha <= 0) return;
-  c.save();
-  c.globalAlpha = alpha;
-  c.font = `${w < 700 ? 17 : 20}px ${HAND}`;
-  c.textAlign = 'center';
-  c.fillStyle = COLORS.text;
-  wrapLines(c, text, w - 120).forEach((l, k) => c.fillText(l, x, y + k * 22));
-  c.restore();
-}
-
-/** A stage of the battle in big letters: pops in, holds, fades. `t` runs 0 to 1. */
 /** The speed battles last played at, so 2× stays 2×. */
 function savedSpeed() {
   try { const v = Number(localStorage.getItem(SPEED_KEY)); return v === 2 || v === 4 ? v : 1; } catch { return 1; }
@@ -1617,43 +1924,6 @@ function knockouts(res: BattleResult) {
   return { kos, finisher };
 }
 
-/** "KO!" in red marker with a scribbled star; "double KO!" and up for a streak. */
-function koMark(c: CanvasRenderingContext2D, x: number, y: number, alpha: number, t: number, combo: number) {
-  if (alpha <= 0) return;
-  c.save();
-  c.globalAlpha = alpha;
-  c.translate(x, y);
-  c.rotate(-0.12);
-  const k = t < 0.15 ? 0.6 + 0.4 * easeOut(t / 0.15) : 1;
-  c.scale(k, k);
-  c.strokeStyle = COLORS.them;
-  c.lineWidth = 2.5;
-  c.lineCap = 'round';
-  c.beginPath();
-  for (let a = 0; a < 8; a++) {
-    const ang = (a / 8) * Math.PI * 2;
-    c.moveTo(Math.cos(ang) * 22, Math.sin(ang) * 14 - 8);
-    c.lineTo(Math.cos(ang) * 32, Math.sin(ang) * 21 - 8);
-  }
-  c.stroke();
-  c.font = `30px ${HAND}`;
-  c.textAlign = 'center';
-  c.lineWidth = 5;
-  c.lineJoin = 'round';
-  c.strokeStyle = COLORS.paper;
-  c.strokeText('KO!', 0, 0);
-  c.fillStyle = COLORS.them;
-  c.fillText('KO!', 0, 0);
-  if (combo >= 2) {
-    const word = combo === 2 ? 'double' : combo === 3 ? 'triple' : `${combo}x`;
-    c.font = `20px ${HAND}`;
-    c.strokeText(`${word} KO!`, 0, -36);
-    c.fillStyle = COLORS.gold;
-    c.fillText(`${word} KO!`, 0, -36);
-  }
-  c.restore();
-}
-
 /** A ten-point starburst around (x, y), r to its tips, as the current path. */
 function burstPath(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
   for (let k = 0; k < 20; k++) {
@@ -1675,29 +1945,453 @@ function heartPath(c: CanvasRenderingContext2D, x: number, y: number, r: number)
   c.closePath();
 }
 
-function banner(c: CanvasRenderingContext2D, text: string, sub: string | null, x: number, y: number, t: number, color: string = COLORS.ink) {
-  const a = t < 0.15 ? t / 0.15 : t > 0.8 ? (1 - t) / 0.2 : 1;
+/* ------------------------------------------------------------ battle drawing helpers */
+
+/** Sizes of the battle field for one battle on one canvas (VodScreen.layout). */
+type Layout = { n: number; margin: number; slotW: number; gapHalf: number; r: number; lab: number; unitH: number; ground: number };
+/** How long each kind of battle effect lasts, in battle time. */
+const FX_LIFE: Record<Fx['k'], number> = { lines: 300, splat: 520, dmg: 750, fly: 650, x: 2000, star: 900 };
+/** Red ink for hits: the tint on a struck emote and the damage sticker. */
+const HIT_RED = '#e0312a';
+/** Emotes that shoot: their shots are ink blots, everyone else's paper balls. */
+const SHOOTERS = new Set(['YEEHAW', 'PARDNER', 'monkaGun', 'BLICKY']);
+
+const isClassNote = (note: string) => /^(Your|Their) classes: /.test(note);
+/** A number from 0 to 1 that is always the same for the same seed. */
+function rand(n: number) {
+  const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** A sentence for a frame that has hits but no words of its own (a clash), for the log. */
+function hitsSentence(f: Frame, prev: Frame): string {
+  const who = new Map<number, string>();
+  for (const fr of [prev, f]) fr.lines.forEach((l, side) => l.forEach((v) => who.set(v.id, `${side === 0 ? 'your' : 'their'} ${v.emote}`)));
+  const name = (id: number | null) => (id === null ? 'something' : who.get(id) ?? 'someone');
+  const up = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const parts = f.hits.slice(0, 3).map((x) => (x.from === null ? `${name(x.id)} takes ${x.dmg}`
+    : x.dmg > 0 ? `${name(x.from)} hits ${name(x.id)} for ${x.dmg}` : `${name(x.id)} blocks ${name(x.from)}`));
+  return up(`${parts.join(', ')}${f.hits.length > 3 ? `, and ${f.hits.length - 3} more` : ''}.`);
+}
+
+function gainText(a: number, hp: number) {
+  return a > 0 && hp > 0 ? `+${a}/+${hp}` : a > 0 ? `+${a} attack` : `+${hp} health`;
+}
+
+/** An ability's frame in a word or two ("Throws 4", "+2 health"), for the sticker over whoever did it. */
+function keyword(f: Frame, prev: Frame | null): string | null {
+  const note = f.note;
+  const mine = f.hits.filter((x) => x.from === f.actor);
+  const total = mine.reduce((n, x) => n + Math.max(0, x.dmg), 0);
+  let m: RegExpExecArray | null;
+  if ((m = /throws (\d+) mascots/.exec(note))) return `Throws ${m[1]}`;
+  if (/\bbans\b/.test(note)) return 'Banned!';
+  if (/runs to the back/.test(note)) return 'Runs!';
+  if (/\bmuted\b/.test(note)) return 'Mute!';
+  if (/asking questions/.test(note)) return "JAQ'd!";
+  if (/\bsus\b/.test(note)) return 'Sus!';
+  if (/\bskips\b/.test(note)) return 'Skip!';
+  if ((m = /[\u2212-](\d+) attack/.exec(note))) return `\u2212${m[1]} attack`;
+  if (/\bpulls\b/.test(note)) return total ? `Pulls, ${total}` : 'Pulls';
+  if (/\bcopies\b/.test(note)) return 'Copies';
+  if (mine.length) {
+    const verb = /throws/.test(note) ? 'Throws' : /shoots|fires|SoyPoint/.test(note) ? 'Shoots' : 'Hits';
+    if (!total) return 'Blocked';
+    const each = mine[0]!.dmg;
+    if (mine.length > 2 && mine.every((x) => x.dmg === each)) return `${verb} ${each} \u00d7${mine.length}`;
+    return `${verb} ${total}`;
+  }
+  if (prev) {
+    const was = new Map(prev.lines.flat().map((v) => [v.id, v]));
+    const gains: [number, number][] = [];
+    for (const v of f.lines.flat()) {
+      const p = was.get(v.id);
+      if (p && (v.atk > p.atk || v.hp > p.hp)) gains.push([Math.max(0, v.atk - p.atk), Math.max(0, v.hp - p.hp)]);
+    }
+    if (gains.length) {
+      const [a, hp] = gains[0]!;
+      const same = gains.every(([x, y]) => x === a && y === hp);
+      if (!same) return 'Buffs';
+      return gains.length > 1 ? `${gainText(a, hp)} \u00d7${gains.length}` : gainText(a, hp);
+    }
+  }
+  // Otherwise the note itself, without the emote's name, in a few words.
+  const self = f.lines.flat().find((v) => v.id === f.actor)?.emote;
+  let rest = note;
+  if (self && rest.startsWith(self)) rest = rest.slice(self.length).replace(/^('s)?[:!]?\s*/, '');
+  rest = rest.replace(/[.!]+$/, '');
+  if (!rest) return null;
+  const words = rest.split(' ');
+  return (words.length > 3 ? `${words.slice(0, 3).join(' ')}\u2026` : rest).replace(/^./, (ch) => ch.toUpperCase());
+}
+
+/** The stickers for one beat (frame i and those folded into it): an ability's keyword, or the classes each line switched on. */
+function beatStickers(frames: Frame[], p: number, i: number) {
+  const out: { text: string; actor: number | null; side: 0 | 1 }[] = [];
+  for (let k = p + 1; k <= i; k++) {
+    const f = frames[k]!;
+    const cls = /^(Your|Their) classes: (.*)\.$/.exec(f.note);
+    if (cls) {
+      out.push({ text: cls[2]!.replace(/ \(duo\)/g, ' duo').split(', ').join(' \u00b7 '), actor: null, side: cls[1] === 'Your' ? 0 : 1 });
+      continue;
+    }
+    if (f.actor === null) continue;
+    const text = keyword(f, k > 0 ? frames[k - 1]! : null);
+    if (text) out.push({ text, actor: f.actor, side: 0 });
+  }
+  return out;
+}
+
+/** A taunt kept to one short line. */
+function shortLine(s: string, max = 34) {
+  if (s.length <= max) return s;
+  const first = /^[^.!?]{6,}[.!?]/.exec(s)?.[0];
+  if (first && first.length <= max) return first;
+  const cut = s.slice(0, max - 1);
+  return `${cut.slice(0, Math.max(10, cut.lastIndexOf(' ')))}\u2026`;
+}
+
+/** Text cut to fit a width, ending in an ellipsis. */
+function fitText(c: CanvasRenderingContext2D, text: string, maxW: number) {
+  if (c.measureText(text).width <= maxW) return text;
+  let t = text;
+  while (t.length > 1 && c.measureText(`${t}\u2026`).width > maxW) t = t.slice(0, -1);
+  return `${t}\u2026`;
+}
+
+/** A highlighter wash: two marker passes with slanted ends, as the current fill. */
+function highlighter(c: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
+  c.beginPath();
+  c.moveTo(x0 + 5, y0 + 1);
+  c.lineTo(x1, y0 - 1);
+  c.lineTo(x1 - 7, y1 + 1);
+  c.lineTo(x0, y1);
+  c.closePath();
+  c.fill();
+  c.beginPath();
+  c.moveTo(x0 + 12, y0 + (y1 - y0) * 0.35);
+  c.lineTo(x1 - 6, y0 + (y1 - y0) * 0.3);
+  c.lineTo(x1 - 2, y1 - 3);
+  c.lineTo(x0 + 4, y1 - 2);
+  c.closePath();
+  c.fill();
+}
+
+/** A word or two on a sticker: card, ink outline, number font. Centred on x, its middle at y, kept on the canvas. */
+function sticker(c: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, alpha: number, k: number, w: number, seed: number) {
+  if (alpha <= 0) return;
+  c.save();
+  c.font = `800 ${Math.round(size)}px ${NUM}`;
+  const pw = c.measureText(text).width + size * 0.9;
+  const ph = size * 1.45;
+  const cx = Math.max(pw / 2 + 6, Math.min(w - pw / 2 - 6, x));
+  const cy = Math.max(ph / 2 + 4, y);
+  c.globalAlpha = alpha;
+  c.translate(cx, cy);
+  c.rotate((rand(seed) - 0.5) * 0.12);
+  c.scale(k, k);
+  c.lineJoin = 'round';
+  // A hard offset shadow, like the cards'.
+  c.fillStyle = COLORS.ink;
+  c.globalAlpha = alpha * 0.18;
+  c.beginPath();
+  c.roundRect(-pw / 2 + 2, -ph / 2 + 3, pw, ph, [8, 5, 9, 6]);
+  c.fill();
+  c.globalAlpha = alpha;
+  c.fillStyle = COLORS.card;
+  c.strokeStyle = COLORS.ink;
+  c.lineWidth = 2.5;
+  c.beginPath();
+  c.roundRect(-pw / 2, -ph / 2, pw, ph, [8, 5, 9, 6]);
+  c.fill();
+  c.stroke();
+  c.fillStyle = COLORS.ink;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(text, 0, size * 0.05);
+  c.restore();
+}
+
+/** A small label over a fighter, its bottom edge at y: the level as on the cards, or a status. */
+function tab(c: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, fs: number, fill: string, ink: string) {
+  c.save();
+  c.font = font;
+  const pw = c.measureText(text).width + 10;
+  const ph = fs + 6;
+  c.fillStyle = fill;
+  c.strokeStyle = COLORS.ink;
+  c.lineWidth = 1.8;
+  c.beginPath();
+  c.roundRect(x - pw / 2, y - ph, pw, ph, [5, 3, 6, 4]);
+  c.fill();
+  c.stroke();
+  c.fillStyle = ink;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(text, x, y - ph / 2 + 1);
+  c.restore();
+}
+
+/** An ink splat where a shot lands: a blob and a few drops. */
+function splat(c: CanvasRenderingContext2D, s: Extract<Fx, { k: 'splat' }>, age: number) {
+  const a = age < 260 ? 0.9 : 0.9 * (1 - (age - 260) / (FX_LIFE.splat - 260));
   if (a <= 0) return;
-  const k = t < 0.15 ? 0.7 + 0.3 * easeOut(t / 0.15) : 1;
+  const k = age < 60 ? 0.4 + 0.6 * (age / 60) : 1;
   c.save();
   c.globalAlpha = a;
-  c.translate(x, y);
+  c.fillStyle = s.color;
+  c.translate(s.x, s.y);
   c.scale(k, k);
-  c.rotate(-0.03);
-  c.font = `48px ${HAND}`;
+  c.beginPath();
+  const n = 11;
+  for (let j = 0; j < n; j++) {
+    const ang = (j / n) * Math.PI * 2;
+    const rr = s.size * (0.65 + 0.5 * rand(s.seed * 17 + j));
+    if (j === 0) c.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr); else c.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+  }
+  c.closePath();
+  c.fill();
+  for (let d = 0; d < 5; d++) {
+    const ang = rand(s.seed * 5 + d) * Math.PI * 2;
+    const dist = s.size * (1.15 + 0.6 * rand(s.seed * 3 + d));
+    c.beginPath();
+    c.arc(Math.cos(ang) * dist, Math.sin(ang) * dist, s.size * (0.1 + 0.1 * rand(s.seed + d * 7)), 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
+
+/** Comic impact lines in marker weight where the fronts meet. */
+function impactLines(c: CanvasRenderingContext2D, s: Extract<Fx, { k: 'lines' }>, age: number) {
+  const u = clamp01(age / FX_LIFE.lines);
+  c.save();
+  c.globalAlpha = 1 - u * u;
+  c.strokeStyle = COLORS.ink;
+  c.lineCap = 'round';
+  c.lineWidth = Math.max(2.5, 4.5 * (1 - u * 0.5));
+  c.beginPath();
+  for (let j = 0; j < 12; j++) {
+    const ang = (j / 12) * Math.PI * 2 + 0.13;
+    const r0 = s.size * (0.32 + 0.25 * u);
+    const r1 = s.size * (0.62 + 0.35 * u) * (j % 2 ? 0.78 : 1);
+    c.moveTo(s.x + Math.cos(ang) * r0, s.y + Math.sin(ang) * r0 * 0.85);
+    c.lineTo(s.x + Math.cos(ang) * r1, s.y + Math.sin(ang) * r1 * 0.85);
+  }
+  c.stroke();
+  c.restore();
+}
+
+/** Damage on a torn red starburst in the number font: pops on, holds, then drifts up and fades. */
+function dmgSticker(c: CanvasRenderingContext2D, s: Extract<Fx, { k: 'dmg' }>, age: number, w: number) {
+  const hold = 300;
+  const u = age < hold ? 0 : (age - hold) / (FX_LIFE.dmg - hold);
+  const a = 1 - u * u;
+  if (a <= 0) return;
+  const k = age < 60 ? 0.6 + 0.55 * (age / 60) : age < 120 ? 1.15 - 0.15 * ((age - 60) / 60) : 1;
+  c.save();
+  c.globalAlpha = a;
+  c.translate(Math.max(s.size + 4, Math.min(w - s.size - 4, s.x)), Math.max(s.size + 4, s.y - u * 26));
+  c.rotate((rand(s.seed) - 0.5) * 0.4);
+  c.scale(k, k);
+  c.lineJoin = 'round';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  if (s.blocked) {
+    c.font = `800 ${Math.round(Math.max(16, s.size * 0.6))}px ${NUM}`;
+    const pw = c.measureText(s.text).width + 14;
+    c.fillStyle = COLORS.card;
+    c.strokeStyle = COLORS.blue;
+    c.lineWidth = 2.5;
+    c.beginPath();
+    c.roundRect(-pw / 2, -s.size * 0.45, pw, s.size * 0.9, 6);
+    c.fill();
+    c.stroke();
+    c.fillStyle = COLORS.blue;
+    c.fillText(s.text, 0, 1);
+  } else {
+    c.beginPath();
+    const n = 14;
+    for (let j = 0; j < n * 2; j++) {
+      const ang = -Math.PI / 2 + (j * Math.PI) / n;
+      const rr = s.size * (j % 2 ? 0.68 + 0.1 * rand(s.seed * 7 + j) : 0.92 + 0.16 * rand(s.seed * 11 + j));
+      if (j === 0) c.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr); else c.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+    }
+    c.closePath();
+    c.fillStyle = HIT_RED;
+    c.strokeStyle = COLORS.ink;
+    c.lineWidth = 2.5;
+    c.fill();
+    c.stroke();
+    c.font = `800 ${Math.round(Math.max(18, s.size * 0.85))}px ${NUM}`;
+    c.lineWidth = 3.5;
+    c.strokeStyle = '#161616';
+    c.strokeText(s.text, 0, 1);
+    c.fillStyle = '#ffffff';
+    c.fillText(s.text, 0, 1);
+  }
+  c.restore();
+}
+
+/** An X in red marker where a knocked-out emote stood, drawn in two strokes, with "KO!" over it for a moment. */
+function xMark(c: CanvasRenderingContext2D, s: Extract<Fx, { k: 'x' }>, age: number) {
+  const a = age < 1500 ? 1 : 1 - (age - 1500) / (FX_LIFE.x - 1500);
+  if (a <= 0) return;
+  const z = s.size * 0.5;
+  const cy = s.y - z - 4;
+  c.save();
+  c.globalAlpha = a * 0.9;
+  c.strokeStyle = COLORS.them;
+  c.lineCap = 'round';
+  c.lineWidth = Math.max(3, s.size * 0.13);
+  const stroke = (x0: number, y0: number, x1: number, y1: number, p: number) => {
+    if (p <= 0) return;
+    c.beginPath();
+    c.moveTo(x0, y0);
+    c.lineTo(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p);
+    c.stroke();
+  };
+  stroke(s.x - z, cy - z, s.x + z, cy + z, clamp01(age / 90));
+  stroke(s.x + z * 0.9, cy - z * 1.05, s.x - z * 0.95, cy + z, clamp01((age - 90) / 90));
+  if (age < 900) {
+    const ka = 1 - clamp01((age - 600) / 300);
+    c.globalAlpha = ka;
+    c.translate(s.x, cy - z - 12 - age * 0.012);
+    c.rotate(-0.12);
+    c.font = `28px ${HAND}`;
+    c.textAlign = 'center';
+    c.lineWidth = 5;
+    c.lineJoin = 'round';
+    c.strokeStyle = COLORS.paper;
+    c.strokeText('KO!', 0, 0);
+    c.fillStyle = COLORS.them;
+    c.fillText('KO!', 0, 0);
+    if (s.combo >= 2) {
+      const word = s.combo === 2 ? 'double' : s.combo === 3 ? 'triple' : `${s.combo}x`;
+      c.font = `20px ${HAND}`;
+      c.strokeText(`${word} KO!`, 0, -28);
+      c.fillStyle = COLORS.gold;
+      c.fillText(`${word} KO!`, 0, -28);
+    }
+  }
+  c.restore();
+}
+
+/** A scribbled star thrown out on a win. */
+function inkStar(c: CanvasRenderingContext2D, s: Extract<Fx, { k: 'star' }>, age: number) {
+  const u = age / FX_LIFE.star;
+  c.save();
+  c.globalAlpha = 1 - u * u;
+  c.translate(s.x + s.vx * age, s.y + s.vy * age + 0.00022 * age * age);
+  c.rotate(age * 0.008);
+  c.strokeStyle = s.color;
+  c.lineWidth = 2.4;
+  c.lineJoin = 'round';
+  c.beginPath();
+  for (let j = 0; j < 10; j++) {
+    const ang = -Math.PI / 2 + (j * Math.PI) / 5;
+    const rr = j % 2 ? s.size * 0.45 : s.size;
+    if (j === 0) c.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr); else c.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+  }
+  c.closePath();
+  c.stroke();
+  c.restore();
+}
+
+/**
+ * A stage of the battle in big letters: pops in, holds, fades. `t` runs 0 to 1. A win
+ * punches in and tilts up; a loss drops in heavily and gets underlined twice.
+ */
+function banner(c: CanvasRenderingContext2D, text: string, x: number, y: number, t: number, size: number, color: string = COLORS.ink, mood?: 'win' | 'loss' | 'draw') {
+  const a = t < 0.15 ? t / 0.15 : t > 0.8 ? (1 - t) / 0.2 : 1;
+  if (a <= 0) return;
+  let k = t < 0.15 ? 0.7 + 0.3 * easeOut(t / 0.15) : 1;
+  let dy = 0;
+  let rot = -0.03;
+  if (mood === 'win') {
+    k = t < 0.12 ? 0.5 + 0.75 * easeOut(t / 0.12) : t < 0.22 ? 1.25 - 0.25 * ((t - 0.12) / 0.1) : 1;
+    rot = -0.07;
+  } else if (mood === 'loss') {
+    const u = clamp01(t / 0.2);
+    dy = -48 * (1 - u) * (1 - u) + (u < 1 ? Math.sin(u * Math.PI) * 6 : 0);
+    k = 1;
+    rot = 0.045;
+  }
+  c.save();
+  c.globalAlpha = Math.min(1, a);
+  c.translate(x, y + dy);
+  c.rotate(rot);
+  c.scale(k, k);
+  c.font = `${size}px ${HAND}`;
   c.textAlign = 'center';
   // A highlighter swipe behind the words, then the words in marker.
   const tw = c.measureText(text).width;
   c.fillStyle = COLORS.mark;
   c.beginPath();
-  c.roundRect(-tw / 2 - 12, -26, tw + 24, 30, 6);
+  c.roundRect(-tw / 2 - 12, -size * 0.54, tw + 24, size * 0.62, 6);
   c.fill();
   c.fillStyle = color;
   c.fillText(text, 0, 0);
-  if (sub) {
-    c.font = `24px ${HAND}`;
-    c.fillStyle = COLORS.them;
-    c.fillText(sub, 0, 30);
+  if (mood === 'loss') {
+    c.strokeStyle = color;
+    c.lineWidth = 3;
+    c.lineCap = 'round';
+    c.beginPath();
+    for (const uy of [size * 0.16, size * 0.28]) {
+      c.moveTo(-tw / 2, uy);
+      c.quadraticCurveTo(0, uy + 4, tw / 2, uy - 2);
+    }
+    c.stroke();
   }
   c.restore();
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+}
+
+/** Lives as hearts, the lost ones crossed out; the one just lost is crossed out as you watch. */
+function lifeMarks(after: number, before: number) {
+  const svg = svgEl('svg', { viewBox: `0 0 ${VOD_LIVES * 27} 26`, class: 'marks lives', role: 'img', 'aria-label': `${after} of ${VOD_LIVES} lives left` });
+  for (let i = 0; i < VOD_LIVES; i++) {
+    const g = svgEl('g', { transform: `translate(${i * 27 + 1.5} 1.5)` });
+    g.append(svgEl('path', { class: `heart${i < after ? ' full' : ''}`, d: 'M11.5 21 C4 15.5 1 11.5 1 7 C1 3.5 3.6 1 6.8 1 C9 1 10.7 2.3 11.5 4 C12.3 2.3 14 1 16.2 1 C19.4 1 22 3.5 22 7 C22 11.5 19 15.5 11.5 21Z' }));
+    if (i >= after) {
+      const fresh = i < before ? ' new' : '';
+      g.append(svgEl('line', { class: `cross${fresh}`, x1: 1, y1: 1, x2: 22, y2: 21, pathLength: 1 }));
+      g.append(svgEl('line', { class: `cross second${fresh}`, x1: 21, y1: 0, x2: 2, y2: 22, pathLength: 1 }));
+    }
+    svg.append(g);
+  }
+  return svg;
+}
+
+/** Wins as a tally in fives; the newest stroke is drawn as you watch. */
+function tallyMarks(after: number, before: number) {
+  const groups = Math.max(1, Math.ceil(after / 5));
+  const svg = svgEl('svg', { viewBox: `0 0 ${groups * 36} 26`, class: 'marks tally', role: 'img', 'aria-label': `${after} of ${VOD_WINS} wins` });
+  for (let k = 0; k < after; k++) {
+    const g = Math.floor(k / 5);
+    const j = k % 5;
+    const fresh = k >= before ? ' new' : '';
+    const at = j < 4
+      ? { x1: g * 36 + 5 + j * 7, y1: 3 + (j % 2), x2: g * 36 + 4 + j * 7, y2: 23 }
+      : { x1: g * 36 + 1, y1: 20, x2: g * 36 + 29, y2: 6 };
+    svg.append(svgEl('line', { class: `stroke${fresh}`, ...at, pathLength: 1 }));
+  }
+  return svg;
+}
+
+function pauseGlyph() {
+  const svg = svgEl('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true', class: 'glyph' });
+  svg.append(svgEl('rect', { x: 3, y: 2.5, width: 3.6, height: 11, rx: 1 }), svgEl('rect', { x: 9.4, y: 2.5, width: 3.6, height: 11, rx: 1 }));
+  return svg;
+}
+
+function playGlyph() {
+  const svg = svgEl('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true', class: 'glyph' });
+  svg.append(svgEl('path', { d: 'M4 2.5 L13.5 8 L4 13.5Z' }));
+  return svg;
 }
