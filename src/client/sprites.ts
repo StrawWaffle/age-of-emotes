@@ -27,7 +27,7 @@ export function sprite(emote: string, look: Holiday | null = null): Sprite | nul
   if (!s) {
     const img = new Image();
     img.decoding = 'async';
-    const fix = STRIP_FIX[emote];
+    const fix = STRIP_FIX[info.file] ?? STRIP_FIX[emote];
     const frameW = fix?.frameW ?? info.frameW;
     const frames = Math.min(Math.max(1, Math.round(info.w / frameW)), fix?.frames ?? Infinity);
     s = { ...info, frameW, frames, still: Math.min(info.still ?? 0, frames - 1), img, ready: false };
@@ -50,6 +50,21 @@ export function loopFrame(s: Sprite, timeMs: number, offset = 0) {
 /** That frame's position in the strip. */
 export function frameX(s: Sprite, timeMs: number, offset = 0) {
   return loopFrame(s, timeMs, offset) * s.frameW;
+}
+
+/** Standing still, a strip loops this many times slower than it plays. */
+const IDLE_SLOW = 2;
+
+/**
+ * The frame to show standing in battle: the strip looped slowly from its still frame (some
+ * strips start blank), or over `range` for strips that hold more than one action, each
+ * fighter (`seed`) at its own place in it.
+ */
+export function idleFrameX(s: Sprite, timeMs: number, seed: number, range?: [number, number]) {
+  const [a, b] = range ?? [s.still ?? 0, s.frames];
+  const m = b - a;
+  if (m <= 1) return (s.still ?? 0) * s.frameW;
+  return (a + (Math.floor(timeMs / (frameMs(s) * IDLE_SLOW) + seed * 7.3) % m)) * s.frameW;
 }
 
 export function preload(emotes: string[]) {

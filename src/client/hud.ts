@@ -1,25 +1,67 @@
 import { AGES, MAX_QUEUE, SLOT_COST, SPECIALS, TICK_HZ, TURRETS, UNITS, emoteStats, lookDef } from '../sim/roster';
 import type { Command, GameState, Holiday, PlayerIndex } from '../sim/schema';
 import { dmgOf, maxHpOf, refusal, trainTicks, unitDef } from '../sim/sim';
-import { sprite, spriteUrl } from './sprites';
+import { frameMs, sprite, spriteUrl } from './sprites';
+import './emote-anims.generated.css';
 
-/** A still of an emote's first frame at a given height, as an element (strips are cropped). */
+/**
+ * An emote at a given height, as an element: a box (`.emo`, which callers may mirror) holding
+ * the picture (`.emo-p`). It shows a still frame; `playIcons` and style.css make it move:
+ * a strip steps through its frames (--sp plays, --sl loops) and emotes with a destiny.gg
+ * CSS animation (emote-anims.generated.css, keyed by data-a) move as they do there.
+ */
 export function emoteIcon(emote: string, look: Holiday | null, height: number): HTMLElement {
   const el = document.createElement('span');
   el.setAttribute('aria-hidden', 'true');
   const s = sprite(emote, look);
   if (!s) { el.textContent = emote; return el; }
   const k = height / s.h;
-  Object.assign(el.style, {
-    display: 'inline-block',
-    width: `${Math.round(s.frameW * k)}px`,
-    height: `${height}px`,
+  const fw = s.frameW * k;
+  const still = s.still ?? 0;
+  el.className = 'emo';
+  el.dataset.a = emote;
+  Object.assign(el.style, { display: 'inline-block', width: `${+fw.toFixed(2)}px`, height: `${height}px` });
+  // destiny.gg's lengths are for the picture's own size; --k scales them to this one.
+  el.style.setProperty('--k', String(+k.toFixed(3)));
+  const pic = document.createElement('span');
+  pic.className = 'emo-p';
+  Object.assign(pic.style, {
     backgroundImage: `url("${spriteUrl(s.file)}")`,
-    backgroundSize: `${Math.round(s.w * k)}px ${height}px`,
-    backgroundRepeat: 'no-repeat',
-    backgroundPosition: `-${Math.round((s.still ?? 0) * s.frameW * k)}px 0`,
+    backgroundSize: `${+(s.w * k).toFixed(2)}px ${height}px`,
+    backgroundPosition: `${-+(still * fw).toFixed(2)}px 0`,
   });
+  if (s.frames > 1) {
+    // From the still frame to the end (some strips start blank), at the emote's own pace.
+    // A short strip plays a few times, so a two-frame clap is seen.
+    const m = s.frames - still;
+    const cycle = Math.round(m * frameMs(s));
+    const plays = Math.max(1, Math.min(4, Math.round(1200 / cycle)));
+    pic.style.setProperty('--s0', `${-+(still * fw).toFixed(2)}px`);
+    pic.style.setProperty('--s1', `${-+(s.frames * fw).toFixed(2)}px`);
+    pic.style.setProperty('--sp', `emo-strip ${cycle}ms steps(${m}) ${plays}`);
+    pic.style.setProperty('--sl', `emo-strip ${cycle}ms steps(${m}) infinite`);
+  }
+  el.append(pic);
   return el;
+}
+
+/**
+ * Plays the animation of each card picture under `root` once (a new shop, a card landing in
+ * the line, a merge). Hovering or picking a card loops it instead (style.css). Nothing moves
+ * when the system asks for reduced motion.
+ */
+const playing = new WeakMap<Element, number>();
+export function playIcons(root: Element) {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const els = root.matches('.pic > .emo') ? [root] : [...root.querySelectorAll('.pic > .emo')];
+  for (const el of els) {
+    el.classList.remove('play');
+    void (el as HTMLElement).offsetWidth;
+    el.classList.add('play');
+    const ends = el.getAnimations({ subtree: true }).map((a) => a.effect?.getComputedTiming().endTime).map(Number).filter(Number.isFinite);
+    window.clearTimeout(playing.get(el));
+    playing.set(el, window.setTimeout(() => el.classList.remove('play'), Math.max(0, ...ends) + 50));
+  }
 }
 
 const UNIT_KEYS = ['1', '2', '3'];

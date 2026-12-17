@@ -4,7 +4,8 @@ import { unitDef } from '../sim/sim';
 import { frameMs, loopFrame, sprite, type Sprite } from './sprites';
 import { audio } from './audio';
 import { mirrorFor } from './facing';
-import { ANIM, SHOTS, TAUNTS, TREMBLE, WALK_FRAMES, tremble, type ShotLook, type Team } from './visuals';
+import { ANIM, CSS_IDLE, SHOTS, TAUNTS, WALK_FRAMES, type ShotLook, type Team } from './visuals';
+import { cssMotion } from './emote-motion';
 
 const COLORS = { me: '#7ad67a', them: '#f06a62', text: '#f1eef8', gold: '#f0d36b' };
 
@@ -279,11 +280,14 @@ export class Renderer {
         dx -= k * 6 * facing;
         rot -= k * 0.15 * facing;
       }
-      if (TREMBLE.has(def.emote)) {
-        const j = tremble(now, u.id, h);
-        dx += j.dx;
-        dy += j.dy;
-        rot += j.rot;
+      // destiny.gg's own motion for emotes that keep it up (monkaGun's shake): where it takes
+      // the middle of the picture (taken as square), and its turn.
+      const mo = CSS_IDLE.has(def.emote) ? cssMotion(def.emote, 'play', now + u.id * 137) : null;
+      if (mo) {
+        const [a, b, cc, d, e, f] = mo.m;
+        dx += (0.5 * a + 0.5 * cc + e - 0.5) * h;
+        dy += (0.5 * b + 0.5 * d + f - 0.5) * h;
+        rot += Math.atan2(b, a);
       }
       const x = x0 + dx;
 

@@ -963,3 +963,16 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 /* The sound controls and theme button are added by script: hold their space so the menu doesn't jump. */
 .menu-head #menu-audio { min-height: 38px; }
 .menu-head #theme-slot { display: inline-block; min-width: 40px; min-height: 36px; }
+
+/* ---- Moving emotes (emoteIcon and playIcons in hud.ts). A card's picture plays once when it
+   appears, lands or merges (.play) and loops while hovered or picked; strips step through
+   their frames with the --sp/--sl set on the picture, and destiny.gg's own CSS motion for
+   some emotes comes from emote-anims.generated.css (scripts/build-emote-anims.ts). */
+.emo { position: relative; --k: 1; }
+.emo-p { position: relative; display: block; width: 100%; height: 100%; background-repeat: no-repeat; }
+@keyframes emo-strip { from { background-position-x: var(--s0); } to { background-position-x: var(--s1); } }
+.emo.play > .emo-p { animation: var(--sp, none); }
+:is(.fig:hover, .fig.on) > .pic > .emo > .emo-p { animation: var(--sl, none); }
+@media (prefers-reduced-motion: reduce) {
+  .emo-p, .emo-p::before, .emo-p::after { animation: none !important; }
+}
