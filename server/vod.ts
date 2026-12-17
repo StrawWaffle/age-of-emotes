@@ -18,6 +18,8 @@ import {
   type Team, type VodProfile, type VodRun,
 } from '../src/sim/vod';
 import { dailySeed, dayBefore, utcDay } from '../src/sim/daily';
+import { CardSchema, DEFAULT_CARD, type Card } from '../src/sim/card';
+import { nameText, seedName } from '../src/sim/run-names';
 import { SESSION_COOKIE, userForSession } from './auth';
 import { boardRoutes, dailyPlace } from './boards';
 import type { Db } from './db';
@@ -120,6 +122,24 @@ export function vodRoutes(db: Db) {
 
   app.route('/boards', boardRoutes(db));
 
+  /** The signed-in player's card: their destiny.gg profile with what they picked on top. */
+  app.get('/card', async (c) => {
+    const user = me(c);
+    if (!user) return c.json({ error: 'Sign in first.' }, 401);
+    const card = readCard(db, user.id);
+    // The profile without the picks, so the editor can show the team emote again when the picture is cleared.
+    return c.json({ card, profile: await profileFor(user.id, user.name, user.team) });
+  });
+
+  app.put('/card', async (c) => {
+    const user = me(c);
+    if (!user) return c.json({ error: 'Sign in first.' }, 401);
+    const body = CardSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'That card makes no sense.' }, 400);
+    db.prepare('UPDATE users SET card = ? WHERE id = ?').run(JSON.stringify(body.data), user.id);
+    return c.json({ card: body.data });
+  });
+
   /** One shop turn and its battle. */
   app.post('/runs/:id/turn', async (c) => {
     const user = me(c);
@@ -151,7 +171,8 @@ export function vodRoutes(db: Db) {
     let profile: VodProfile;
     if (foe) {
       them = TeamSchema.parse(JSON.parse(foe.team));
-      profile = await profileFor(foe.user_id, foe.name, foe.team_name);
+      profile = withCard(await profileFor(foe.user_id, foe.name, foe.team_name), parseCard(foe.card));
+      profile.runName = foe.run_name ? nameText(JSON.parse(foe.run_name) as [number, number]) : nameText(seedName(foe.run_seed ?? 0));
       faced.push(foe.user_id);
     } else {
       const cpu = cpuTeam(opponentSeed(run), run.round);
@@ -178,7 +199,19 @@ export function vodRoutes(db: Db) {
   return app;
 }
 
-type LineRow = { id: number; user_id: string; team: string; name: string; team_name: string | null };
+type LineRow = { id: number; user_id: string; team: string; name: string; team_name: string | null; card: string | null; run_name: string | null; run_seed: number | null };
+
+/** A stored card, or the plain one when there's none (or it no longer parses). */
+function parseCard(json: string | null): Card {
+  const p = json ? CardSchema.safeParse(JSON.parse(json)) : null;
+  return p?.success ? p.data : DEFAULT_CARD;
+}
+const readCard = (db: Db, userId: string) => parseCard((db.prepare('SELECT card FROM users WHERE id = ?').get(userId) as { card: string | null } | undefined)?.card ?? null);
+
+/** The profile with the player's picks: their picture emote and background. */
+function withCard(p: VodProfile, card: Card): VodProfile {
+  return { ...p, photo: card.photo ?? p.photo, bg: card.bg };
+}
 
 /**
  * Someone else's line from the same round and rules, closest in record (wins count
@@ -187,7 +220,9 @@ type LineRow = { id: number; user_id: string; team: string; name: string; team_n
  */
 function pickLine(db: Db, userId: string, rec: { wins: number; lives: number; round: number }, faced: string[]): LineRow | null {
   const rows = db.prepare(`
-    SELECT l.id, l.user_id, l.team, u.name, u.team AS team_name FROM vod_lines l JOIN users u ON u.id = l.user_id
+    SELECT l.id, l.user_id, l.team, u.name, u.team AS team_name, u.card,
+      json_extract(r.run, '$.name') AS run_name, json_extract(r.run, '$.seed') AS run_seed
+    FROM vod_lines l JOIN users u ON u.id = l.user_id LEFT JOIN vod_runs r ON r.id = l.run_id
     WHERE l.rules = ? AND l.round = ? AND l.user_id != ? AND l.daily IS NULL
     ORDER BY ABS(l.wins - ?) * 2 + ABS(l.lives - ?), l.created_at DESC
     LIMIT 40`).all(VOD_RULES, rec.round, userId, rec.wins, rec.lives) as LineRow[];

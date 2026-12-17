@@ -200,6 +200,13 @@ name tag; a CPU opponent gets a short last word on it. CPU opponents have made-u
 with names that can't be destiny.gg names and no link; a real player's card links to
 their destiny.gg page in a new tab. `server/dgg-profile.ts`
 reads those pages the way dgg-awards does, and passes on no photo or other markup.
+Your own card sits across from it, top left. **Your card** on the menu
+(`src/client/card.ts`, `src/sim/card.ts`) picks its picture, any emote or item in the
+game, and a background from a fixed list; there are no uploads. Signed in, it's your
+destiny.gg profile with those picks, saved on the server and shown to whoever meets your
+line; signed out it stays in the browser. Each run has a **team name** of two words from
+the lists in `src/sim/run-names.ts`, drawn from the seed at first; tap it at the top right
+of the shop to pick another (the `name` action, sent with the turn like any other move).
 
 Fullscreen on a phone, Android shows its bars for a few seconds on an edge swipe and
 Chrome shrinks the page meanwhile; `src/client/viewport.ts` keeps the game at full size

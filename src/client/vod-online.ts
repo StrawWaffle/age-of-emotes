@@ -1,5 +1,6 @@
 // VOD online: the run lives on the server (server/vod.ts). The browser keeps the moves
 // of the turn being shopped, so a reload mid-turn picks up where it was.
+import type { Card } from '../sim/card';
 import { TeamSchema, VOD_RULES, VodRunSchema, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun } from '../sim/vod';
 
 const API = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
@@ -19,12 +20,12 @@ export class VodApiError extends Error {
 /** How long to wait for the server. While it restarts for an update, a request can hang until Cloudflare gives up (about 100 s). */
 const TIMEOUT_MS = 15_000;
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+async function call<T>(path: string, body?: unknown, method?: 'PUT'): Promise<T> {
   let r: Response;
   let data: (T & { error?: string; run?: unknown }) | null;
   try {
     r = await fetch(`${API}/api/vod${path}`, {
-      method: body === undefined ? 'GET' : 'POST', credentials: 'include',
+      method: method ?? (body === undefined ? 'GET' : 'POST'), credentials: 'include',
       // The rules this page plays by; the server turns away a page on other rules.
       headers: { 'x-aoe-rules': String(VOD_RULES), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -52,6 +53,10 @@ export async function currentOnlineRun(): Promise<OnlineRun | { retired: Retired
   if (!got) return null;
   return 'retired' in got ? got : { id: got.id, run: VodRunSchema.parse(got.run) };
 }
+
+/** The signed-in player's card: what they picked, and their profile with it. */
+export const fetchCard = () => call<{ card: Card; profile: VodProfile }>('/card');
+export const saveCard = (card: Card) => call<{ card: Card }>('/card', card, 'PUT');
 
 export async function startOnlineRun(): Promise<OnlineRun> {
   const got = await call<OnlineRun>('/runs', {});

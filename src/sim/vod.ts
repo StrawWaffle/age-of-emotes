@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { nameText, RUN_FIRST, RUN_SECOND, seedName } from './run-names';
+import { CARD_BGS } from './card';
 import { variantsOf } from './roster';
 import { HolidaySchema, type Holiday } from './schema';
 import cpuGenome from './cpu-genome.json';
@@ -68,6 +70,8 @@ export const VodActionSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('insert'), from: slot, to: slot }),
   z.object({ t: z.literal('freeze'), offer }),
   z.object({ t: z.literal('freezeItem') }),
+  /** Name the team: a word from each list in run-names.ts. Changes nothing in the game. */
+  z.object({ t: z.literal('name'), a: z.number().int().min(0).max(RUN_FIRST.length - 1), b: z.number().int().min(0).max(RUN_SECOND.length - 1) }),
 ]);
 export type VodAction = z.infer<typeof VodActionSchema>;
 
@@ -92,6 +96,8 @@ export const VodRunSchema = z.object({
   sold: z.boolean(),
   history: z.array(RoundResultSchema),
   over: z.enum(['won', 'lost']).nullable(),
+  /** The team's name as word numbers (run-names.ts); none yet means the one the seed gives. */
+  name: z.tuple([z.number().int(), z.number().int()]).optional(),
 });
 export type VodRun = z.infer<typeof VodRunSchema>;
 
@@ -183,8 +189,13 @@ export function vodRefusal(run: VodRun, a: VodAction): string | null {
       return run.shop[a.offer] ? null : 'Nothing there.';
     case 'freezeItem':
       return run.item ? null : 'Nothing there.';
+    case 'name':
+      return RUN_FIRST[a.a] && RUN_SECOND[a.b] ? null : 'No such name.';
   }
 }
+
+/** The team's name, as words. */
+export const runName = (run: VodRun) => nameText(run.name ?? seedName(run.seed));
 
 /** Apply a shop action. Returns why it was refused, or null. */
 export function vodApply(run: VodRun, a: VodAction): string | null {
@@ -248,6 +259,9 @@ export function vodApply(run: VodRun, a: VodAction): string | null {
       break;
     case 'freezeItem':
       run.item!.frozen = !run.item!.frozen;
+      break;
+    case 'name':
+      run.name = [a.a, a.b];
       break;
   }
   return null;
@@ -808,6 +822,10 @@ export type VodProfile = {
   taunt?: { win: string; lose: string };
   /** A CPU's way of playing, in a few words ("Yee stacker"). Players have none. */
   style?: string;
+  /** The team name of the run this line came from (run-names.ts). */
+  runName?: string;
+  /** The background the player picked for their card (CARD_BGS in card.ts). */
+  bg?: string;
 };
 
 /** How each CPU personality plays, shown on its card. */
@@ -851,7 +869,8 @@ function cpuSignature(seed: number): VodProfile['signature'] {
 export function cpuProfile(seed: number): VodProfile {
   const { plan, ...p } = CPU_PROFILES[seed % CPU_PROFILES.length]!;
   const team = plan === 'yee' ? 'Team YEE' : plan === 'pepe' ? 'Team PEPE' : seed % 3 === 0 ? 'Team YEE' : seed % 3 === 1 ? 'Team PEPE' : null;
-  return { ...p, url: null, team, signature: cpuSignature(seed), cpu: true, style: PLAN_STYLE[plan] };
+  const bg = CARD_BGS[(seed >>> 3) % CARD_BGS.length]!;
+  return { ...p, url: null, team, signature: cpuSignature(seed), cpu: true, style: PLAN_STYLE[plan], runName: nameText(seedName(seed)), bg };
 }
 
 /** The genomes the lab evolved for each plan (`npm run lab -- --save-cpu`). */

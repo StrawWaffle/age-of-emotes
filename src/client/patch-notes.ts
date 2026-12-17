@@ -46,6 +46,7 @@ export const PATCHES: Patch[] = [
       { kind: 'new', label: 'Sound', text: 'New sounds, still all made in code: harder hits, a heavy thud for big blows, and the shop has its own (buy, move, roll, sell and coin, merge, level up).' },
       { kind: 'new', label: 'Sound', text: 'Sounds follow the game: a hit sounds as big as its damage and from where it lands, knockout streaks climb, later eras ring brighter, merges rise with each copy, level 3 gets a bigger fanfare, and a sale rings once per gold.' },
       { kind: 'new', label: 'Sound', text: 'Hits sound like their era: wood and stone in Ancient, metal in Igor, digital in cyver, electric in PRSEK.' },
+      { kind: 'new', label: 'Your card', text: 'Pick a picture emote and a background for your card from the menu. Signed in, it shows your destiny.gg profile with them, and the players who meet your line see it. Each run gets a team name: tap it at the top right of the shop to pick another.' },
       { kind: 'new', label: 'Polish', text: 'Abilities go off with an ink burst and a chime, holiday cards catch the light, gold counts into your purse, and the shop page has a die and a pen to fiddle with.' },
       ENDED,
     ],

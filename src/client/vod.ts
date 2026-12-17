@@ -14,7 +14,7 @@
 import { AGES, lookDef } from '../sim/roster';
 import {
   BUY_COST, cpuShop, cpuTeam, duoName, duosOf, ERA_ROUND, VOD_GOLD, opponentSeed, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
-  vodApply, vodRefusal, VodRunSchema, VOD_LIVES, VOD_SLOTS, VOD_WINS,
+  runName, vodApply, vodRefusal, VodRunSchema, VOD_LIVES, VOD_SLOTS, VOD_WINS,
   type BattleResult, type FighterView, type Frame, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun, type VodUnit,
 } from '../sim/vod';
 import { ITEMS, VOD_ROSTER, vodDef, type ItemId } from '../sim/vod-roster';
@@ -31,6 +31,8 @@ import { openFeedback, paperDialog } from './dialogs';
 import { update } from './update';
 import { pendingFor, playTurn, savePending, startOnlineRun, VodApiError, type DailyPlace, type OnlineRun, type TurnReply } from './vod-online';
 import { dailySeed } from '../sim/daily';
+import { RUN_FIRST, RUN_SECOND, seedName } from '../sim/run-names';
+import { myProfile } from './card';
 
 const SAVE_KEY = 'aoe-vod-run-v2';
 /** A signed-out daily run: { day, run }, kept apart from the normal run. */
@@ -213,7 +215,7 @@ export class VodScreen {
   private boardTimer = 0;
   private els: {
     top: HTMLElement; stage: HTMLElement; board: HTMLElement; classes: HTMLElement; line: HTMLElement; shop: HTMLElement;
-    canvas: HTMLCanvasElement; foe: HTMLElement; result: HTMLElement; toast: HTMLElement; pop: HTMLElement; bar: HTMLElement;
+    canvas: HTMLCanvasElement; foe: HTMLElement; mine: HTMLElement; result: HTMLElement; toast: HTMLElement; pop: HTMLElement; bar: HTMLElement;
   };
 
   private tip!: HTMLElement;
@@ -282,7 +284,9 @@ export class VodScreen {
     this.tip = h('p', { className: 'vod-tip', hidden: true });
     this.tip.setAttribute('role', 'tooltip');
     const foe = h('aside', { className: 'vod-foe', hidden: true });
-    const stage = h('div', { className: 'vod-stage' }, board, canvas, foe, result, toast, pop);
+    // Your own card, top left, across from the opponent's.
+    const mine = h('aside', { className: 'vod-foe vod-me', hidden: true });
+    const stage = h('div', { className: 'vod-stage' }, board, canvas, foe, mine, result, toast, pop);
     const bar = h('div', { className: 'vod-bar' });
     // Like Super Auto Pets there is no portrait layout: an upright phone is asked to turn.
     const turn = h('div', { className: 'vod-turn' }, h('p', {}, 'Turn your phone sideways to play.'));
@@ -300,7 +304,7 @@ export class VodScreen {
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
       if (t) this.showTip(t, false); else this.hideTip();
     });
-    this.els = { top, stage, board, classes, line, shop, canvas, foe, result, toast, pop, bar };
+    this.els = { top, stage, board, classes, line, shop, canvas, foe, mine, result, toast, pop, bar };
     // Tapping the board away from anything puts down what was picked.
     stage.addEventListener('pointerdown', (e) => {
       if (this.phase === 'shop' && !(e.target as HTMLElement).closest('.fig, .cell')) this.select(null);
@@ -616,6 +620,9 @@ export class VodScreen {
     this.els.result.hidden = true;
     this.logEl.textContent = '';
     this.showFoe(profile);
+    fillCard(this.els.mine, myProfile(runName(this.run)));
+    this.els.mine.setAttribute('aria-label', `Your card: ${runName(this.run)}`);
+    this.els.mine.classList.remove('tag');
     this.slideBoard('leave');
     this.draw();
   }
@@ -694,17 +701,8 @@ export class VodScreen {
    * player's name opens their profile in a new tab; a CPU's says CPU and links nowhere.
    */
   private showFoe(p: VodProfile) {
-    const name = p.url
-      ? h('a', { className: 'name', href: p.url, target: '_blank', rel: 'noopener noreferrer', textContent: p.name })
-      : h('span', { className: 'name' }, p.name);
-    const tags = [p.cpu ? (p.style ? `CPU, ${p.style}` : 'CPU') : 'Player', p.tier, p.team, p.since ? `Since ${p.since}` : null].filter(Boolean).join(' · ');
     const card = this.els.foe;
-    card.replaceChildren(
-      h('span', { className: 'photo' }, fitIcon(p.photo, null, 40, 48)),
-      h('div', { className: 'who' }, name, h('span', { className: 'tags' }, tags)),
-      ...(p.bio ? [h('p', { className: 'bio' }, p.bio)] : []),
-      ...(p.signature ? [signature(p.signature)] : []),
-    );
+    fillCard(card, p);
     card.setAttribute('aria-label', `Opponent: ${p.name}`);
     card.classList.remove('tag');
   }
@@ -720,7 +718,7 @@ export class VodScreen {
     b.fx = [];
     b.armedAt = performance.now() + CONTINUE_GUARD_MS;
     this.phase = 'result';
-    this.els.foe.classList.add('tag');
+    { this.els.foe.classList.add('tag'); this.els.mine.classList.add('tag'); }
     this.logEl.textContent = b.res.frames[n - 1]!.note;
     seeDuos([...b.res.duos[0], ...b.res.duos[1]]);
     const r = b.result;
@@ -821,7 +819,43 @@ export class VodScreen {
     this.logEl.textContent = '';
     this.els.foe.querySelector('.taunt')?.remove();
     this.els.foe.classList.remove('tag');
+    this.els.mine.classList.remove('tag');
     this.draw();
+  }
+
+  /** Pick the team's name: a word from each list, or a shuffle. Sent with the turn's moves. */
+  private renameTeam() {
+    if (this.phase !== 'shop' || this.run.over) return;
+    const [a0, b0] = this.run.name ?? seedName(this.run.seed);
+    const sel = (words: readonly string[], at: number, label: string) => {
+      const s = document.createElement('select');
+      words.forEach((w, i) => s.append(new Option(w, String(i), false, i === at)));
+      s.setAttribute('aria-label', label);
+      return s;
+    };
+    const first = sel(RUN_FIRST, a0, 'First word');
+    const second = sel(RUN_SECOND, b0, 'Second word');
+    const shuffle = h('button', { type: 'button', textContent: 'Shuffle' });
+    shuffle.onclick = () => {
+      first.value = String(Math.floor(Math.random() * RUN_FIRST.length));
+      second.value = String(Math.floor(Math.random() * RUN_SECOND.length));
+    };
+    const save = h('button', { type: 'submit', className: 'primary', textContent: 'Save' });
+    const form = document.createElement('form');
+    form.className = 'rename';
+    const row = (...kids: HTMLElement[]) => { const r = document.createElement('div'); r.className = 'row'; r.append(...kids); return r; };
+    form.append(row(first, second), row(shuffle, save), h('p', { className: 'small' }, 'Players who meet your line see it on your card.'));
+    const d = paperDialog('Team name', form);
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const a: VodAction = { t: 'name', a: Number(first.value), b: Number(second.value) };
+      d.close();
+      if (vodApply(this.run, a)) return;
+      this.online?.log.push(a);
+      this.persist();
+      this.draw();
+      audio.sfx('pen');
+    };
   }
 
   private continueRun() {
@@ -1031,6 +1065,7 @@ export class VodScreen {
     board.hidden = !!watching && !board.classList.contains('leave');
     canvas.hidden = !watching;
     this.els.foe.hidden = !watching;
+    this.els.mine.hidden = !watching;
 
     // Top: the run.
     const shown = this.phase === 'battle' ? this.battle!.before : run;
@@ -1043,6 +1078,8 @@ export class VodScreen {
       stat('lives', 'Lives', `${shown.lives}`, `${shown.lives} of ${VOD_LIVES} lives left`, TIPS.lives),
       stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`, TIPS.wins),
       ...(watching ? [] : [stat('gold', 'Gold', `${shown.gold}`, `${shown.gold} gold`, TIPS.gold)]),
+      // The team's name; tap it in the shop to pick another.
+      ...(watching ? [] : [h('button', { type: 'button', className: 'team-name', textContent: runName(run), title: 'Rename your team', disabled: !!run.over, onclick: () => this.renameTeam() })]),
     );
 
     if (!watching) this.drawBoard();
@@ -1523,7 +1560,7 @@ export class VodScreen {
       if (b.vt >= b.starts[n]!) { this.paint(now); this.endBattle(); return; }
       while (b.i < n - 1 && b.vt >= b.starts[b.i + 1]!) { b.i += 1; this.enterFrame(b.i); }
       // After the walk-in the opponent's card folds down to a name tag.
-      if (b.vt >= INTRO_MS) this.els.foe.classList.add('tag');
+      if (b.vt >= INTRO_MS) { this.els.foe.classList.add('tag'); this.els.mine.classList.add('tag'); }
     }
     this.paint(now);
   };
@@ -2391,6 +2428,27 @@ export function fitIcon(emote: string, look: Holiday | null, maxH: number, maxW:
 }
 
 /** A signature as an SVG of our own: only numbers and plain path commands go in. */
+/**
+ * A player card's insides, for the opponent's, your own and the card editor: picture,
+ * name, tags, bio and signature on the background the player picked.
+ */
+export function fillCard(card: HTMLElement, p: VodProfile) {
+  const name = p.url
+    ? h('a', { className: 'name', href: p.url, target: '_blank', rel: 'noopener noreferrer', textContent: p.name })
+    : h('span', { className: 'name' }, p.name);
+  const tags = [p.cpu ? (p.style ? `CPU, ${p.style}` : 'CPU') : 'Player', p.tier, p.team, p.since ? `Since ${p.since}` : null].filter(Boolean).join(' \u00b7 ');
+  const pattern = p.bg === 'emote' ? [h('span', { className: 'pattern' }, ...Array.from({ length: 8 }, () => fitIcon(p.photo, null, 26, 30)))] : [];
+  card.replaceChildren(
+    ...pattern,
+    h('span', { className: 'photo' }, fitIcon(p.photo, null, 40, 48)),
+    h('div', { className: 'who' }, name, ...(p.runName ? [h('span', { className: 'run-name' }, p.runName)] : []), h('span', { className: 'tags' }, tags)),
+    ...(p.bio ? [h('p', { className: 'bio' }, p.bio)] : []),
+    ...(p.signature ? [signature(p.signature)] : []),
+  );
+  for (const c of [...card.classList]) if (c.startsWith('bg-')) card.classList.remove(c);
+  card.classList.add(`bg-${p.bg ?? 'plain'}`);
+}
+
 function signature(sig: NonNullable<VodProfile['signature']>) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');

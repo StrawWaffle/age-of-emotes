@@ -76,6 +76,27 @@ describe('VOD online', () => {
     expect(met.profile).toMatchObject({ cpu: false, name: 'alice', url: null });
   });
 
+  test('a player meets the other line with its team name and the card its player picked', async () => {
+    const { as, db } = setup();
+    const a = as('dev:alice', 'alice');
+    const b = as('dev:bob', 'bob');
+    const { createSession: cs, SESSION_COOKIE: SC } = await import('./auth');
+    const { Hono: H } = await import('hono');
+    const app = new H().route('/api/vod', vodRoutes(db));
+    const cookie = `${SC}=${cs(db, 'dev:alice', 'alice')}`;
+    const put = (body: unknown) => app.request('/api/vod/card', { method: 'PUT', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    expect((await put({ photo: 'NOT_AN_EMOTE', bg: 'grid' })).status).toBe(400);
+    expect((await put({ photo: 'GRUG', bg: 'disco' })).status).toBe(400);
+    expect((await put({ photo: 'GRUG', bg: 'grid' })).status).toBe(200);
+    expect(await (await a('/card')).json()).toMatchObject({ card: { photo: 'GRUG', bg: 'grid' }, profile: { name: 'alice', photo: 'Chatting' } });
+    const ra = (await (await a('/runs', {})).json()) as { id: string; run: VodRun };
+    await a(`/runs/${ra.id}/turn`, { round: 1, actions: [{ t: 'name', a: 1, b: 3 }, ...shopActions(ra.run)] });
+    const rb = (await (await b('/runs', {})).json()) as { id: string; run: VodRun };
+    const met = (await (await b(`/runs/${rb.id}/turn`, { round: 1, actions: shopActions(rb.run) })).json()) as { profile: Record<string, unknown> };
+    expect(met.profile).toMatchObject({ name: 'alice', photo: 'GRUG', bg: 'grid', runName: 'Cozy Frogs' });
+    expect((await b(`/runs/${rb.id}/turn`, { round: 2, actions: [{ t: 'name', a: 99, b: 0 }] })).status).toBe(400);
+  });
+
   test('moves the rules refuse, other players\' runs and replayed rounds are turned away; a resent turn gets its battle again', async () => {
     const { as } = setup();
     const a = as('dev:alice', 'alice');

@@ -18,7 +18,8 @@ export function openDb(dir: string) {
       last_seen_at INTEGER NOT NULL,
       team TEXT,                    -- 'yee', 'pepe' or NULL, from the chat archive (team.ts)
       team_checked_at INTEGER,
-      hide_from_boards INTEGER NOT NULL DEFAULT 0   -- 1: left off the public boards (boards.ts)
+      hide_from_boards INTEGER NOT NULL DEFAULT 0,  -- 1: left off the public boards (boards.ts)
+      card TEXT                     -- JSON: the picture emote and background picked for their card (src/sim/card.ts)
     );
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,
@@ -97,6 +98,7 @@ export function openDb(dir: string) {
   if (!cols('vod_runs').includes('last_turn')) db.exec('ALTER TABLE vod_runs ADD COLUMN last_turn TEXT;');
   // Daily challenge and boards (17 Dec): the record kept in columns so the boards can sort on it.
   if (!cols('users').includes('hide_from_boards')) db.exec('ALTER TABLE users ADD COLUMN hide_from_boards INTEGER NOT NULL DEFAULT 0;');
+  if (!cols('users').includes('card')) db.exec('ALTER TABLE users ADD COLUMN card TEXT;');
   if (!cols('vod_lines').includes('daily')) db.exec('ALTER TABLE vod_lines ADD COLUMN daily TEXT;');
   if (!cols('vod_runs').includes('daily')) {
     db.exec(`

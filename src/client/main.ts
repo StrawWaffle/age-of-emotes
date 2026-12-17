@@ -21,6 +21,7 @@ import { clearPending, currentOnlineRun, dailyStatus, startDaily, startOnlineRun
 import { dayLabel, openBoards, untilNextDaily } from './boards';
 import { openCompendium } from './compendium';
 import { openCredits } from './credits';
+import { loadMyCard, openCardEditor } from './card';
 import { utcDay } from '../sim/daily';
 import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
@@ -343,6 +344,7 @@ async function setupOnline() {
   if (!me) return; // the page starts signed out
   $('login-link').hidden = true;
   signedIn = true;
+  void loadMyCard();
   void refreshOnlineRun();
   void refreshDaily();
   const mine = teamEmote(me.team);
@@ -518,6 +520,7 @@ $('patch-notes').textContent = `Patch notes (rules ${VOD_RULES})`;
 $('patch-notes').onclick = openPatchNotes;
 $('compendium').onclick = () => openCompendium();
 $('credits').onclick = () => openCredits();
+$('my-card').onclick = () => openCardEditor();
 patchNotesIfNew();
 $('version').textContent = VERSION === 'dev' ? 'Local build' : `Version ${VERSION}`;
 if (COMMIT) $('version').title = `Commit ${COMMIT}`;

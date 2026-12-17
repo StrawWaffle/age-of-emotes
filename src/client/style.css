@@ -1104,3 +1104,72 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 @keyframes pen-spin { from { transform: rotate(-24deg); } to { transform: rotate(336deg); } }
 .vod-toys .toy:hover { filter: brightness(1.05); }
 @media (max-height: 620px), (max-width: 760px) { .vod-toys { display: none; } }
+
+/* ---- Player cards (src/client/card.ts): your own across from the opponent's, and the backgrounds. */
+.vod-foe.vod-me { right: auto; left: 10px; transform: rotate(-1.2deg); }
+.vod-foe.vod-me.tag { transform: rotate(-1.5deg); }
+.vod-foe.vod-me .name { color: var(--me-ink); }
+.vod-foe { overflow: hidden; }
+.vod-foe::before { z-index: 1; }
+.vod-foe > :not(.pattern) { position: relative; }
+.vod-foe .run-name { font-size: 15px; line-height: 1.1; color: var(--ink); }
+.vod-foe.tag .run-name { font-size: 13px; }
+.vod-foe.tag .pattern { display: none; }
+.vod-foe.tag .who { line-height: 1; }
+.vod-foe.bg-lined { background: linear-gradient(var(--rule) 1.5px, transparent 1.5px) 0 6px / 100% 18px, var(--card); }
+.vod-foe.bg-grid { background: linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 14px 14px, linear-gradient(90deg, var(--rule) 1px, transparent 1px) 0 0 / 14px 14px, var(--card); }
+.vod-foe.bg-dots { background: radial-gradient(circle, color-mix(in srgb, var(--soft) 45%, transparent) 1.2px, transparent 1.6px) 0 0 / 12px 12px, var(--card); }
+.vod-foe.bg-sticky { background: var(--note); }
+.vod-foe.bg-kraft { background: color-mix(in srgb, #c49a6c 55%, var(--card)); }
+.vod-foe.bg-mint { background: color-mix(in srgb, #8fd6b0 45%, var(--card)); }
+.vod-foe.bg-rose { background: color-mix(in srgb, #f0a3b6 45%, var(--card)); }
+.vod-foe.bg-night { background: #1d2230; color: #ecebe6; }
+.vod-foe.bg-night .tags { color: #b8b6ae; }
+.vod-foe.bg-night .run-name { color: #ecebe6; }
+.vod-foe.bg-night .sig { stroke: #8fb0ff; }
+.vod-foe.bg-night.vod-me .name { color: #7ed69a; }
+.vod-foe.bg-night:not(.vod-me) .name { color: #ff8d84; }
+.vod-foe .pattern {
+  position: absolute; inset: -6px; display: grid; grid-template-columns: repeat(4, 1fr); place-items: center;
+  opacity: 0.16; transform: rotate(-12deg); pointer-events: none;
+}
+
+/* The team name, last in the shop's top bar: tap it to pick another. */
+.vod-top .team-name {
+  margin-left: auto; min-height: 30px; padding: 0 4px; border: 0; background: none; box-shadow: none;
+  font-family: var(--hand); font-size: 20px; color: var(--me-ink);
+  text-decoration: underline dotted; text-underline-offset: 4px; cursor: pointer;
+}
+.vod-top .team-name:disabled { cursor: default; text-decoration: none; }
+.paper-dialog .rename .row { display: flex; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
+.paper-dialog .rename select { font: inherit; font-size: 18px; padding: 4px 6px; border: 2px solid var(--ink); border-radius: 6px; background: var(--card); color: var(--ink); }
+
+/* The card editor. */
+.paper-dialog.card-dialog { width: min(760px, calc(100vw - 24px)); }
+.card-editor { display: grid; grid-template-columns: 280px 1fr; gap: 20px; align-items: start; }
+.card-editor .preview .vod-foe { position: relative; top: auto; left: auto; right: auto; width: 250px; margin: 14px 0 12px; }
+.card-editor .preview .vod-foe .name { pointer-events: none; }
+.card-editor h3 { margin: 0 0 6px; font-size: 18px; }
+.card-editor .bg-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.card-editor .swatch { width: 40px; height: 32px; min-height: 0; padding: 0; border: 2px solid var(--ink); border-radius: 6px; }
+.card-editor .swatch.bg-plain, .card-editor .swatch.bg-plain:hover { background: var(--card); }
+.card-editor .swatch.bg-lined, .card-editor .swatch.bg-lined:hover { background: linear-gradient(var(--rule) 1.5px, transparent 1.5px) 0 4px / 100% 8px, var(--card); }
+.card-editor .swatch.bg-grid, .card-editor .swatch.bg-grid:hover { background: linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 8px 8px, linear-gradient(90deg, var(--rule) 1px, transparent 1px) 0 0 / 8px 8px, var(--card); }
+.card-editor .swatch.bg-dots, .card-editor .swatch.bg-dots:hover { background: radial-gradient(circle, color-mix(in srgb, var(--soft) 50%, transparent) 1.2px, transparent 1.6px) 0 0 / 8px 8px, var(--card); }
+.card-editor .swatch.bg-sticky, .card-editor .swatch.bg-sticky:hover { background: var(--note); }
+.card-editor .swatch.bg-kraft, .card-editor .swatch.bg-kraft:hover { background: color-mix(in srgb, #c49a6c 55%, var(--card)); }
+.card-editor .swatch.bg-mint, .card-editor .swatch.bg-mint:hover { background: color-mix(in srgb, #8fd6b0 45%, var(--card)); }
+.card-editor .swatch.bg-rose, .card-editor .swatch.bg-rose:hover { background: color-mix(in srgb, #f0a3b6 45%, var(--card)); }
+.card-editor .swatch.bg-night, .card-editor .swatch.bg-night:hover { background: #1d2230; }
+.card-editor .swatch.bg-emote, .card-editor .swatch.bg-emote:hover { background: var(--card); }
+.card-editor .swatch.bg-emote::after { content: '\2726'; font-size: 16px; color: var(--soft); }
+.card-editor .swatch[aria-pressed='true'], .card-editor .photo-pick[aria-pressed='true'] { outline: 3px solid var(--focus); outline-offset: 2px; }
+.card-editor .find { width: 100%; box-sizing: border-box; margin-bottom: 8px; font: inherit; font-size: 16px; padding: 4px 8px; border: 2px solid var(--ink); border-radius: 6px; background: var(--card); color: var(--ink); }
+.card-editor .photo-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 6px; max-height: min(360px, 50dvh); overflow-y: auto; padding: 4px; }
+.card-editor .photo-pick { display: grid; place-items: center; height: 48px; min-height: 0; padding: 2px; border: 1.5px solid var(--border, var(--rule)); border-radius: 6px; background: var(--card); }
+.card-editor .photo-pick.team { font-size: 13px; line-height: 1.1; }
+.card-editor .photo-pick[hidden] { display: none; }
+@media (max-width: 700px), (max-height: 520px) {
+  .card-editor { grid-template-columns: 1fr; }
+  .card-editor .photo-picks { max-height: 40dvh; }
+}
