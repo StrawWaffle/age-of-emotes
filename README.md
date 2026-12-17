@@ -175,7 +175,10 @@ Server settings (`server/env.ts`): `DGG_CLIENT_ID`, `DGG_CLIENT_SECRET`,
 `npm run content` rebuilds `public/emotes/` and `src/client/sprites.generated.json`
 from DGG DVR's emote history (`EMOTE_HISTORY`, default
 `../dgg-dvr/site/data/emote-history`), taking the newest picture of each roster
-emote in each theme. Usage numbers come from `scripts/emote_usage.py`, run on the
+emote in each theme. Where destiny.gg's CSS shows only part of a picture, the build
+cuts that part out (`windowOf`, `scripts/cut_strip.py`): Christmas PARDNER and YEEHAW
+share a 100 px snowball-fight scene a frame and each shows its own half; glorp's and
+Cabge's pictures are sheets of looks with one shown. Usage numbers come from `scripts/emote_usage.py`, run on the
 home server against dgg-archive:
 
 ```sh

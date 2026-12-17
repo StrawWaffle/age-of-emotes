@@ -65,6 +65,16 @@ class AudioSystem {
     };
     window.addEventListener('pointerdown', unlock, true);
     window.addEventListener('keydown', unlock, true);
+    // On a phone or as an installed app, sound stops while the game isn't on screen
+    // (another app, the home screen, the screen off) and picks up where it was on return.
+    // A desktop browser tab keeps playing, like any other page.
+    const quietInBackground = () => matchMedia('(pointer: coarse), (display-mode: standalone)').matches;
+    const away = () => { if (this.ctx && quietInBackground()) void this.ctx.suspend(); };
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) away();
+      else if (this.ctx && this.ctx.state === 'suspended') void this.ctx.resume();
+    });
+    window.addEventListener('pagehide', away);
   }
 
   get started() { return this.ctx !== null; }

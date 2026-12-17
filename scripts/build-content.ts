@@ -90,6 +90,57 @@ function frameMs(name: string, at: string, imgW: number): number | undefined {
 }
 
 /**
+ * The part of a picture destiny.gg actually shows, when that's not simply frame after
+ * frame of the width in its CSS. Read from the newest CSS that names this very file:
+ * - a scene shared by two emotes: the animation widens the emote to a whole cell
+ *   (`width` in its keyframes) while it rests on its own part of each cell. Christmas
+ *   PARDNER and YEEHAW throw snowballs across one 100 px scene a frame; PARDNER is the
+ *   left 54 px, YEEHAW the right 46. A unit shows its own part.
+ * - a sheet of looks that never animates, of which one is shown (holiday glorp: the
+ *   costume at its background position; Cabge).
+ */
+type Window = { cell: number; x: number; w: number; frames: number; ms?: number };
+const cssCache = new Map<string, string>();
+const cssText = (f: string) => cssCache.get(f) ?? (cssCache.set(f, readFileSync(join(hist, f), 'utf8')), cssCache.get(f)!);
+const noComments = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '');
+function windowOf(name: string, file: string, imgW: number): Window | null {
+  const v = [...cssVersions].reverse().find((c) => cssText(c.file).includes(file));
+  if (!v) return null;
+  const css = noComments(cssText(v.file));
+  const props: Record<string, string> = {};
+  let animated = false;
+  for (const m of css.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+    const sels = m[1]!.split(',').map((x) => x.trim());
+    // Chat combos and timestamp jokes aren't the emote's own animation.
+    const mine = sels.filter((x) => new RegExp(`\\.emote\\.${name}(?![\\w-])`).test(x) && !/combo|timestamp|username/.test(x));
+    if (mine.length && /animation\s*:\s*(?!none)/.test(m[2]!)) animated = true;
+    if (!sels.includes('.emote.' + name)) continue;
+    for (const d of m[2]!.split(';')) {
+      const i = d.indexOf(':');
+      if (i > 0) props[d.slice(0, i).trim()] = d.slice(i + 1).trim();
+    }
+  }
+  const w = Number(/^(\d+)px/.exec(props.width ?? '')?.[1] ?? 0);
+  const x = -Number(/^(-?\d+)px/.exec(props['background-position'] ?? '0px')?.[1] ?? 0);
+  if (!w || w >= imgW) return null;
+  const anim = props.animation && props.animation !== 'none' ? props.animation : '';
+  const animName = /^([\w-]+)/.exec(anim)?.[1];
+  if (animName) {
+    const kf = new RegExp(`@keyframes\\s+${animName}\\s*\\{((?:[^{}]*\\{[^}]*\\})*)\\s*\\}`).exec(css)?.[1] ?? '';
+    const cell = Number(/(?<![-\w])width:\s*(\d+)px/.exec(kf)?.[1] ?? 0);
+    if (cell > w && imgW % cell === 0) {
+      const steps = Number(/steps\((\d+)/.exec(anim)?.[1] ?? 0);
+      const dur = /(?<![\w-])(\d*\.?\d+)(m?s)\b/.exec(anim);
+      const ms = steps && dur ? clampMs((Number(dur[1]) * (dur[2] === 's' ? 1000 : 1)) / steps) : undefined;
+      return { cell, x: ((x % cell) + cell) % cell, w, frames: imgW / cell, ...(ms ? { ms } : {}) };
+    }
+    return null;
+  }
+  if (!animated && x + w <= imgW) return { cell: imgW, x, w, frames: 1 };
+  return null;
+}
+
+/**
  * The owner's sort of every picture an emote has had (content/emote-versions.json, made
  * with the versions tool): "same" is the same base image or character, so a holiday
  * "same" picture is a variant of the unit; "own" is a different emote that happens to
@@ -102,6 +153,8 @@ const verdicts = existsSync(versionsPath)
 const isOwn = (file: string) => verdicts[file.slice(0, 13)]?.verdict === 'own';
 
 mkdirSync(join(root, 'public/emotes'), { recursive: true });
+/** Pictures to cut down to what destiny.gg shows, by file. */
+const cuts = new Map<string, Window>();
 // Newest version of each (name, theme) wins: walk oldest to newest and overwrite.
 for (const v of jsonVersions) {
   const list = z.array(EmoteSchema).parse(JSON.parse(readFileSync(join(hist, v.file), 'utf8')));
@@ -111,6 +164,12 @@ for (const v of jsonVersions) {
     const img = e.image[0]!;
     const src = join(hist, 'img/emotes', img.name);
     if (!existsSync(src) || isOwn(img.name)) continue;
+    const win = windowOf(e.prefix, img.name, img.width);
+    if (win) {
+      (out[e.prefix] ??= {})[theme] = { file: img.name, w: win.w * win.frames, h: img.height, frameW: win.w, frames: win.frames, ...(win.ms && win.frames > 1 ? { ms: win.ms } : {}) };
+      cuts.set(img.name, win);
+      continue;
+    }
     const frameW = frameWidth(e.prefix, v.from, img.width);
     const frames = Math.max(1, Math.round(img.width / frameW));
     const ms = frames > 1 ? frameMs(e.prefix, v.from, img.width) : undefined;
@@ -137,6 +196,10 @@ for (const themes of Object.values(out)) {
       if (r.status !== 0) throw new Error(`gif_strip.py failed for ${s.file}: ${r.stderr}`);
       const info = JSON.parse(r.stdout) as { frames: number; frameW: number; w: number; h: number; ms: number };
       Object.assign(s, { file: png, w: info.w, h: info.h, frameW: info.frameW, frames: info.frames, ...(info.frames > 1 && info.ms > 0 ? { ms: clampMs(info.ms) } : {}) });
+    } else if (cuts.has(s.file)) {
+      const c = cuts.get(s.file)!;
+      const r = spawnSync('python', [join(root, 'scripts/cut_strip.py'), join(hist, 'img/emotes', s.file), join(root, 'public/emotes', s.file), ...[c.cell, c.x, c.w, c.frames].map(String)], { encoding: 'utf8' });
+      if (r.status !== 0) throw new Error(`cut_strip.py failed for ${s.file}: ${r.stderr}`);
     } else copyFileSync(join(hist, 'img/emotes', s.file), join(root, 'public/emotes', s.file));
   }
 }
