@@ -1,10 +1,10 @@
 import { BASE_FRONT, LANE, SPECIALS, TURRETS } from '../sim/roster';
 import type { Fx, GameState, PlayerIndex } from '../sim/schema';
 import { unitDef } from '../sim/sim';
-import { sprite, type Sprite } from './sprites';
+import { frameMs, loopFrame, sprite, type Sprite } from './sprites';
 import { audio } from './audio';
 import { mirrorFor } from './facing';
-import { ANIM, SHOTS, TAUNTS, WALK_FRAMES, type ShotLook, type Team } from './visuals';
+import { ANIM, SHOTS, TAUNTS, TREMBLE, WALK_FRAMES, tremble, type ShotLook, type Team } from './visuals';
 
 const COLORS = { me: '#7ad67a', them: '#f06a62', text: '#f1eef8', gold: '#f0d36b' };
 
@@ -279,6 +279,12 @@ export class Renderer {
         dx -= k * 6 * facing;
         rot -= k * 0.15 * facing;
       }
+      if (TREMBLE.has(def.emote)) {
+        const j = tremble(now, u.id, h);
+        dx += j.dx;
+        dy += j.dy;
+        rot += j.rot;
+      }
       const x = x0 + dx;
 
       // Team mark under the feet.
@@ -308,8 +314,9 @@ export class Renderer {
    */
   private frameFor(s: Sprite | null, emote: string, now: number, swing: number, cd: number, seed: number, walking = false) {
     if (!s || s.frames <= 1) return 0;
-    if ((ANIM[emote] ?? 'attack') === 'loop') return Math.floor(now / 66 + seed) % s.frames;
-    const playTicks = Math.max(6, Math.min(cd - 1, Math.round(s.frames * 2)));
+    if ((ANIM[emote] ?? 'attack') === 'loop') return loopFrame(s, now, seed);
+    // One play of the strip at the emote's own pace, squeezed into the attack cooldown.
+    const playTicks = Math.max(6, Math.min(cd - 1, Math.round((s.frames * frameMs(s)) / (1000 / 30))));
     if (swing < playTicks) return Math.floor((swing / playTicks) * s.frames);
     const walk = WALK_FRAMES[emote];
     return walk && walking ? walk[0] + (Math.floor(now / 100 + seed) % (walk[1] - walk[0])) : 0;
@@ -329,7 +336,7 @@ export class Renderer {
       c.fillText(emote.slice(0, 6), cx, footY - h / 2);
       return;
     }
-    const frame = o.frame ?? (o.now !== undefined && (ANIM[emote] ?? 'attack') === 'loop' && s.frames > 1 ? Math.floor(o.now / 66) % s.frames : 0);
+    const frame = o.frame ?? (o.now !== undefined && (ANIM[emote] ?? 'attack') === 'loop' ? loopFrame(s, o.now) : 0);
     const w = (s.frameW / s.h) * h;
     c.save();
     c.translate(cx, footY);

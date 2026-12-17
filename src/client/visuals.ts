@@ -18,6 +18,28 @@ export const ANIM: Record<string, 'attack' | 'loop'> = {
 };
 
 /**
+ * Emotes that tremble all the time, from their destiny.gg animation (monkaGun
+ * shakes holding the gun: a few px of jitter and a degree of tilt).
+ */
+export const TREMBLE = new Set(['monkaGun']);
+
+/** The tremble at a moment, in px and radians, scaled to the emote's drawn height. */
+export function tremble(now: number, seed: number, h: number) {
+  const t = now / 50 + seed * 7;
+  return { dx: Math.sin(t * 1.7) * h * 0.03, dy: Math.sin(t * 2.3) * h * 0.015, rot: Math.sin(t * 1.3) * 0.02 };
+}
+
+/**
+ * Strips to cut short: only the first N frames are the emote. RaveDoge's picture
+ * holds a second, green version after its 27 frames; MMMM's second frame is the
+ * crowned one destiny.gg shows only for one chatter.
+ */
+export const STRIP_FRAMES: Record<string, number> = {
+  RaveDoge: 27,
+  MMMM: 1,
+};
+
+/**
  * Frames to loop while walking (end exclusive), for strips that do more than one
  * thing. Attacks still play the whole strip. FISHIES walks right for frames 0-4,
  * then turns and walks left (owner's note in content/facing-notes.json).

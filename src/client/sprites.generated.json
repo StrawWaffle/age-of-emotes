@@ -42,14 +42,16 @@
    "w": 12600,
    "h": 32,
    "frameW": 105,
-   "frames": 120
+   "frames": 120,
+   "ms": 30
   },
   "4": {
    "file": "6478bbb1eb8f3.png",
    "w": 7560,
    "h": 32,
    "frameW": 84,
-   "frames": 90
+   "frames": 90,
+   "ms": 30
   }
  },
  "ApeHands": {
@@ -65,7 +67,8 @@
    "w": 3496,
    "h": 32,
    "frameW": 38,
-   "frames": 92
+   "frames": 92,
+   "ms": 35
   },
   "3": {
    "file": "66fb82fceca1b.png",
@@ -81,21 +84,24 @@
    "w": 6390,
    "h": 32,
    "frameW": 32,
-   "frames": 200
+   "frames": 200,
+   "ms": 33
   },
   "2": {
    "file": "61b4e2366fee4.png",
    "w": 2880,
    "h": 32,
    "frameW": 32,
-   "frames": 90
+   "frames": 90,
+   "ms": 33
   },
   "3": {
    "file": "651cee64e2d59.png",
    "w": 2880,
    "h": 32,
    "frameW": 32,
-   "frames": 90
+   "frames": 90,
+   "ms": 30
   }
  },
  "BOOMER": {
@@ -127,21 +133,24 @@
    "w": 132,
    "h": 32,
    "frameW": 22,
-   "frames": 6
+   "frames": 6,
+   "ms": 200
   },
   "2": {
    "file": "5fcaed1116502.png",
    "w": 56,
    "h": 28,
    "frameW": 26,
-   "frames": 2
+   "frames": 2,
+   "ms": 200
   },
   "3": {
    "file": "651cf8f8cd607.png",
    "w": 96,
    "h": 32,
    "frameW": 32,
-   "frames": 3
+   "frames": 3,
+   "ms": 117
   }
  },
  "DCOLON": {
@@ -263,7 +272,8 @@
    "w": 5310,
    "h": 32,
    "frameW": 59,
-   "frames": 90
+   "frames": 90,
+   "ms": 30
   },
   "4": {
    "file": "665ad0fc694bf.png",
@@ -293,7 +303,8 @@
    "w": 1664,
    "h": 35,
    "frameW": 52,
-   "frames": 32
+   "frames": 32,
+   "ms": 42
   }
  },
  "GRUG": {
@@ -325,21 +336,24 @@
    "w": 76,
    "h": 30,
    "frameW": 38,
-   "frames": 2
+   "frames": 2,
+   "ms": 200
   },
   "2": {
    "file": "5fcae9b6c332d.png",
    "w": 88,
    "h": 30,
    "frameW": 44,
-   "frames": 2
+   "frames": 2,
+   "ms": 200
   },
   "4": {
    "file": "5e78eb181cc2b.png",
    "w": 76,
    "h": 30,
    "frameW": 38,
-   "frames": 2
+   "frames": 2,
+   "ms": 200
   }
  },
  "LULW": {
@@ -378,28 +392,32 @@
    "w": 1581,
    "h": 30,
    "frameW": 51,
-   "frames": 31
+   "frames": 31,
+   "ms": 50
   },
   "2": {
    "file": "638a57edd2088.png",
    "w": 1581,
    "h": 40,
    "frameW": 51,
-   "frames": 31
+   "frames": 31,
+   "ms": 50
   },
   "3": {
    "file": "651912f6b5bcf.png",
    "w": 800,
    "h": 34,
    "frameW": 32,
-   "frames": 25
+   "frames": 25,
+   "ms": 100
   },
   "4": {
    "file": "6482df0fbddce.png",
    "w": 1581,
    "h": 30,
    "frameW": 51,
-   "frames": 31
+   "frames": 31,
+   "ms": 50
   }
  },
  "MMMM": {
@@ -415,7 +433,8 @@
    "w": 384,
    "h": 32,
    "frameW": 48,
-   "frames": 8
+   "frames": 8,
+   "ms": 75
   },
   "3": {
    "file": "6156d74a61d0f.png",
@@ -454,14 +473,16 @@
    "w": 448,
    "h": 28,
    "frameW": 28,
-   "frames": 16
+   "frames": 16,
+   "ms": 30
   },
   "2": {
    "file": "61a8ddb559d84.png",
    "w": 112,
    "h": 28,
    "frameW": 28,
-   "frames": 4
+   "frames": 4,
+   "ms": 80
   },
   "3": {
    "file": "66fb94185662c.png",
@@ -553,21 +574,24 @@
    "w": 588,
    "h": 28,
    "frameW": 28,
-   "frames": 21
+   "frames": 21,
+   "ms": 50
   },
   "2": {
    "file": "5fc949918d597.png",
    "w": 588,
    "h": 28,
    "frameW": 28,
-   "frames": 21
+   "frames": 21,
+   "ms": 50
   },
   "3": {
    "file": "66fbc095df46a.png",
    "w": 750,
    "h": 30,
    "frameW": 30,
-   "frames": 25
+   "frames": 25,
+   "ms": 40
   }
  },
  "OverRustle": {
@@ -735,7 +759,8 @@
    "w": 112,
    "h": 28,
    "frameW": 28,
-   "frames": 4
+   "frames": 4,
+   "ms": 138
   }
  },
  "RaveDoge": {
@@ -744,21 +769,24 @@
    "w": 2700,
    "h": 34,
    "frameW": 50,
-   "frames": 54
+   "frames": 54,
+   "ms": 60
   },
   "2": {
    "file": "61a809939f9a0.png",
    "w": 1350,
    "h": 34,
    "frameW": 50,
-   "frames": 27
+   "frames": 27,
+   "ms": 60
   },
   "3": {
    "file": "6527c72c12be4.png",
    "w": 2340,
    "h": 38,
    "frameW": 45,
-   "frames": 52
+   "frames": 52,
+   "ms": 67
   }
  },
  "Shrugstiny": {
@@ -767,7 +795,8 @@
    "w": 128,
    "h": 32,
    "frameW": 32,
-   "frames": 4
+   "frames": 4,
+   "ms": 250
   },
   "2": {
    "file": "5de177dbc6c0c.png",
@@ -797,14 +826,16 @@
    "w": 620,
    "h": 30,
    "frameW": 20,
-   "frames": 31
+   "frames": 31,
+   "ms": 50
   },
   "3": {
    "file": "616d579c09219.png",
    "w": 4784,
    "h": 36,
    "frameW": 30,
-   "frames": 159
+   "frames": 159,
+   "ms": 33
   },
   "4": {
    "file": "665a5ae4dc0dd.png",
@@ -820,14 +851,16 @@
    "w": 2856,
    "h": 29,
    "frameW": 42,
-   "frames": 68
+   "frames": 68,
+   "ms": 30
   },
   "3": {
    "file": "6160e4bfdc221.png",
    "w": 2856,
    "h": 29,
    "frameW": 42,
-   "frames": 68
+   "frames": 68,
+   "ms": 30
   }
  },
  "SWEATSTINY": {
@@ -905,14 +938,16 @@
    "w": 110,
    "h": 32,
    "frameW": 55,
-   "frames": 2
+   "frames": 2,
+   "ms": 75
   },
   "3": {
    "file": "68dc7fc075a2d.png",
    "w": 416,
    "h": 32,
    "frameW": 32,
-   "frames": 13
+   "frames": 13,
+   "ms": 131
   }
  },
  "Cabge": {
@@ -976,7 +1011,8 @@
    "w": 640,
    "h": 32,
    "frameW": 64,
-   "frames": 10
+   "frames": 10,
+   "ms": 120
   },
   "2": {
    "file": "674bf348189e3.png",
@@ -1047,21 +1083,24 @@
    "w": 5152,
    "h": 32,
    "frameW": 32,
-   "frames": 161
+   "frames": 161,
+   "ms": 47
   },
   "2": {
    "file": "65698123f2f7c.png",
    "w": 5152,
    "h": 32,
    "frameW": 32,
-   "frames": 161
+   "frames": 161,
+   "ms": 47
   },
   "3": {
    "file": "6519133039030.png",
    "w": 5152,
    "h": 32,
    "frameW": 32,
-   "frames": 161
+   "frames": 161,
+   "ms": 47
   }
  },
  "RIPBOZO": {
@@ -1070,14 +1109,16 @@
    "w": 21756,
    "h": 35,
    "frameW": 49,
-   "frames": 444
+   "frames": 444,
+   "ms": 30
   },
   "3": {
    "file": "68cc66bf63d79.png",
    "w": 3296,
    "h": 32,
    "frameW": 32,
-   "frames": 103
+   "frames": 103,
+   "ms": 50
   }
  },
  "Stare": {
@@ -1162,28 +1203,32 @@
    "w": 1280,
    "h": 32,
    "frameW": 32,
-   "frames": 40
+   "frames": 40,
+   "ms": 56
   },
   "2": {
    "file": "69058e2444cbd.png",
    "w": 1408,
    "h": 32,
    "frameW": 32,
-   "frames": 44
+   "frames": 44,
+   "ms": 41
   },
   "3": {
    "file": "68cc58dfca3bf.png",
    "w": 2400,
    "h": 32,
    "frameW": 32,
-   "frames": 75
+   "frames": 75,
+   "ms": 59
   },
   "4": {
    "file": "6840e30844802.png",
    "w": 1280,
    "h": 32,
    "frameW": 32,
-   "frames": 40
+   "frames": 40,
+   "ms": 56
   }
  },
  "Cooked": {
@@ -1199,7 +1244,8 @@
    "w": 4674,
    "h": 32,
    "frameW": 57,
-   "frames": 82
+   "frames": 82,
+   "ms": 30
   },
   "3": {
    "file": "68dc80c9b5156.png",
@@ -1261,7 +1307,8 @@
    "w": 1665,
    "h": 32,
    "frameW": 37,
-   "frames": 45
+   "frames": 45,
+   "ms": 40
   }
  },
  "SNIFFA": {
@@ -1270,21 +1317,24 @@
    "w": 1280,
    "h": 32,
    "frameW": 32,
-   "frames": 40
+   "frames": 40,
+   "ms": 40
   },
   "2": {
    "file": "6b0e5fece7387.png",
    "w": 1280,
    "h": 32,
    "frameW": 32,
-   "frames": 40
+   "frames": 40,
+   "ms": 40
   },
   "3": {
    "file": "68cc6644371b1.png",
    "w": 1280,
    "h": 32,
    "frameW": 32,
-   "frames": 40
+   "frames": 40,
+   "ms": 40
   }
  },
  "GLIZZY": {
@@ -1293,14 +1343,16 @@
    "w": 1856,
    "h": 32,
    "frameW": 32,
-   "frames": 58
+   "frames": 58,
+   "ms": 30
   },
   "3": {
    "file": "68dca75e55449.png",
    "w": 1856,
    "h": 32,
    "frameW": 32,
-   "frames": 58
+   "frames": 58,
+   "ms": 30
   }
  },
  "BLICKY": {
@@ -1309,21 +1361,24 @@
    "w": 1632,
    "h": 32,
    "frameW": 32,
-   "frames": 51
+   "frames": 51,
+   "ms": 30
   },
   "2": {
    "file": "68e82c9f95436.png",
    "w": 1632,
    "h": 32,
    "frameW": 32,
-   "frames": 51
+   "frames": 51,
+   "ms": 30
   },
   "3": {
    "file": "68e82c9f95436.png",
    "w": 1632,
    "h": 32,
    "frameW": 32,
-   "frames": 51
+   "frames": 51,
+   "ms": 30
   }
  },
  "ALARMA": {
@@ -1332,7 +1387,8 @@
    "w": 2077,
    "h": 30,
    "frameW": 67,
-   "frames": 31
+   "frames": 31,
+   "ms": 45
   }
  },
  "omgBruh": {
@@ -1341,28 +1397,32 @@
    "w": 1920,
    "h": 32,
    "frameW": 32,
-   "frames": 60
+   "frames": 60,
+   "ms": 100
   },
   "2": {
    "file": "6b0e5563cc0ad.png",
    "w": 1920,
    "h": 32,
    "frameW": 32,
-   "frames": 60
+   "frames": 60,
+   "ms": 100
   },
   "3": {
    "file": "6ac06456a91c2.png",
    "w": 1920,
    "h": 32,
    "frameW": 32,
-   "frames": 60
+   "frames": 60,
+   "ms": 100
   },
   "4": {
    "file": "6a1d0d791a8cf.png",
    "w": 1920,
    "h": 32,
    "frameW": 32,
-   "frames": 60
+   "frames": 60,
+   "ms": 100
   }
  },
  "COPIUM": {
@@ -1371,7 +1431,8 @@
    "w": 5696,
    "h": 32,
    "frameW": 32,
-   "frames": 178
+   "frames": 178,
+   "ms": 49
   },
   "2": {
    "file": "674bff5b5b20b.png",

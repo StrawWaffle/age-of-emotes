@@ -44,7 +44,7 @@ for (const list of ['EXTRA_EMOTES', 'CHAT_EMOTES']) {
   if (m) for (const n of m[1]!.matchAll(/'([^']+)'/g)) names.add(n[1]!);
 }
 
-type Sprite = { file: string; w: number; h: number; frameW: number; frames: number };
+type Sprite = { file: string; w: number; h: number; frameW: number; frames: number; ms?: number };
 const out: Record<string, Partial<Record<1 | 2 | 3 | 4, Sprite>>> = {};
 
 /** One frame's width for an animated strip, from the CSS that was live at that time. */
@@ -61,6 +61,31 @@ function frameWidth(name: string, at: string, imgW: number): number {
   return best;
 }
 
+/** Frame times outside this are bursts or holds, not the emote's pace. */
+const clampMs = (ms: number) => Math.round(Math.min(250, Math.max(30, ms)));
+
+/**
+ * Milliseconds per frame from destiny.gg's own animation (duration / steps), but only
+ * when that CSS was written for this very picture (its strip width matches): the CSS
+ * often still describes an older upload of the emote.
+ */
+function frameMs(name: string, at: string, imgW: number): number | undefined {
+  const v = [...cssVersions].reverse().find((c) => c.from <= at) ?? cssVersions[0];
+  if (!v) return undefined;
+  const css = readFileSync(join(hist, v.file), 'utf8');
+  const re = new RegExp(`(?<![\\w.:-])\\.emote\\.${name}\\s*\\{([^}]*)\\}`, 'g');
+  const bodies = [...css.matchAll(re)].map((m) => m[1]!);
+  const stripW = Math.max(0, ...bodies.map((b) => Number(/(?<![-\w])width:\s*(\d+)px/.exec(b)?.[1] ?? 0)));
+  if (stripW !== imgW) return undefined;
+  for (const b of bodies) {
+    const a = /animation:\s*([^;]+)/.exec(b)?.[1];
+    const steps = a && /steps\((\d+)/.exec(a);
+    const dur = a && /(?<![\w-])(\d*\.?\d+)(m?s)\b/.exec(a);
+    if (steps && dur) return clampMs((Number(dur[1]) * (dur[2] === 's' ? 1000 : 1)) / Number(steps[1]));
+  }
+  return undefined;
+}
+
 mkdirSync(join(root, 'public/emotes'), { recursive: true });
 // Newest version of each (name, theme) wins: walk oldest to newest and overwrite.
 for (const v of jsonVersions) {
@@ -73,7 +98,8 @@ for (const v of jsonVersions) {
     if (!existsSync(src)) continue;
     const frameW = frameWidth(e.prefix, v.from, img.width);
     const frames = Math.max(1, Math.round(img.width / frameW));
-    (out[e.prefix] ??= {})[theme] = { file: img.name, w: img.width, h: img.height, frameW: frames > 1 ? frameW : img.width, frames };
+    const ms = frames > 1 ? frameMs(e.prefix, v.from, img.width) : undefined;
+    (out[e.prefix] ??= {})[theme] = { file: img.name, w: img.width, h: img.height, frameW: frames > 1 ? frameW : img.width, frames, ...(ms ? { ms } : {}) };
   }
 }
 
@@ -87,8 +113,8 @@ for (const themes of Object.values(out)) {
       const png = s.file.replace(/\.gif$/, '.png');
       const r = spawnSync('python', [join(root, 'scripts/gif_strip.py'), join(hist, 'img/emotes', s.file), join(root, 'public/emotes', png)], { encoding: 'utf8' });
       if (r.status !== 0) throw new Error(`gif_strip.py failed for ${s.file}: ${r.stderr}`);
-      const info = JSON.parse(r.stdout) as { frames: number; frameW: number; w: number; h: number };
-      Object.assign(s, { file: png, w: info.w, h: info.h, frameW: info.frameW, frames: info.frames });
+      const info = JSON.parse(r.stdout) as { frames: number; frameW: number; w: number; h: number; ms: number };
+      Object.assign(s, { file: png, w: info.w, h: info.h, frameW: info.frameW, frames: info.frames, ...(info.frames > 1 && info.ms > 0 ? { ms: clampMs(info.ms) } : {}) });
     } else copyFileSync(join(hist, 'img/emotes', s.file), join(root, 'public/emotes', s.file));
   }
 }

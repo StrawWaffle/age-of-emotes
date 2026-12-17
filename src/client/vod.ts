@@ -15,7 +15,7 @@ import {
 import { emoteIcon } from './hud';
 import { frameX, preload, sprite } from './sprites';
 import { mirrorFor } from './facing';
-import { WALK_FRAMES } from './visuals';
+import { TREMBLE, WALK_FRAMES, tremble } from './visuals';
 import { audio, ERA_TRACKS } from './audio';
 
 const SAVE_KEY = 'aoe-vod-run';
@@ -401,7 +401,9 @@ export class VodScreen {
       c.globalAlpha = alpha;
       if (s?.ready) {
         const ww = hh * s.frameW / s.h;
-        c.translate(x + lunge, base);
+        const j = TREMBLE.has(f.emote) ? tremble(now, f.id, hh) : { dx: 0, dy: 0, rot: 0 };
+        c.translate(x + lunge + j.dx, base + j.dy);
+        if (j.rot) c.rotate(j.rot);
         if (mirrorFor(f.emote, f.side === 1)) c.scale(-1, 1);
         c.drawImage(s.img, fx, 0, s.frameW, s.h, -ww / 2, -hh, ww, hh);
         if (now - hitAt < 90) {

@@ -1,7 +1,9 @@
 import { HOLIDAY_THEME, type Holiday } from '../sim/schema';
 import data from './sprites.generated.json';
+import { STRIP_FRAMES } from './visuals';
 
-type SpriteInfo = { file: string; w: number; h: number; frameW: number; frames: number };
+/** ms: time per frame from destiny.gg's own animation or the GIF, when known. */
+type SpriteInfo = { file: string; w: number; h: number; frameW: number; frames: number; ms?: number };
 const INFO = data as Record<string, Partial<Record<'1' | '2' | '3' | '4', SpriteInfo>>>;
 
 export type Sprite = SpriteInfo & { img: HTMLImageElement; ready: boolean };
@@ -22,7 +24,7 @@ export function sprite(emote: string, look: Holiday | null = null): Sprite | nul
   if (!s) {
     const img = new Image();
     img.decoding = 'async';
-    s = { ...info, img, ready: false };
+    s = { ...info, frames: Math.min(info.frames, STRIP_FRAMES[emote] ?? info.frames), img, ready: false };
     const made = s;
     img.onload = () => { made.ready = true; };
     img.src = spriteUrl(info.file);
@@ -31,10 +33,17 @@ export function sprite(emote: string, look: Holiday | null = null): Sprite | nul
   return s;
 }
 
-/** The first frame's position in the strip at a given time (animated emotes play at ~15 fps). */
+/** Time per frame: the emote's own pace when known, else about 15 fps. */
+export const frameMs = (s: Sprite) => s.ms ?? 66;
+
+/** The frame at a given time, for emotes that loop. */
+export function loopFrame(s: Sprite, timeMs: number, offset = 0) {
+  return s.frames <= 1 ? 0 : Math.floor(timeMs / frameMs(s) + offset) % s.frames;
+}
+
+/** That frame's position in the strip. */
 export function frameX(s: Sprite, timeMs: number, offset = 0) {
-  if (s.frames <= 1) return 0;
-  return (Math.floor(timeMs / 66 + offset) % s.frames) * s.frameW;
+  return loopFrame(s, timeMs, offset) * s.frameW;
 }
 
 export function preload(emotes: string[]) {
