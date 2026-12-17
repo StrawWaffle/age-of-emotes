@@ -322,17 +322,15 @@ const LIVE_ON = false;
 
 async function setupOnline() {
   const status = $('online-status');
+  $<HTMLAnchorElement>('login-link').href = loginUrl();
   const me = await fetchMe();
   if (me === 'offline') {
     status.textContent = "Sign-in isn't reachable right now. Runs still work.";
+    $('login-link').hidden = true;
     return;
   }
-  if (!me) {
-    status.textContent = 'Sign in with destiny.gg for tournaments and your profile on your lines.';
-    $<HTMLAnchorElement>('login-link').href = loginUrl();
-    $('login-link').hidden = false;
-    return;
-  }
+  if (!me) return; // the page starts signed out
+  $('login-link').hidden = true;
   signedIn = true;
   void refreshOnlineRun();
   const mine = teamEmote(me.team);
