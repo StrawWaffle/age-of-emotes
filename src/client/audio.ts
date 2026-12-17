@@ -251,8 +251,16 @@ class AudioSystem {
   // ---- effects -------------------------------------------------------------------
 
   /** `pan` from -1 (left of the screen) to 1 (right); `age` picks the era's flavour. */
-  /** `old` plays the recipe from before the 17 Dec sound pass, for the dev sound board only. */
-  sfx(name: Sfx, opts: { pan?: number; age?: number; old?: boolean } = {}) {
+  /**
+   * Play an effect. The game says how big the moment is, and the recipe follows:
+   * - `power` 0 to 1: how hard (a hit's damage). Deeper, longer, louder and more echo.
+   * - `step` 0, 1, 2…: where in a run of them (a knockout streak, copies stacked, a level,
+   *   gold paid). Each step higher.
+   * - `age` the era (0 to 3): later eras ring brighter.
+   * - `pan` -1 (left) to 1 (right): where on screen it happens.
+   * - `old` plays the recipe from before the 17 Dec sound pass, for the dev sound board only.
+   */
+  sfx(name: Sfx, opts: { pan?: number; age?: number; old?: boolean; power?: number; step?: number } = {}) {
     const ctx = this.ctx;
     if (!ctx || this.settings.muted || this.settings.sfx === 0) return;
     const now = performance.now();
@@ -262,11 +270,14 @@ class AudioSystem {
     const out = ctx.createStereoPanner();
     out.pan.value = Math.max(-1, Math.min(1, opts.pan ?? 0));
     out.connect(this.sfxBus);
-    if (!opts.old) out.connect(this.room);
+    const p = Math.max(0, Math.min(1, opts.power ?? 0));
+    const step = Math.max(0, opts.step ?? 0);
+    // A bigger moment sends more to the room: it fills the space.
+    if (!opts.old) { const send = ctx.createGain(); send.gain.value = 1 + 2.5 * p; out.connect(send).connect(this.room); }
     const t = ctx.currentTime + 0.005;
     const age = opts.age ?? 0;
-    // A little pitch and level variety so repeats don't sound copied.
-    const vary = 0.92 + Math.random() * 0.16;
+    // A little pitch and level variety so repeats don't sound copied; each step a whole tone up.
+    const vary = (0.92 + Math.random() * 0.16) * Math.pow(2, Math.min(step, 8) / 6);
     if (opts.old) {
       switch (name) {
         case 'hit': this.noiseHit(out, t, 0.08, 1800 + Math.random() * 900, 0.5); this.thump(out, t, 140, 60, 0.07, 0.5); return;
@@ -279,19 +290,21 @@ class AudioSystem {
     }
     switch (name) {
       // A blow: a sharp click, a body that drops in pitch, a short scuff of noise.
+      // With power it drops lower, lasts longer and hits harder; later eras are brighter.
       case 'hit':
-        this.click(out, t, 0.5);
-        this.thump(out, t, 190 * vary, 62, 0.09, 0.55);
-        this.noiseHit(out, t, 0.07, 1600 * vary, 0.32);
-        this.lowNoise(out, t + 0.01, 0.12, 900, 0.18);
+        this.click(out, t, 0.5 + 0.3 * p);
+        this.thump(out, t, (190 - 70 * p) * vary, 62 - 22 * p, 0.09 + 0.14 * p, 0.55 + 0.3 * p);
+        this.noiseHit(out, t, 0.07 + 0.06 * p, (1600 + 450 * age) * vary, 0.32);
+        this.lowNoise(out, t + 0.01, 0.12 + 0.22 * p, 900 - 350 * p, 0.18 + 0.22 * p);
+        if (p > 0.35) this.crunch(out, t, 0.06 + 0.1 * p, 0.12 + 0.3 * (p - 0.35));
         break;
       // A heavy blow or a slam: the same, deeper and longer, with a sub drop and some grit.
       case 'heavy':
         this.click(out, t, 0.7);
-        this.thump(out, t, 120 * vary, 34, 0.32, 0.9);
-        this.thump(out, t, 62, 28, 0.42, 0.55);
-        this.crunch(out, t, 0.14, 0.35);
-        this.lowNoise(out, t + 0.01, 0.38, 420, 0.4);
+        this.thump(out, t, 120 * vary, 34, 0.32 + 0.15 * p, 0.8 + 0.15 * p);
+        this.thump(out, t, 62, 28, 0.42 + 0.2 * p, 0.45 + 0.25 * p);
+        this.crunch(out, t, 0.14, 0.3 + 0.15 * p);
+        this.lowNoise(out, t + 0.01, 0.38 + 0.2 * p, 420, 0.4);
         break;
       // A paper note slapped down.
       case 'buy':
@@ -311,9 +324,13 @@ class AudioSystem {
         for (let k = 0; k < 7; k++) this.noiseHit(out, t + k * 0.028 + Math.random() * 0.015, 0.025, 2200 + Math.random() * 2600, 0.22);
         break;
       // A coin: two bright metal tones with a quick ring-off.
+      // One ring per gold paid (step + 1), climbing.
       case 'coin':
-        this.bell(out, t, 1975 * vary, 0.16, 0.09);
-        this.bell(out, t + 0.06, 2637 * vary, 0.28, 0.08);
+        for (let k = 0; k <= Math.min(step, 4); k++) {
+          const up = Math.pow(2, (k * 2) / 12);
+          this.bell(out, t + k * 0.07, 1975 * up, 0.16, 0.09);
+          this.bell(out, t + k * 0.07 + 0.05, 2637 * up, 0.24, 0.07);
+        }
         break;
       // Two the same become one: a pop that rises.
       case 'merge':
@@ -322,9 +339,13 @@ class AudioSystem {
         this.blip(out, t + 0.05, 'triangle', 660, 1320, 0.08, 0.12);
         break;
       // A level up: a short bright arpeggio.
-      case 'levelUp':
-        [784, 988, 1175, 1568].forEach((f, k) => this.bell(out, t + k * 0.065, f, 0.35, 0.07));
+      // Level 2 (step 0) climbs four notes; level 3 (step 1) climbs higher and rings a chord on top.
+      case 'levelUp': {
+        const notes = step >= 1 ? [784, 988, 1175, 1568, 1976, 2349] : [784, 988, 1175, 1568];
+        notes.forEach((f, k) => this.bell(out, t + k * 0.06, f, 0.35, 0.07));
+        if (step >= 1) for (const f of [1568, 1976, 2349]) this.bell(out, t + notes.length * 0.06, f, 0.9, 0.05);
         break;
+      }
       // A pen stroke (a life crossed out, a tally mark).
       case 'pen': this.sweepNoise(out, t, 0.11, 5200, 3400, 0.12); break;
       // A whoosh: rising, then falling away.

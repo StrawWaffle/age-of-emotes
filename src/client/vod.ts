@@ -340,7 +340,8 @@ export class VodScreen {
     if (a.t === 'buy') this.holes.push(offerPlace);
     if (a.t === 'roll') this.holes = [];
     audio.sfx(a.t === 'roll' ? 'roll' : a.t === 'sell' ? 'sell' : a.t === 'buy' || a.t === 'buyItem' ? 'buy' : a.t === 'move' ? 'slide' : 'train');
-    if (a.t === 'sell') window.setTimeout(() => audio.sfx('coin'), 380);
+    // The coin rings once per gold the sale paid.
+    if (a.t === 'sell') window.setTimeout(() => audio.sfx('coin', { step: this.run.gold - before.gold - 1 }), 380);
     if (COACH[this.coach]?.done?.(a)) this.nextCoach();
     this.online?.log.push(a);
     this.persist();
@@ -795,7 +796,7 @@ export class VodScreen {
       ], { duration: FLY, delay: START + i * GAP, easing: 'cubic-bezier(.4,0,.8,.6)' }).finished.then(() => n.remove(), () => n.remove());
       window.setTimeout(() => {
         if (this.battle !== b || this.phase !== 'result') return;
-        audio.sfx('hit');
+        audio.sfx('hit', { power: heft(q.v.atk), pan: ((x1 / window.innerWidth) * 2 - 1) * 0.7 });
         heart.animate([
           { transform: heart.getAttribute('transform')! + ' translate(0 0)' },
           { transform: heart.getAttribute('transform')! + ` translate(${i % 2 ? -3 : 3} 1)` },
@@ -1435,10 +1436,10 @@ export class VodScreen {
       if (u.copies > was.copies) {
         if (levelOf(u.copies) > levelOf(was.copies)) {
           replay(el, 'levelup');
-          audio.sfx('levelUp');
+          audio.sfx('levelUp', { step: levelOf(u.copies) - 2 });
           if (!calm) stars(el);
           this.float(el, `Level ${levelOf(u.copies)}!`, 'lvl');
-        } else { replay(el, 'merged'); audio.sfx('merge'); }
+        } else { replay(el, 'merged'); audio.sfx('merge', { step: u.copies - 2 }); }
       }
       const da = st.atk - was.atk;
       const dh = st.hp - was.hp;
@@ -1562,10 +1563,13 @@ export class VodScreen {
       const here = new Set(f.lines.flat().map((v) => v.id));
       const gone = prev.lines.flat().filter((v) => !here.has(v.id));
       if (gone.length) {
-        audio.sfx('death');
         const L = this.layout(b);
         const at = new Map(this.positions(prev, L).map((q) => [q.v.id, q]));
         const kos = b.kos.get(i) ?? [];
+        // A knockout streak climbs: each one by the same emote a step higher.
+        const streak = Math.max(0, ...kos.map((k) => k.combo - 1));
+        const q0 = at.get(gone[0]!.id);
+        audio.sfx('death', { step: streak, pan: q0 ? ((q0.x / this.w) * 2 - 1) * 0.7 : 0 });
         for (const v of gone) {
           const q = at.get(v.id);
           if (!q) continue;
@@ -1651,10 +1655,16 @@ export class VodScreen {
     if (!intro && !settled && !b.impacted && t >= impactAt && (f.hits.length || f.clash)) {
       b.impacted = true;
       if (f.hits.some((x) => x.dmg > 0) || f.clash) {
-        const hv = heft(maxDmg(f));
-        audio.sfx('hit');
+        // The sound follows the blow: its weight (the finishing blow is as heavy as it gets),
+        // where it lands, and the era.
+        const hv = b.i === b.finisher ? 1 : heft(maxDmg(f));
+        const big = f.hits.reduce((m, x) => (x.dmg > (m?.dmg ?? -1) ? x : m), null as Frame['hits'][number] | null);
+        const at = big ? byId.get(big.id) ?? prevPos.get(big.id) : null;
+        const pan = at ? ((at.x / w) * 2 - 1) * 0.7 : 0;
+        const age = topEra(b.round);
+        audio.sfx('hit', { power: hv, pan, age });
         // A heavy blow lands with a deep thud under the hit.
-        if (hv >= 0.5) audio.sfx('heavy');
+        if (hv >= 0.5) audio.sfx('heavy', { power: (hv - 0.5) * 2, pan });
         b.shakeAt = now;
         b.shakeAmp = 4 + 10 * hv;
         b.shakeMs = 220 + 220 * hv;
