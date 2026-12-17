@@ -1,10 +1,17 @@
-# Voice lines (draft, not rendered)
+# Voice lines
+
+**All 35 lines are rendered (17 Dec 2026)**: one MP3 each in `public/audio/voice/<id>.mp3`
+(mono, 64 kbps, silence trimmed, about -16 LUFS; 0.6 MB in all), made with
+`node scripts/render-voice.mjs`. The script reads the tables below and renders only ids
+that have no MP3 yet, so a new row just needs a rerun; `<id> --force --seed <n>` redraws one
+line. Seed 5, except `crumble`, `era-igor` and `lose-2` (seed 7; the seed 5 takes slurred).
+`aiden` is VoiceWorkshop's built-in Aiden voice, as in Emotegate.
 
 For VoiceWorkshop. Voices are aliases from the `dgg` roster (see emotegate/tts/voices.json):
 `destiny`, `prsek`, `aiden` (cyver), `bing`, `jaydr`, `mouton`, `darius`, `pooh` (RiN_LuX),
-`trump` (the donation TTS voice), and Emotegate's designed `eg-jarvis`. Nothing here has been
-rendered; the owner approves first. Lines stay light: game callouts in each person's manner,
-nothing that puts a real opinion or claim in someone's mouth.
+`trump` (the donation TTS voice), and Emotegate's designed `eg-jarvis`. Lines stay light:
+game callouts in each person's manner, nothing that puts a real opinion or claim in
+someone's mouth.
 
 Each line gets an id; the game plays `audio/voice/<id>.mp3` when it exists and stays silent
 when it doesn't, so lines can be rendered in any order.
@@ -76,4 +83,4 @@ Shown to both players as a speech bubble over your base with the emote, and spok
 - Taunt 2 quoting the iceberg is fine.
 - Only DGG voices. No Charlie Kelly: that voice belongs to Emotegate alone.
 - No voice on this list is off limits.
-- Still not rendered: the owner says when (rendering is heavy).
+- Owner OK'd rendering on 17 Dec; rendered the same day.
