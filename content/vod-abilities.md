@@ -75,11 +75,6 @@ start of each battle.
 | **Halloween** | When a Halloween emote faints, 1 damage to the enemy front | 2 damage | |
 | **Pride** (rare) | Start of battle: Pride emotes +2 attack | Pride emotes +3/+3 | |
 
-**The poll.** When both lines have Yee or Pepe emotes, the battle opens with a YEE vs
-PEPE poll, like chat's 651 real ones. YEE won the polls from 2019 to 2021 and PEPE every
-year since 2023, so until round 4 (the Ancient and Igor shops) Yee wins it, and from
-round 5 Pepe does. The winner's team gets +1/+1 for that battle.
-
 **The feud.** Yee emotes deal +1 damage to Pepe emotes, and Pepe to Yee.
 
 **Cross-team pair.** PARDNER next to YEEHAW: both +2/+2 (one of destiny.gg's own combos).
@@ -195,7 +190,9 @@ holding Chatting repeats its knockout hit. Looking is not a hand and ChokeDank i
 1. PARDNER is new in draft 2 (for the YEEHAW pair): one Christmas picture to sort.
 2. Once built, the added emotes need their facing picked in the facing tool.
 
-Settled (owner, 17 Dec): no Yee in the PRSEK era is fine; one lane only, at least for
+Settled (owner, 17 Dec): no poll; the statuses (Muted, JAQ'd, Banned, Sus, Cooked) are
+OK; JARVIS copying, Chatting repeating, GIGACHAD doubling items and Klappa throwing the
+mascot are OK; no Yee in the PRSEK era is fine; one lane only, at least for
 now; the owner sorted the added emotes' holiday pictures ("own", not variants: ChokeDank,
 FeelsPeekMan, guh, peepoHug and YEE Halloween, PepoTurtle Pride, REE Christmas);
 YeeLaugh's holiday pictures face the other way (handled in facing.ts).
