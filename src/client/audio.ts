@@ -297,6 +297,7 @@ class AudioSystem {
         this.noiseHit(out, t, 0.07 + 0.06 * p, (1600 + 450 * age) * vary, 0.32);
         this.lowNoise(out, t + 0.01, 0.12 + 0.22 * p, 900 - 350 * p, 0.18 + 0.22 * p);
         if (p > 0.35) this.crunch(out, t, 0.06 + 0.1 * p, 0.12 + 0.3 * (p - 0.35));
+        this.material(out, t, age, p, vary);
         break;
       // A heavy blow or a slam: the same, deeper and longer, with a sub drop and some grit.
       case 'heavy':
@@ -459,6 +460,65 @@ class AudioSystem {
     this.env(g, t, peak, dur * 0.4, dur);
     src.connect(bp).connect(g).connect(out);
     src.start(t, Math.random() * 0.3, dur + 0.05);
+  }
+
+  /**
+   * What a hit is made of, by era, layered on top of it: Ancient wood and stone (a dull
+   * knock), Igor metal (a short clank), cyver digital (a crunchy square blip), PRSEK
+   * electric (a falling zap with a shimmer). Louder with power.
+   */
+  private material(out: AudioNode, t: number, age: number, p: number, vary: number) {
+    const lvl = 0.6 + 0.5 * p;
+    switch (Math.max(0, Math.min(3, age))) {
+      case 0:
+        this.resonance(out, t, 330 * vary, 9, 0.11 + 0.08 * p, 0.55 * lvl);
+        this.resonance(out, t, 720 * vary, 7, 0.06, 0.25 * lvl);
+        break;
+      case 1:
+        for (const [ratio, amp] of [[1, 1], [2.32, 0.6], [3.91, 0.4], [5.2, 0.25]] as const) {
+          this.blip(out, t, 'sine', 860 * ratio * vary, 820 * ratio * vary, 0.18 + 0.15 * p, 0.07 * amp * lvl);
+        }
+        break;
+      case 2:
+        this.blip(out, t, 'square', 1300 * vary, 260, 0.06 + 0.04 * p, 0.09 * lvl);
+        this.crushed(out, t, 0.08 + 0.06 * p, 0.22 * lvl);
+        break;
+      default:
+        this.blip(out, t, 'sawtooth', 2600 * vary, 160, 0.08 + 0.06 * p, 0.08 * lvl);
+        this.blip(out, t + 0.01, 'sine', 3400 * vary, 5200, 0.12, 0.04 * lvl);
+        break;
+    }
+  }
+
+  /** Noise rung through a narrow band: a knock on wood or stone at `freq`. */
+  private resonance(out: AudioNode, t: number, freq: number, q: number, dur: number, peak: number) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = freq;
+    bp.Q.value = q;
+    const g = ctx.createGain();
+    this.env(g, t, peak * q * 0.6, 0.002, dur);
+    src.connect(bp).connect(g).connect(out);
+    src.start(t, Math.random() * 0.5, dur + 0.05);
+  }
+
+  /** Noise cut down to a few loudness steps: an old digital crunch. */
+  private crushed(out: AudioNode, t: number, dur: number, peak: number) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    src.playbackRate.value = 0.25;
+    const shape = ctx.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) curve[i] = Math.round(((i / 255) * 2 - 1) * 3) / 3;
+    shape.curve = curve;
+    const g = ctx.createGain();
+    this.env(g, t, peak, 0.002, dur);
+    src.connect(shape).connect(g).connect(out);
+    src.start(t, Math.random() * 0.5, dur + 0.05);
   }
 
   /** The first few milliseconds of an impact: a bright tick that makes it feel sharp. */

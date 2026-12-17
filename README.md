@@ -232,8 +232,9 @@ from the cache; sound isn't cached). The icon is GRUG for now.
   stroke). Effects send a little to a room echo that is also generated, not loaded.
   The game passes each effect how big the moment is (`audio.sfx(name, { power, step, age,
   pan })`): a hit's damage sets its depth, length, grit and echo; a knockout streak, the
-  copies stacked, the level reached and the gold paid each step the pitch up; later eras
-  are brighter; hits and knockouts are panned to where they happen.
+  copies stacked, the level reached and the gold paid each step the pitch up; each era
+  adds its own material to a hit (Ancient a wood and stone knock, Igor a metal clank,
+  cyver a crushed digital blip, PRSEK an electric zap); hits and knockouts are panned to where they happen.
   `/sfx.html` (dev server only, `npm run dev`) plays every effect next to its recipe
   from before the 17 Dec sound pass.
 - Voice lines: `audio/voice/<id>.mp3` plays when the file exists and is skipped

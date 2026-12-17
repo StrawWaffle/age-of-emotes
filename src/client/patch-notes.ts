@@ -45,6 +45,7 @@ export const PATCHES: Patch[] = [
       { kind: 'new', label: 'Shop', text: 'Drop an emote onto another, or between two, and it goes in there: the rest shift over. The same emote still merges.' },
       { kind: 'new', label: 'Sound', text: 'New sounds, still all made in code: harder hits, a heavy thud for big blows, and the shop has its own (buy, move, roll, sell and coin, merge, level up).' },
       { kind: 'new', label: 'Sound', text: 'Sounds follow the game: a hit sounds as big as its damage and from where it lands, knockout streaks climb, later eras ring brighter, merges rise with each copy, level 3 gets a bigger fanfare, and a sale rings once per gold.' },
+      { kind: 'new', label: 'Sound', text: 'Hits sound like their era: wood and stone in Ancient, metal in Igor, digital in cyver, electric in PRSEK.' },
       ENDED,
     ],
   },

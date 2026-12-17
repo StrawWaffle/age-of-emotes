@@ -27,6 +27,8 @@ board.before(controls);
 const num = (id: string) => Number((document.getElementById(id) as HTMLInputElement).value);
 document.getElementById('power')!.oninput = () => { document.getElementById('pv')!.textContent = String(num('power')); };
 const opts = () => ({ power: num('power'), step: num('step'), age: num('age') });
+controls.insertAdjacentHTML('beforeend', ' &nbsp; <button id="eras" type="button">One hit per era</button>');
+document.getElementById('eras')!.onclick = () => { for (let k = 0; k < 4; k++) window.setTimeout(() => audio.sfx('hit', { power: num('power'), age: k }), k * 600); };
 document.getElementById('ramp')!.onclick = () => { for (let k = 0; k <= 5; k++) window.setTimeout(() => audio.sfx('hit', { power: k / 5, age: num('age') }), k * 420); };
 SFX_NAMES.forEach((name) => {
   const tr = document.createElement('tr');
