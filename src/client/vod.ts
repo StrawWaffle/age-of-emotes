@@ -339,7 +339,8 @@ export class VodScreen {
     if (why) { this.refuse(why, at ?? null); this.draw(); return false; }
     if (a.t === 'buy') this.holes.push(offerPlace);
     if (a.t === 'roll') this.holes = [];
-    audio.sfx('train');
+    audio.sfx(a.t === 'roll' ? 'roll' : a.t === 'sell' ? 'sell' : a.t === 'buy' || a.t === 'buyItem' ? 'buy' : a.t === 'move' ? 'slide' : 'train');
+    if (a.t === 'sell') window.setTimeout(() => audio.sfx('coin'), 380);
     if (COACH[this.coach]?.done?.(a)) this.nextCoach();
     this.online?.log.push(a);
     this.persist();
@@ -432,7 +433,7 @@ export class VodScreen {
     const buy = plan.find((a): a is Extract<VodAction, { t: 'buy' }> => a.t === 'buy');
     if (buy) this.holes.push(this.placeOf(buy.offer));
     for (const a of plan) vodApply(this.run, a);
-    audio.sfx('train');
+    audio.sfx(plan.some((a) => a.t === 'buy') ? 'buy' : 'slide');
     if (COACH[this.coach]?.done?.(plan.at(-1)!)) this.nextCoach();
     this.online?.log.push(...plan);
     this.persist();
@@ -743,6 +744,8 @@ export class VodScreen {
     );
     res.hidden = false;
     if (r.outcome === 'loss') this.throwAtLife(b);
+    // The tally stroke for a win is drawn as a pen stroke (the .marks .new animation, 380 ms in).
+    if (r.outcome === 'win') window.setTimeout(() => { if (this.battle === b && this.phase === 'result') audio.sfx('pen'); }, 380);
     // The opponent has the last word, on its name tag.
     const line = b.profile.taunt && r.outcome !== 'draw' ? (r.outcome === 'loss' ? b.profile.taunt.win : b.profile.taunt.lose) : null;
     this.els.foe.querySelector('.taunt')?.remove();
@@ -803,6 +806,7 @@ export class VodScreen {
     // The crosses wait for the last hit.
     const end = landAt(throwers.length - 1);
     crosses.forEach((c, k) => { c.style.animationDelay = `${end + k * 220}ms`; });
+    window.setTimeout(() => { if (this.battle === b && this.phase === 'result') audio.sfx('pen'); }, end);
   }
 
   /** Plays the round just fought again from the walk-in; the result is already counted. */
@@ -1390,7 +1394,7 @@ export class VodScreen {
           const w = (era - 1) / 2;
           const hitAt = slam(el, from, w);
           window.setTimeout(() => {
-            audio.sfx(era >= 3 ? 'baseHit' : 'hit');
+            audio.sfx(era >= 3 ? 'heavy' : 'hit');
             dust(el, 5 + era * 2);
             if (era >= 3) stars(el);
             this.els.line.animate(
@@ -1431,9 +1435,10 @@ export class VodScreen {
       if (u.copies > was.copies) {
         if (levelOf(u.copies) > levelOf(was.copies)) {
           replay(el, 'levelup');
+          audio.sfx('levelUp');
           if (!calm) stars(el);
           this.float(el, `Level ${levelOf(u.copies)}!`, 'lvl');
-        } else replay(el, 'merged');
+        } else { replay(el, 'merged'); audio.sfx('merge'); }
       }
       const da = st.atk - was.atk;
       const dh = st.hp - was.hp;
@@ -1649,7 +1654,7 @@ export class VodScreen {
         const hv = heft(maxDmg(f));
         audio.sfx('hit');
         // A heavy blow lands with a deep thud under the hit.
-        if (hv >= 0.5) audio.sfx('baseHit');
+        if (hv >= 0.5) audio.sfx('heavy');
         b.shakeAt = now;
         b.shakeAmp = 4 + 10 * hv;
         b.shakeMs = 220 + 220 * hv;

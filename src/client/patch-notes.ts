@@ -43,6 +43,7 @@ export const PATCHES: Patch[] = [
       { kind: 'new', label: 'Compendium', text: 'On the menu: every emote, item, class and duo you have seen, with the keywords explained.' },
       { kind: 'new', label: 'Credits', text: 'On the menu: who destiny.gg credits for each emote picture (also in the compendium), and the music, voices and fonts. Music and voice lines are AI-generated.' },
       { kind: 'new', label: 'Shop', text: 'Drop an emote onto another, or between two, and it goes in there: the rest shift over. The same emote still merges.' },
+      { kind: 'new', label: 'Sound', text: 'New sounds, still all made in code: harder hits, a heavy thud for big blows, and the shop has its own (buy, move, roll, sell and coin, merge, level up).' },
       ENDED,
     ],
   },

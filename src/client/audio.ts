@@ -16,7 +16,12 @@ export const ERA_TRACKS: Track[] = ['ancient', 'igor', 'cyver', 'prsek'];
 
 export type Sfx =
   | 'hit' | 'throw' | 'shot' | 'death' | 'turret' | 'baseHit' | 'train' | 'deny'
-  | 'ageUp' | 'victory' | 'defeat' | 'taunt';
+  | 'ageUp' | 'victory' | 'defeat' | 'taunt'
+  // The shop and the heavier battle moments (VOD).
+  | 'heavy' | 'buy' | 'slide' | 'roll' | 'sell' | 'coin' | 'merge' | 'levelUp' | 'pen';
+
+/** Every effect, for the dev sound board (sfx.html). */
+export const SFX_NAMES: Sfx[] = ['hit', 'heavy', 'throw', 'shot', 'death', 'buy', 'slide', 'roll', 'sell', 'coin', 'merge', 'levelUp', 'pen', 'deny', 'train', 'baseHit', 'turret', 'taunt', 'ageUp', 'victory', 'defeat'];
 
 type Settings = { muted: boolean; music: number; sfx: number };
 const KEY = 'aoe.audio';
@@ -36,7 +41,7 @@ function load(): Settings {
 }
 
 /** Least time between two plays of the same effect, so a big fight doesn't turn into noise. */
-const GAP_MS: Partial<Record<Sfx, number>> = { hit: 45, throw: 60, shot: 50, death: 55, turret: 70, baseHit: 250, train: 60, deny: 200 };
+const GAP_MS: Partial<Record<Sfx, number>> = { hit: 45, throw: 60, shot: 50, death: 55, turret: 70, baseHit: 250, train: 60, deny: 200, heavy: 120, buy: 40, slide: 40, roll: 80, sell: 60, coin: 40, merge: 60, pen: 120 };
 
 class AudioSystem {
   settings = load();
@@ -44,6 +49,8 @@ class AudioSystem {
   private master!: GainNode;
   private musicBus!: GainNode;
   private sfxBus!: GainNode;
+  /** A small room: effects send a little here so they sit in a space instead of on top of the music. */
+  private room!: GainNode;
   private voiceBus!: GainNode;
   private noise!: AudioBuffer;
   private wanted: Track | null = null;
@@ -96,6 +103,17 @@ class AudioSystem {
     comp.threshold.value = -10;
     comp.ratio.value = 8;
     this.sfxBus.connect(comp).connect(this.master);
+    // The room is made, not loaded: half a second of decaying stereo noise as its echo.
+    const ir = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.2);
+    }
+    const verb = ctx.createConvolver();
+    verb.buffer = ir;
+    this.room = ctx.createGain();
+    this.room.gain.value = 0.16;
+    this.room.connect(verb).connect(this.sfxBus);
     this.musicBus.connect(this.master);
     this.voiceBus.connect(this.master);
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -233,7 +251,8 @@ class AudioSystem {
   // ---- effects -------------------------------------------------------------------
 
   /** `pan` from -1 (left of the screen) to 1 (right); `age` picks the era's flavour. */
-  sfx(name: Sfx, opts: { pan?: number; age?: number } = {}) {
+  /** `old` plays the recipe from before the 17 Dec sound pass, for the dev sound board only. */
+  sfx(name: Sfx, opts: { pan?: number; age?: number; old?: boolean } = {}) {
     const ctx = this.ctx;
     if (!ctx || this.settings.muted || this.settings.sfx === 0) return;
     const now = performance.now();
@@ -243,15 +262,85 @@ class AudioSystem {
     const out = ctx.createStereoPanner();
     out.pan.value = Math.max(-1, Math.min(1, opts.pan ?? 0));
     out.connect(this.sfxBus);
+    if (!opts.old) out.connect(this.room);
     const t = ctx.currentTime + 0.005;
     const age = opts.age ?? 0;
+    // A little pitch and level variety so repeats don't sound copied.
+    const vary = 0.92 + Math.random() * 0.16;
+    if (opts.old) {
+      switch (name) {
+        case 'hit': this.noiseHit(out, t, 0.08, 1800 + Math.random() * 900, 0.5); this.thump(out, t, 140, 60, 0.07, 0.5); return;
+        case 'death': this.blip(out, t, 'square', 620, 150, 0.16, 0.16); this.noiseHit(out, t + 0.02, 0.12, 1100, 0.25); return;
+        case 'throw': this.sweepNoise(out, t, 0.16, 900, 3200, 0.22); return;
+        case 'heavy': case 'baseHit': this.thump(out, t, 70, 30, 0.3, 0.8); this.noiseHit(out, t, 0.2, 500, 0.3); return;
+        case 'buy': case 'slide': case 'roll': case 'sell': case 'merge': case 'train': this.blip(out, t, 'triangle', 520, 780, 0.07, 0.18); return;
+        default: break;
+      }
+    }
     switch (name) {
-      case 'hit': this.noiseHit(out, t, 0.08, 1800 + Math.random() * 900, 0.5); this.thump(out, t, 140, 60, 0.07, 0.5); break;
-      case 'throw': this.sweepNoise(out, t, 0.16, 900, 3200, 0.22); break;
+      // A blow: a sharp click, a body that drops in pitch, a short scuff of noise.
+      case 'hit':
+        this.click(out, t, 0.5);
+        this.thump(out, t, 190 * vary, 62, 0.09, 0.55);
+        this.noiseHit(out, t, 0.07, 1600 * vary, 0.32);
+        this.lowNoise(out, t + 0.01, 0.12, 900, 0.18);
+        break;
+      // A heavy blow or a slam: the same, deeper and longer, with a sub drop and some grit.
+      case 'heavy':
+        this.click(out, t, 0.7);
+        this.thump(out, t, 120 * vary, 34, 0.32, 0.9);
+        this.thump(out, t, 62, 28, 0.42, 0.55);
+        this.crunch(out, t, 0.14, 0.35);
+        this.lowNoise(out, t + 0.01, 0.38, 420, 0.4);
+        break;
+      // A paper note slapped down.
+      case 'buy':
+        this.click(out, t, 0.35);
+        this.lowNoise(out, t, 0.07, 1500 * vary, 0.38);
+        this.thump(out, t, 240, 130, 0.05, 0.25);
+        break;
+      // A card slid along the paper.
+      case 'slide': this.sweepNoise(out, t, 0.13, 1400 * vary, 700, 0.16); break;
+      // A fresh shop: notes shuffled, three quick flicks.
+      case 'roll':
+        for (let k = 0; k < 3; k++) this.sweepNoise(out, t + k * 0.045, 0.06, 3800 * vary, 2200, 0.16 - k * 0.03);
+        this.click(out, t + 0.15, 0.25);
+        break;
+      // Crumpled up: a handful of small crackles.
+      case 'sell':
+        for (let k = 0; k < 7; k++) this.noiseHit(out, t + k * 0.028 + Math.random() * 0.015, 0.025, 2200 + Math.random() * 2600, 0.22);
+        break;
+      // A coin: two bright metal tones with a quick ring-off.
+      case 'coin':
+        this.bell(out, t, 1975 * vary, 0.16, 0.09);
+        this.bell(out, t + 0.06, 2637 * vary, 0.28, 0.08);
+        break;
+      // Two the same become one: a pop that rises.
+      case 'merge':
+        this.click(out, t, 0.3);
+        this.blip(out, t, 'sine', 320, 980, 0.09, 0.28);
+        this.blip(out, t + 0.05, 'triangle', 660, 1320, 0.08, 0.12);
+        break;
+      // A level up: a short bright arpeggio.
+      case 'levelUp':
+        [784, 988, 1175, 1568].forEach((f, k) => this.bell(out, t + k * 0.065, f, 0.35, 0.07));
+        break;
+      // A pen stroke (a life crossed out, a tally mark).
+      case 'pen': this.sweepNoise(out, t, 0.11, 5200, 3400, 0.12); break;
+      // A whoosh: rising, then falling away.
+      case 'throw':
+        this.sweepNoise(out, t, 0.1, 700 * vary, 2600, 0.2);
+        this.sweepNoise(out, t + 0.08, 0.12, 2600 * vary, 1200, 0.12);
+        break;
       case 'shot': this.noiseHit(out, t, 0.05, 4200, 0.35); this.thump(out, t, 320, 90, 0.04, 0.3); break;
-      case 'death': this.blip(out, t, 'square', 620, 150, 0.16, 0.16); this.noiseHit(out, t + 0.02, 0.12, 1100, 0.25); break;
+      // Knocked out: a falling squeak and a paper rip.
+      case 'death':
+        this.blip(out, t, 'square', 620 * vary, 150, 0.16, 0.12);
+        this.sweepNoise(out, t + 0.02, 0.16, 3200, 900, 0.24);
+        this.thump(out, t + 0.04, 160, 60, 0.12, 0.3);
+        break;
       case 'turret': this.thump(out, t, 120 + age * 25, 40, 0.18, 0.7); this.noiseHit(out, t, 0.1, 900 + age * 500, 0.35); break;
-      case 'baseHit': this.thump(out, t, 70, 30, 0.3, 0.8); this.noiseHit(out, t, 0.2, 500, 0.3); break;
+      case 'baseHit': this.thump(out, t, 70, 30, 0.3, 0.8); this.noiseHit(out, t, 0.2, 500, 0.3); this.lowNoise(out, t, 0.3, 300, 0.25); break;
       case 'train': this.blip(out, t, 'triangle', 520, 780, 0.07, 0.18); break;
       case 'deny': this.blip(out, t, 'square', 180, 150, 0.12, 0.12); break;
       case 'taunt': this.blip(out, t, 'sine', 700, 1100, 0.08, 0.25); this.blip(out, t + 0.07, 'sine', 900, 1500, 0.08, 0.2); break;
@@ -349,6 +438,55 @@ class AudioSystem {
     this.env(g, t, peak, dur * 0.4, dur);
     src.connect(bp).connect(g).connect(out);
     src.start(t, Math.random() * 0.3, dur + 0.05);
+  }
+
+  /** The first few milliseconds of an impact: a bright tick that makes it feel sharp. */
+  private click(out: AudioNode, t: number, peak: number) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 3000;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(peak, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
+    src.connect(hp).connect(g).connect(out);
+    src.start(t, Math.random() * 0.5, 0.03);
+  }
+
+  /** A dull rumble of noise under a hit: lowpassed, decaying. */
+  private lowNoise(out: AudioNode, t: number, dur: number, freq: number, peak: number) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(freq, t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(60, freq * 0.3), t + dur);
+    const g = ctx.createGain();
+    this.env(g, t, peak, 0.003, dur);
+    src.connect(lp).connect(g).connect(out);
+    src.start(t, Math.random() * 0.4, dur + 0.05);
+  }
+
+  /** Grit for a heavy blow: a short burst of noise driven into a soft clip. */
+  private crunch(out: AudioNode, t: number, dur: number, peak: number) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 700;
+    bp.Q.value = 0.7;
+    const shape = ctx.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const x = (i / 255) * 2 - 1; curve[i] = Math.tanh(x * 4); }
+    shape.curve = curve;
+    const g = ctx.createGain();
+    this.env(g, t, peak, 0.002, dur);
+    src.connect(bp).connect(shape).connect(g).connect(out);
+    src.start(t, Math.random() * 0.4, dur + 0.05);
   }
 
   private thump(out: AudioNode, t: number, from: number, to: number, dur: number, peak: number) {

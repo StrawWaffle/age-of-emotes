@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sound board (dev tool)</title>
+    <meta name="robots" content="noindex" />
+    <style>
+      body { font: 16px system-ui, sans-serif; margin: 24px; background: #fbfaf4; color: #161616; }
+      table { border-collapse: collapse; }
+      td, th { padding: 6px 10px; border-bottom: 1px solid #ddd; text-align: left; }
+      button { font: inherit; padding: 4px 12px; cursor: pointer; }
+      .muted { color: #5b5b5b; }
+    </style>
+  </head>
+  <body>
+    <h1>Sound board</h1>
+    <p class="muted">Every effect the game makes in code. "Before" is the recipe from before the 17 Dec sound pass, where it changed. Keys 1–9 play the first rows.</p>
+    <table id="board"><tr><th>Effect</th><th>Now</th><th>Before</th><th>Where it plays</th></tr></table>
+    <script type="module" src="/src/client/sfx-tool.ts"></script>
+  </body>
+</html>

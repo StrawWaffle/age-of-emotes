@@ -226,7 +226,12 @@ from the cache; sound isn't cached). The icon is GRUG for now.
   MP3, about 1 MB each). A track is fetched when its era is half reached, and the
   music crossfades when your era changes.
 - Effects (hits, throws, deaths, turrets, specials, fanfare, victory and defeat) are
-  made in code with Web Audio, so there are no effect files to load.
+  made in code with Web Audio, so there are no effect files to load. A hit is a click, a
+  body that drops in pitch and a scuff of noise; heavy blows add a sub drop and grit; the
+  shop has its own (paper slap, slide, shuffle, crumple, coin, merge pop, level-up, pen
+  stroke). Effects send a little to a room echo that is also generated, not loaded.
+  `/sfx.html` (dev server only, `npm run dev`) plays every effect next to its recipe
+  from before the 17 Dec sound pass.
 - Voice lines: `audio/voice/<id>.mp3` plays when the file exists and is skipped
   when it doesn't. Ids and lines are in `content/voice-lines.md`; `src/client/cues.ts`
   says when each one plays.
