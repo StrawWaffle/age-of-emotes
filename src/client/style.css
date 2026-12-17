@@ -325,3 +325,5 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .facing-btns button { padding: 4px 8px; }
 .facing-head input[type="checkbox"] { width: 16px; height: 16px; padding: 0; margin: 0 6px 0 0; vertical-align: middle; }
 #camera { width: 108px; white-space: nowrap; }
+.facing-note { flex-basis: 100%; margin: 2px 0 0; font-size: 13px; color: var(--gold); }
+.facing-note-input { flex-basis: 100%; min-height: 44px; resize: vertical; font-size: 13px; }

@@ -1,7 +1,10 @@
 import { writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 
-/** Dev only: the facing tool (/facing.html) saves its picks into src/client/facing.json. */
+/**
+ * Dev only: the facing tool (/facing.html) saves its picks into src/client/facing.json
+ * and its notes into content/facing-notes.json.
+ */
 function facingTool(): Plugin {
   return {
     name: 'facing-tool',
@@ -13,11 +16,17 @@ function facingTool(): Plugin {
         req.on('data', (c) => { body += c; });
         req.on('end', () => {
           try {
-            const data = JSON.parse(body) as Record<string, string>;
-            const clean = Object.fromEntries(Object.entries(data)
-              .filter(([k, v]) => /^[A-Za-z0-9_]{1,40}$/.test(k) && ['right', 'left', 'none'].includes(v))
+            const data = JSON.parse(body) as { facing: Record<string, string>; notes: Record<string, string> };
+            const name = (k: string) => /^[A-Za-z0-9_]{1,40}$/.test(k);
+            const facing = Object.fromEntries(Object.entries(data.facing)
+              .filter(([k, v]) => name(k) && ['right', 'left', 'none'].includes(v))
               .sort(([a], [b]) => a.localeCompare(b)));
-            writeFileSync(new URL('./src/client/facing.json', import.meta.url), `${JSON.stringify(clean, null, 2)}\n`);
+            const notes = Object.fromEntries(Object.entries(data.notes)
+              .filter(([k, v]) => name(k) && typeof v === 'string' && v.trim())
+              .map(([k, v]): [string, string] => [k, v.trim().slice(0, 500)])
+              .sort(([a], [b]) => a.localeCompare(b)));
+            writeFileSync(new URL('./src/client/facing.json', import.meta.url), `${JSON.stringify(facing, null, 2)}\n`);
+            writeFileSync(new URL('./content/facing-notes.json', import.meta.url), `${JSON.stringify(notes, null, 2)}\n`);
             res.end('ok');
           } catch {
             res.statusCode = 400;
