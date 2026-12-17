@@ -13,6 +13,10 @@ For VoiceWorkshop. Voices are aliases from the `dgg` roster (see emotegate/tts/v
 game callouts in each person's manner, nothing that puts a real opinion or claim in
 someone's mouth.
 
+VOD uses a few of them after a battle (`src/client/vod.ts`, endBattle): the era line when
+a new era opens in the shop, a win or lose line at the end of a run and sometimes after a
+round. The rest are for Live.
+
 Each line gets an id; the game plays `audio/voice/<id>.mp3` when it exists and stays silent
 when it doesn't, so lines can be rendered in any order.
 

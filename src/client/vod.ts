@@ -136,6 +136,8 @@ export class VodScreen {
    * moves made on top of it this turn (sent with End turn). Null for an offline run.
    */
   private online: { id: string; base: VodRun; log: VodAction[] } | null = null;
+  /** The battle whose voice line has been said, so replays stay quiet. */
+  private spoke: Watching | null = null;
   /** Waiting on the server for the opponent and the battle. */
   private busy = false;
   private els: {
@@ -427,6 +429,15 @@ export class VodScreen {
     this.els.foe.querySelector('.taunt')?.remove();
     if (line) this.els.foe.append(h('p', { className: 'taunt' }, line));
     if (r.outcome !== 'draw') audio.sfx(r.outcome === 'win' ? 'victory' : 'defeat');
+    // A voice line (content/voice-lines.md) once a round, not again on replays: a new era
+    // opening in the shop gets its own; the end of a run always gets one; a plain round sometimes.
+    if (this.spoke !== b) {
+      this.spoke = b;
+      const pick = (ids: string[]) => ids[Math.floor(Math.random() * ids.length)]!;
+      const said = r.outcome === 'win' ? pick(['win-1', 'win-2']) : r.outcome === 'loss' ? pick(['lose-1', 'lose-2']) : null;
+      const line = this.run.over ? said : era ? `era-${AGES[topEra(this.run.round)]!.name.toLowerCase()}` : Math.random() < 0.4 ? said : null;
+      if (line) window.setTimeout(() => audio.voice(line, true), 900);
+    }
     this.draw();
     (buttons[0] as HTMLButtonElement).focus();
   }
