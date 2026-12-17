@@ -13,7 +13,7 @@
  */
 import { AGES, lookDef } from '../sim/roster';
 import {
-  BUY_COST, cpuTeam, ERA_ROUND, VOD_GOLD, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
+  BUY_COST, cpuTeam, ERA_ROUND, VOD_GOLD, opponentSeed, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
   vodApply, vodRefusal, VodRunSchema, VOD_LIVES, VOD_SLOTS, VOD_WINS,
   type BattleResult, type FighterView, type Frame, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun, type VodUnit,
 } from '../sim/vod';
@@ -25,6 +25,8 @@ import { mirrorFor } from './facing';
 import { themeButton } from './theme';
 import { TREMBLE, tremble, WALK_FRAMES } from './visuals';
 import { audio, ERA_TRACKS } from './audio';
+import { reportError } from './errors';
+import { pendingFor, playTurn, savePending, startOnlineRun, VodApiError, type OnlineRun, type TurnReply } from './vod-online';
 
 const SAVE_KEY = 'aoe-vod-run-v2';
 const ROLE_NAME = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' } as const;
@@ -86,8 +88,6 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Partial<HTMLEle
   return el;
 }
 
-/** Mixes the run's seed and round into the seed of that round's CPU opponent. */
-const opponentSeed = (run: VodRun) => (Math.imul(run.seed ^ 0x9e3779b9, 31) + run.round * 7919) >>> 0;
 
 const teamName = (t: 'yee' | 'pepe' | null) => (t === 'yee' ? 'Yee' : t === 'pepe' ? 'Pepe' : null);
 const itemDef = (id: ItemId) => ITEMS.find((x) => x.id === id)!;
@@ -131,6 +131,13 @@ export class VodScreen {
   private raf = 0;
   private toastTimer = 0;
   private col = 100;
+  /**
+   * A signed-in run: its id on the server, the run as the server last sent it, and the
+   * moves made on top of it this turn (sent with End turn). Null for an offline run.
+   */
+  private online: { id: string; base: VodRun; log: VodAction[] } | null = null;
+  /** Waiting on the server for the opponent and the battle. */
+  private busy = false;
   private els: {
     top: HTMLElement; stage: HTMLElement; board: HTMLElement; classes: HTMLElement; line: HTMLElement; shop: HTMLElement;
     canvas: HTMLCanvasElement; foe: HTMLElement; result: HTMLElement; toast: HTMLElement; pop: HTMLElement; bar: HTMLElement;
@@ -161,10 +168,14 @@ export class VodScreen {
   };
   private resize = () => { this.sizeCanvas(); this.draw(); };
 
-  constructor(private root: HTMLElement, private onExit: () => void, fresh = false) {
-    const saved = fresh ? null : load();
-    this.run = saved && !saved.over ? saved : newRun((Math.random() * 2 ** 32) >>> 0);
-    save(this.run);
+  constructor(private root: HTMLElement, private onExit: () => void, start: { fresh?: boolean; online?: OnlineRun } = {}) {
+    if (start.online) {
+      this.run = this.adopt(start.online.id, start.online.run, pendingFor(start.online.id, start.online.run));
+    } else {
+      const saved = start.fresh ? null : load();
+      this.run = saved && !saved.over ? saved : newRun((Math.random() * 2 ** 32) >>> 0);
+    }
+    this.persist();
     root.replaceChildren();
     const top = h('div', { className: 'vod-top' });
     const classes = h('div', { className: 'vod-classes' });
@@ -235,7 +246,8 @@ export class VodScreen {
     const why = vodApply(this.run, a);
     if (why) { this.toast(why); audio.sfx('deny'); this.draw(); return false; }
     audio.sfx('train');
-    save(this.run);
+    this.online?.log.push(a);
+    this.persist();
     this.draw();
     this.animate(before, a);
     return true;
@@ -285,17 +297,70 @@ export class VodScreen {
     if (src) this.select(src);
   }
 
+  /** Takes a run from the server and replays this turn's saved moves on it (dropping any it now refuses). */
+  private adopt(id: string, server: VodRun, log: VodAction[]): VodRun {
+    const run = structuredClone(server);
+    const kept = log.filter((a) => !vodApply(run, a));
+    this.online = { id, base: server, log: kept };
+    return run;
+  }
+
+  private persist() {
+    if (this.online) savePending({ id: this.online.id, base: this.online.base, log: this.online.log });
+    else save(this.run);
+  }
+
   private fight() {
-    if (this.phase !== 'shop' || this.run.over) return;
+    if (this.phase !== 'shop' || this.run.over || this.busy) return;
     if (this.run.team.every((u) => !u)) { this.toast('Put at least one emote in your line first.'); return; }
-    const round = this.run.round;
-    const before = { lives: this.run.lives, wins: this.run.wins, gold: this.run.gold };
-    const { team: them, name, profile } = cpuTeam(opponentSeed(this.run), round);
     this.pick = null;
     this.hidePop();
+    if (this.online) { void this.fightOnline(this.online); return; }
+    const { team: them, name, profile } = cpuTeam(opponentSeed(this.run), this.run.round);
+    this.watch(them as Team, name, profile, null);
+  }
+
+  /** Sends the turn; the server picks the opponent and counts the battle, then it plays here the same way. */
+  private async fightOnline(o: { id: string; base: VodRun; log: VodAction[] }) {
+    this.busy = true;
+    this.drawBar();
+    this.toast('Finding a line to fight…', 8000);
+    let reply: TurnReply;
+    try {
+      reply = await playTurn(o.id, this.run.round, o.log);
+    } catch (e) {
+      this.busy = false;
+      if (e instanceof VodApiError && e.stale) {
+        // The server's run is the real one (another tab, or a move it refused): carry on from it.
+        this.run = this.adopt(o.id, e.stale, []);
+        this.persist();
+      }
+      this.toast(e instanceof Error ? e.message : 'Something went wrong. Try again.', 4000);
+      this.draw();
+      return;
+    }
+    this.busy = false;
+    this.els.toast.classList.remove('on');
+    if (this.online !== o || this.phase !== 'shop') return;
+    this.watch(reply.them, reply.profile.name, reply.profile, reply);
+  }
+
+  /** Scores the round and starts playing it back. With `server`, the server's count is the one kept. */
+  private watch(them: Team, name: string, profile: VodProfile, server: TurnReply | null) {
+    const round = this.run.round;
+    const before = { lives: this.run.lives, wins: this.run.wins, gold: this.run.gold };
     // The round is scored now (so a reload can't undo it); the board then plays it back.
-    const { result, battle } = finishRound(this.run, them as Team, name);
-    save(this.run);
+    let { result, battle } = finishRound(this.run, them, name);
+    if (server) {
+      // Both through the schema, so key order can't make equal runs look different.
+      if (JSON.stringify(VodRunSchema.parse(this.run)) !== JSON.stringify(server.run)) {
+        // Same rules on both sides, so this means the browser's copy drifted; the server's stands.
+        reportError(new Error('VOD online run differs from the server'), { round, local: result.outcome, server: server.result.outcome });
+        result = server.result;
+      }
+      this.run = this.adopt(this.online!.id, server.run, []);
+    }
+    this.persist();
     const speed = this.battle?.speed ?? savedSpeed();
     const now = performance.now();
     this.battle = {
@@ -317,7 +382,7 @@ export class VodScreen {
     const name = p.url
       ? h('a', { className: 'name', href: p.url, target: '_blank', rel: 'noopener noreferrer', textContent: p.name })
       : h('span', { className: 'name' }, p.name);
-    const tags = [p.cpu ? 'CPU' : null, p.tier, p.team, p.since ? `Since ${p.since}` : null].filter(Boolean).join(' · ');
+    const tags = [p.cpu ? 'CPU' : 'Player', p.tier, p.team, p.since ? `Since ${p.since}` : null].filter(Boolean).join(' · ');
     const card = this.els.foe;
     card.replaceChildren(
       h('span', { className: 'photo' }, fitIcon(p.photo, null, 40, 48)),
@@ -386,18 +451,30 @@ export class VodScreen {
     this.animateShop();
   }
 
-  private newRun() {
-    this.run = newRun((Math.random() * 2 ** 32) >>> 0);
-    save(this.run);
+  private async newRun() {
+    if (this.online) {
+      if (this.busy) return;
+      this.busy = true;
+      try {
+        const o = await startOnlineRun();
+        this.run = this.adopt(o.id, o.run, []);
+      } catch (e) {
+        this.toast(e instanceof Error ? e.message : 'Could not start a run.', 4000);
+        return;
+      } finally {
+        this.busy = false;
+      }
+    } else this.run = newRun((Math.random() * 2 ** 32) >>> 0);
+    this.persist();
     this.continueRun();
   }
 
-  private toast(msg: string) {
+  private toast(msg: string, ms = 2200) {
     const t = this.els.toast;
     t.textContent = msg;
     t.classList.add('on');
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => t.classList.remove('on'), 2200);
+    this.toastTimer = window.setTimeout(() => t.classList.remove('on'), ms);
   }
 
   /* ------------------------------------------------------------ pointer: drag, tap, long press */
@@ -628,7 +705,7 @@ export class VodScreen {
 
     const end = run.over
       ? h('button', { type: 'button', className: 'big primary end', textContent: 'New run', onclick: () => this.newRun() })
-      : h('button', { type: 'button', className: 'big primary end', textContent: 'End turn', onclick: () => this.fight() });
+      : h('button', { type: 'button', className: 'big primary end', textContent: this.busy ? 'Waiting…' : 'End turn', disabled: this.busy, onclick: () => this.fight() });
     end.title = 'Fight this round (Enter)';
     bar.replaceChildren(roll, zone, h('span', { className: 'spacer' }), end);
   }

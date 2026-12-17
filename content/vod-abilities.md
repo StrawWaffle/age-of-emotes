@@ -207,6 +207,7 @@ holding Chatting repeats its knockout hit. Looking is not a hand and ChokeDank i
 - Live is on ice; VOD is the game.
 - **Beta**: VOD online first (players' saved lines, matchmaking, the server replays
   battles; it keeps lines and results, which is where the balance numbers come from).
+  Done 17 Dec: see Online runs in the README.
   Errors go to PostHog's EU cloud, errors only (privacy page in the same change). The
   owner takes emote suggestions.
 - After the beta, a **balance patch every 2 weeks**. Saved lines carry the rules version,

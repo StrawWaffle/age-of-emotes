@@ -17,6 +17,7 @@ import { Stream, type StreamEls } from './stream';
 import { audio, audioControls } from './audio';
 import { Cues } from './cues';
 import { VodScreen, savedRun } from './vod';
+import { currentOnlineRun, startOnlineRun, type OnlineRun } from './vod-online';
 import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
 import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
@@ -332,6 +333,8 @@ async function setupOnline() {
     $('login-link').hidden = false;
     return;
   }
+  signedIn = true;
+  void refreshOnlineRun();
   const mine = teamEmote(me.team);
   status.replaceChildren(`Signed in as ${me.name}. `, ...(mine
     ? ['Chat says you are ', emoteIcon(mine, null, 22), ` Team ${mine}.`]
@@ -365,13 +368,26 @@ $('menu-audio')?.append(audioControls());
 $('theme-slot')?.replaceWith(themeButton());
 audio.music('menu');
 
+/** Signed in, runs are played on the server against other players' lines; signed out, against CPU lines here. */
+let signedIn = false;
+let onlineRun: OnlineRun | null = null;
+
+async function refreshOnlineRun() {
+  try { onlineRun = await currentOnlineRun(); } catch { onlineRun = null; }
+  showSavedVod();
+}
+
 /** The VOD card: continue a saved run, or start one. */
 function showSavedVod() {
-  const mine = savedRun();
-  $('vod-saved').hidden = !mine;
-  $('vod-saved').textContent = mine ? `Run in progress: round ${mine.round}, ${mine.wins} wins, ${mine.lives} lives left.` : '';
-  $('play-vod').textContent = mine ? 'Continue run' : 'Start a run';
-  $('new-vod').hidden = !mine;
+  const r = signedIn ? onlineRun?.run ?? null : savedRun();
+  const where = signedIn ? 'Online run' : 'Run in progress';
+  $('vod-saved').hidden = !r && !signedIn;
+  $('vod-saved').textContent = r
+    ? `${where}: round ${r.round}, ${r.wins} wins, ${r.lives} lives left.`
+    : signedIn ? "Signed in, your line meets other players' lines and theirs meet yours." : '';
+  $('play-vod').textContent = r ? 'Continue run' : 'Start a run';
+  $('new-vod').hidden = !r;
+  $('offline-vod').hidden = !signedIn;
 }
 
 /** On a phone, go fullscreen and hold landscape where the browser allows it (not iOS). */
@@ -382,15 +398,34 @@ function landscape() {
     .catch(() => { /* not allowed here: the turn-sideways notice covers it */ });
 }
 
-function playVod(fresh: boolean) {
+function playVod(fresh: boolean, offline = false) {
+  if (signedIn && !offline) { void playOnlineVod(fresh); return; }
   landscape();
   $('menu').hidden = true;
   $('game').hidden = true;
-  vod = new VodScreen($('vod'), showMenu, fresh);
+  vod = new VodScreen($('vod'), () => { showMenu(); if (signedIn) void refreshOnlineRun(); }, { fresh });
+}
+
+let starting = false;
+async function playOnlineVod(fresh: boolean) {
+  if (starting) return;
+  starting = true;
+  landscape();
+  try {
+    const run = (!fresh && (await currentOnlineRun())) || (await startOnlineRun());
+    $('menu').hidden = true;
+    $('game').hidden = true;
+    vod = new VodScreen($('vod'), () => { showMenu(); void refreshOnlineRun(); }, { online: run });
+  } catch (e) {
+    toast(e instanceof Error ? e.message : 'Could not start a run.');
+  } finally {
+    starting = false;
+  }
 }
 
 $('play-vod').onclick = () => playVod(false);
 $('new-vod').onclick = () => playVod(true);
+$('offline-vod').onclick = () => playVod(false, true);
 showSavedVod();
 
 $('play-cpu').onclick = () => playCpu($<HTMLSelectElement>('difficulty').value as Difficulty, { team: $<HTMLSelectElement>('team').value as Team });

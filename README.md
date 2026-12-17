@@ -48,10 +48,23 @@ The async mode, turn-based like Super Auto Pets: shop between rounds (10 gold, e
 per emote), then your line of six fights a line from the same round, front against
 front, until one side is empty. 57 emotes with one ability each; Yee, Pepe and the
 holiday variants are classes with bonuses; Yee and Pepe deal +1 damage to each other.
-For now the other side is a CPU line. Design and the owner's notes:
+Signed out, the other side is a CPU line and the run lives in your browser. Design and the owner's notes:
 `content/vod-abilities.md`; rules in `src/sim/vod.ts` and `src/sim/vod-roster.ts`;
 `npx tsx scripts/vod-balance.ts` checks balance. `/?vod=1` opens it (`&fresh=1` starts
 a new run).
+
+**Online runs** (`server/vod.ts`, `src/client/vod-online.ts`): signed in, the run lives
+on the server. The browser keeps the moves of the turn being shopped
+(`aoe-vod-online-v1`, so a reload keeps them) and End turn sends them; the server
+replays them with the same rules (a refused move returns 409 with the server's run,
+which the browser adopts), saves the line as it fought, and picks the opponent: another
+player's line from the same round and rules version (`VOD_RULES` in `src/sim/vod.ts`),
+closest in record, one of the ten closest at random, never the same player twice in a
+run; a CPU line when there is none. It fights the battle and keeps the result
+(`vod_runs`, `vod_lines`, `vod_battles` in `server/db.ts`), and the browser plays the
+same battle back from the same data. If the two disagree, the server's count stands and
+the browser sends an error report. At most 60 new runs a player a day. Bump
+`VOD_RULES` with every balance patch so lines from older rules stop being picked.
 
 The screen (`src/client/vod.ts`) is one board after Super Auto Pets and Hearthstone:
 your line on top with the front on the right, the shop under it, Roll / Sell or Freeze /
@@ -85,8 +98,8 @@ out a second). The blow that settles the battle plays slower with the camera lea
 CPU opponents get the last word on their card, the result card has Replay, and the
 battle speed is remembered (`aoe.vod-speed`). The opponent's card sits in the corner like a destiny.gg
 profile (tier, team, member since, bio, signature). CPU opponents have made-up profiles
-with names that can't be destiny.gg names and no link; a real player's card will link to
-their destiny.gg page in a new tab once VOD lines are online. `server/dgg-profile.ts`
+with names that can't be destiny.gg names and no link; a real player's card links to
+their destiny.gg page in a new tab. `server/dgg-profile.ts`
 reads those pages the way dgg-awards does, and passes on no photo or other markup.
 
 The page is a PWA: `public/manifest.webmanifest` and `public/sw.js` make it installable

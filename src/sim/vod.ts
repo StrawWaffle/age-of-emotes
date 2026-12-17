@@ -22,6 +22,11 @@ export const ROLL_COST = 1;
 export const MAX_COPIES = 6;
 /** The round each era opens in the shop. */
 export const ERA_ROUND = [1, 3, 5, 7];
+/**
+ * The rules version. Bump it with every balance patch: saved lines only meet lines
+ * from the same rules, and online runs started on older rules are left behind.
+ */
+export const VOD_RULES = 1;
 /** No attack or health goes over this. */
 export const STAT_CAP = 50;
 /** A battle still going after this many turns goes to the side with more health left. */
@@ -724,6 +729,9 @@ export function runBattle(a: Team, b: Team, seed: number): BattleResult {
 }
 
 /* ---------------------------------------------------------------- CPU lines */
+
+/** Mixes the run's seed and round into the seed of that round's CPU opponent. */
+export const opponentSeed = (run: VodRun) => (Math.imul(run.seed ^ 0x9e3779b9, 31) + run.round * 7919) >>> 0;
 
 /**
  * Who you fight. A real player's comes from their destiny.gg profile and links to it;

@@ -1,0 +1,78 @@
+// VOD online against a throwaway database: runs, replayed turns, lines meeting lines.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Hono } from 'hono';
+import { describe, expect, test, vi } from 'vitest';
+import { finishRound, vodApply, type VodAction, type VodRun } from '../src/sim/vod';
+import { createSession, SESSION_COOKIE } from './auth';
+import { openDb } from './db';
+import { vodRoutes } from './vod';
+
+vi.mock('./dgg-profile', async (orig) => ({ ...(await orig<typeof import('./dgg-profile')>()), cachedDggProfile: async () => null }));
+
+function setup() {
+  const db = openDb(mkdtempSync(join(tmpdir(), 'aoe-vod-')));
+  const app = new Hono().route('/api/vod', vodRoutes(db));
+  const as = (id: string, name: string) => {
+    const cookie = `${SESSION_COOKIE}=${createSession(db, id, name)}`;
+    return (path: string, body?: unknown) => app.request(`/api/vod${path}`, {
+      method: body === undefined ? 'GET' : 'POST', headers: { cookie, 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  };
+  return { db, as };
+}
+
+/** A plain shop turn: buy the first offer into the first three slots. */
+function shopActions(run: VodRun): VodAction[] {
+  const n = Math.min(3, Math.floor(run.gold / 3), run.shop.length);
+  return Array.from({ length: n }, (_, slot) => ({ t: 'buy', offer: 0, slot }) as VodAction);
+}
+
+describe('VOD online', () => {
+  test('a turn is replayed on the server and meets a CPU when nobody else has played', async () => {
+    const { as } = setup();
+    const a = as('dev:alice', 'alice');
+    expect((await a('/current')).status).toBe(200);
+    const start = (await (await a('/runs', {})).json()) as { id: string; run: VodRun };
+    const local = structuredClone(start.run);
+    const actions = shopActions(local);
+    const res = await a(`/runs/${start.id}/turn`, { round: 1, actions });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { run: VodRun; them: never; profile: { cpu: boolean; name: string }; result: { outcome: string } };
+    expect(body.profile.cpu).toBe(true);
+    // The browser gets the same battle from the same moves and opponent.
+    for (const x of actions) expect(vodApply(local, x)).toBeNull();
+    const mine = finishRound(local, body.them, body.profile.name);
+    expect(mine.result.outcome).toBe(body.result.outcome);
+    expect(local).toEqual(body.run);
+  });
+
+  test('the next player of that round meets the saved line, and never their own', async () => {
+    const { as } = setup();
+    const a = as('dev:alice', 'alice');
+    const b = as('dev:bob', 'bob');
+    const ra = (await (await a('/runs', {})).json()) as { id: string; run: VodRun };
+    await a(`/runs/${ra.id}/turn`, { round: 1, actions: shopActions(ra.run) });
+    const ra2 = (await (await a('/runs', {})).json()) as { id: string; run: VodRun };
+    const self = (await (await a(`/runs/${ra2.id}/turn`, { round: 1, actions: shopActions(ra2.run) })).json()) as { profile: { cpu: boolean } };
+    expect(self.profile.cpu).toBe(true);
+    const rb = (await (await b('/runs', {})).json()) as { id: string; run: VodRun };
+    const met = (await (await b(`/runs/${rb.id}/turn`, { round: 1, actions: shopActions(rb.run) })).json()) as { profile: { cpu: boolean; name: string; url: string | null } };
+    expect(met.profile).toMatchObject({ cpu: false, name: 'alice', url: null });
+  });
+
+  test('moves the rules refuse, replays and other players\' runs are turned away', async () => {
+    const { as } = setup();
+    const a = as('dev:alice', 'alice');
+    const b = as('dev:bob', 'bob');
+    const ra = (await (await a('/runs', {})).json()) as { id: string; run: VodRun };
+    const tooMuch: VodAction[] = [0, 1, 2, 3].map((slot) => ({ t: 'buy', offer: 0, slot }));
+    expect((await a(`/runs/${ra.id}/turn`, { round: 1, actions: tooMuch })).status).toBe(409);
+    expect((await b(`/runs/${ra.id}/turn`, { round: 1, actions: [] })).status).toBe(404);
+    expect((await a(`/runs/${ra.id}/turn`, { round: 1, actions: shopActions(ra.run) })).status).toBe(200);
+    expect((await a(`/runs/${ra.id}/turn`, { round: 1, actions: shopActions(ra.run) })).status).toBe(409);
+    expect((await a(`/runs/${ra.id}/turn`, { round: 2, actions: [{ t: 'nope' }] })).status).toBe(400);
+  });
+});

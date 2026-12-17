@@ -109,8 +109,9 @@ export default defineConfig({
   server: {
     port: 5180,
     proxy: {
-      '/api': 'http://localhost:8787',
-      '/ws': { target: 'ws://localhost:8787', ws: true },
+      // API_PORT: when 8787 is taken locally, run the server elsewhere and point the proxy there.
+      '/api': `http://localhost:${process.env.API_PORT ?? 8787}`,
+      '/ws': { target: `ws://localhost:${process.env.API_PORT ?? 8787}`, ws: true },
     },
   },
 });

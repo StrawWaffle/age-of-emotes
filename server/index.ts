@@ -9,6 +9,7 @@ import { openDb } from './db';
 import { loadEnv } from './env';
 import { Lobby } from './rooms';
 import { refreshTeam, warTally } from './team';
+import { vodRoutes } from './vod';
 
 const env = loadEnv();
 const db = openDb(env.DATA_DIR);
@@ -25,6 +26,8 @@ function setSession(c: Parameters<typeof setCookie>[0], token: string) {
 app.get('/api/health', (c) => c.json({ ok: true, ...lobby.stats }));
 
 app.get('/api/me', (c) => c.json({ user: userForSession(db, getCookie(c, SESSION_COOKIE)) }));
+
+app.route('/api/vod', vodRoutes(db));
 
 /** The YEE vs PEPE war: online wins by team. */
 app.get('/api/war', (c) => c.json(warTally(db)));
