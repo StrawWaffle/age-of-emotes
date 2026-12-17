@@ -3,7 +3,8 @@
 // update shows on the next load; hashed build files and emote pictures never change
 // under the same name, so those come from the cache once fetched. Music is left to the
 // browser's own cache (about 1 MB a track). Nothing about the player is stored here.
-const CACHE = 'aoe-v1';
+// Bump when a picture changes under the same name (5b8e197 re-cut emotes): old caches are dropped.
+const CACHE = 'aoe-v2';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
