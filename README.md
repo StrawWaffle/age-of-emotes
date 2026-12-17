@@ -22,7 +22,7 @@ in the page, or against another chatter online with a destiny.gg sign-in.
   `theme` 2, 3, 4) is a sidegrade of that unit at the same cost. Christmas: +30% HP,
   −15% damage, slower. Halloween: +30% damage, −20% HP. Pride: faster walk and attacks,
   less HP and damage. Live, you pick a variant per emote between eras; in VOD mode some
-  shop offers come as variants. Only pictures sorted as the same character count
+  shop offers come as variants, and the holiday is a class there. Only pictures sorted as the same character count
   (`content/emote-versions.json`, made with the dev versions tool at `/versions.html`);
   a holiday picture of a different character with the same name is never used.
 - **Stats come from chat** (`emoteStats` in `src/sim/roster.ts`): every emote is
@@ -41,6 +41,18 @@ in the page, or against another chatter online with a destiny.gg sign-in.
   under red sirens. Each has its own sound.
 - **Taunts**: T then 1–8 shows a numbered taunt (an emote in a speech bubble and a chat
   line) to both players. Online they go through the server, one per player every 2.5 s.
+
+## VOD mode
+
+The async mode, turn-based like Super Auto Pets: shop between rounds (10 gold, emotes
+3, roll 1, freeze, sell, three copies merge to level 2 and six to level 3, one held item
+per emote), then your line of six fights a line from the same round, front against
+front, until one side is empty. 57 emotes with one ability each; Yee, Pepe and the
+holiday variants are classes with bonuses; Yee and Pepe deal +1 damage to each other.
+For now the other side is a CPU line. Design and the owner's notes:
+`content/vod-abilities.md`; rules in `src/sim/vod.ts` and `src/sim/vod-roster.ts`;
+`npx tsx scripts/vod-balance.ts` checks balance. `/?vod=1` opens it (`&fresh=1` starts
+a new run).
 
 ## Sound
 

@@ -37,6 +37,9 @@ for (const m of rosterSrc.matchAll(/(?:(?:melee|ranged|heavy): \[([^\]]+)\]|turr
   if (m[2]) names.add(m[2]);
   if (m[3]) names.add(m[3]);
 }
+// VOD mode's roster and held items (src/sim/vod-roster.ts).
+const vodSrc = readFileSync(join(root, 'src/sim/vod-roster.ts'), 'utf8');
+for (const m of vodSrc.matchAll(/\bd\('([^']+)'|\{ id: '([^']+)'/g)) names.add((m[1] ?? m[2])!);
 // Thrown things, team emotes and chat reactions (src/client/visuals.ts).
 const visualsSrc = readFileSync(join(root, 'src/client/visuals.ts'), 'utf8');
 for (const list of ['EXTRA_EMOTES', 'CHAT_EMOTES']) {
@@ -44,7 +47,7 @@ for (const list of ['EXTRA_EMOTES', 'CHAT_EMOTES']) {
   if (m) for (const n of m[1]!.matchAll(/'([^']+)'/g)) names.add(n[1]!);
 }
 
-type Sprite = { file: string; w: number; h: number; frameW: number; frames: number; ms?: number };
+type Sprite = { file: string; w: number; h: number; frameW: number; frames: number; ms?: number; still?: number };
 const out: Record<string, Partial<Record<1 | 2 | 3 | 4, Sprite>>> = {};
 
 /** One frame's width for an animated strip, from the CSS that was live at that time. */
@@ -115,6 +118,13 @@ for (const v of jsonVersions) {
   }
 }
 
+// An emote that only has a holiday picture (PepoTurtle) uses it as its normal look.
+for (const themes of Object.values(out)) {
+  if (themes[1]) continue;
+  const t = ([3, 2, 4] as const).find((k) => themes[k]);
+  if (t) { themes[1] = themes[t]; delete themes[t]; }
+}
+
 // Pictures are named by upload, so keep their names: a new picture is a new file.
 rmSync(join(root, 'public/emotes'), { recursive: true, force: true });
 mkdirSync(join(root, 'public/emotes'), { recursive: true });
@@ -128,6 +138,17 @@ for (const themes of Object.values(out)) {
       const info = JSON.parse(r.stdout) as { frames: number; frameW: number; w: number; h: number; ms: number };
       Object.assign(s, { file: png, w: info.w, h: info.h, frameW: info.frameW, frames: info.frames, ...(info.frames > 1 && info.ms > 0 ? { ms: clampMs(info.ms) } : {}) });
     } else copyFileSync(join(hist, 'img/emotes', s.file), join(root, 'public/emotes', s.file));
+  }
+}
+
+// The frame to show standing still (scripts/strip_still.py): some strips start blank.
+for (const themes of Object.values(out)) {
+  for (const s of Object.values(themes)) {
+    if (s.frames <= 1) continue;
+    const r = spawnSync('python', [join(root, 'scripts/strip_still.py'), join(root, 'public/emotes', s.file), String(s.frameW)], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`strip_still.py failed for ${s.file}: ${r.stderr}`);
+    const still = Number(r.stdout.trim());
+    if (still > 0) s.still = still;
   }
 }
 

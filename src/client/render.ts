@@ -319,7 +319,7 @@ export class Renderer {
     const playTicks = Math.max(6, Math.min(cd - 1, Math.round((s.frames * frameMs(s)) / (1000 / 30))));
     if (swing < playTicks) return Math.floor((swing / playTicks) * s.frames);
     const walk = WALK_FRAMES[emote];
-    return walk && walking ? walk[0] + (Math.floor(now / 100 + seed) % (walk[1] - walk[0])) : 0;
+    return walk && walking ? walk[0] + (Math.floor(now / 100 + seed) % (walk[1] - walk[0])) : (s.still ?? 0);
   }
 
   private drawSprite(
@@ -336,7 +336,7 @@ export class Renderer {
       c.fillText(emote.slice(0, 6), cx, footY - h / 2);
       return;
     }
-    const frame = o.frame ?? (o.now !== undefined && (ANIM[emote] ?? 'attack') === 'loop' ? loopFrame(s, o.now) : 0);
+    const frame = o.frame ?? (o.now !== undefined && (ANIM[emote] ?? 'attack') === 'loop' ? loopFrame(s, o.now) : (s.still ?? 0));
     const w = (s.frameW / s.h) * h;
     c.save();
     c.translate(cx, footY);

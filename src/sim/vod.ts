@@ -1,13 +1,14 @@
 import { z } from 'zod';
-import { AGES, emoteStats, ROLES, type Role } from './roster';
+import { variantsOf } from './roster';
 import { HolidaySchema, type Holiday } from './schema';
+import { baseStats, ITEM_IDS, VOD_BY_NAME, VOD_ROSTER, vodDef, type ItemId, type VodTeam } from './vod-roster';
 
 /**
- * VOD mode: the async mode. Each round you shop for emotes, set their order (and
- * lanes), then watch your lineup fight someone else's lineup from the same round.
- * Nobody has to be online at the same time: the other side is a lineup someone saved
- * earlier (or a CPU one). Like the live game, this is pure functions over JSON, so the
- * server can replay a battle to check a result.
+ * VOD mode: the async one, turn-based like Super Auto Pets. Each round you shop for
+ * emotes and line them up, then watch your line fight someone else's line from the
+ * same round. Pure functions over JSON with a seeded RNG, so a battle replays the same
+ * anywhere (the server can check results). Design and the owner's notes:
+ * content/vod-abilities.md; each emote's ability text is in vod-roster.ts.
  */
 
 export const VOD_GOLD = 10;
@@ -21,34 +22,27 @@ export const ROLL_COST = 1;
 export const MAX_COPIES = 6;
 /** The round each era opens in the shop. */
 export const ERA_ROUND = [1, 3, 5, 7];
-export type Lanes = 1 | 3;
-
-/** Era power for VOD: flatter than live, so an early emote that's been merged up keeps up. */
-const ERA_POWER = [1, 1.4, 1.85, 2.45];
-/** Every emote costs the same here, so each role gets the same worth for its gold. */
-export const VOD_TEMPLATE: Record<Role, { hp: number; dmg: number; cd: number; range: number; speed: number; width: number }> = {
-  melee: { hp: 110, dmg: 16, cd: 30, range: 220, speed: 16, width: 320 },
-  ranged: { hp: 50, dmg: 12, cd: 36, range: 1200, speed: 14, width: 320 },
-  heavy: { hp: 150, dmg: 16, cd: 54, range: 260, speed: 9, width: 460 },
-};
-/** Each copy past the first adds this share of the base stats. */
-const PER_COPY = 0.35;
-
-export const VOD_ITEMS: { id: Holiday; name: string; effect: string }[] = [
-  { id: 'christmas', name: 'Christmas', effect: '+50% HP' },
-  { id: 'halloween', name: 'Halloween', effect: '+40% damage' },
-  { id: 'pride', name: 'Pride', effect: '+30% move and attack speed' },
-];
+/** No attack or health goes over this. */
+export const STAT_CAP = 50;
+/** A battle still going after this many turns goes to the side with more health left. */
+export const MAX_TURNS = 60;
+/** Chance a shop offer comes as one of the emote's holiday variants. */
+const VARIANT_CHANCE = 0.3;
 
 export const VodUnitSchema = z.object({
-  emote: z.string(),
-  era: z.number().int().min(0).max(3),
+  emote: z.string().refine((e) => VOD_BY_NAME.has(e)),
   copies: z.number().int().min(1).max(MAX_COPIES),
-  item: HolidaySchema.nullable(),
+  look: HolidaySchema.nullable(),
+  item: z.enum(ITEM_IDS).nullable(),
+  /** Stats gained for good in the shop, on top of the base and copies. */
+  atk: z.number().int().min(0),
+  hp: z.number().int().min(0),
+  /** JARVIS: the emote whose ability it copied for the next battle. */
+  copy: z.string().nullable(),
 });
 export type VodUnit = z.infer<typeof VodUnitSchema>;
 
-/** A team: VOD_SLOTS slots. With one lane the slot is the spawn order; with three, slots 0-1 are the top lane, 2-3 the middle, 4-5 the bottom. */
+/** A line: VOD_SLOTS slots, slot 0 at the front. */
 export const TeamSchema = z.array(VodUnitSchema.nullable()).length(VOD_SLOTS);
 export type Team = z.infer<typeof TeamSchema>;
 
@@ -67,59 +61,79 @@ export const VodActionSchema = z.discriminatedUnion('t', [
 ]);
 export type VodAction = z.infer<typeof VodActionSchema>;
 
-export type Offer = { emote: string; era: number; frozen: boolean };
-export type RoundResult = { round: number; outcome: 'win' | 'loss' | 'draw'; opponent: string; lanes: (0 | 1 | null)[] };
+const OfferSchema = z.object({ emote: z.string().refine((e) => VOD_BY_NAME.has(e)), look: HolidaySchema.nullable(), frozen: z.boolean() });
+export type Offer = z.infer<typeof OfferSchema>;
+const RoundResultSchema = z.object({ round: z.number(), outcome: z.enum(['win', 'loss', 'draw']), opponent: z.string() });
+export type RoundResult = z.infer<typeof RoundResultSchema>;
 
-export type VodRun = {
-  seed: number;
+export const VodRunSchema = z.object({
+  v: z.literal(2),
+  seed: z.number(),
   /** PRNG state, kept in the run so a saved run carries on the same. */
-  rng: number;
-  lanes: Lanes;
-  round: number;
-  gold: number;
-  lives: number;
-  wins: number;
-  team: Team;
-  shop: Offer[];
-  item: { id: Holiday; frozen: boolean } | null;
-  history: RoundResult[];
-  over: 'won' | 'lost' | null;
-};
+  rng: z.number(),
+  round: z.number().int().min(1),
+  gold: z.number().int(),
+  lives: z.number().int(),
+  wins: z.number().int(),
+  team: TeamSchema,
+  shop: z.array(OfferSchema),
+  item: z.object({ id: z.enum(ITEM_IDS), frozen: z.boolean() }).nullable(),
+  /** Whether anything was sold this shop turn (LETHIMCOOK). */
+  sold: z.boolean(),
+  history: z.array(RoundResultSchema),
+  over: z.enum(['won', 'lost']).nullable(),
+});
+export type VodRun = z.infer<typeof VodRunSchema>;
 
-/** mulberry32 over the run's own state. */
-function rand(run: VodRun): number {
-  run.rng = (run.rng + 0x6d2b79f5) >>> 0;
-  let t = run.rng;
+/** mulberry32 over a state holder. */
+function next(h: { rng: number }): number {
+  h.rng = (h.rng + 0x6d2b79f5) >>> 0;
+  let t = h.rng;
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
+const pickOf = <T>(h: { rng: number }, list: T[]): T => list[Math.floor(next(h) * list.length)]!;
 
 export const levelOf = (copies: number) => (copies >= 6 ? 3 : copies >= 3 ? 2 : 1);
-export const roleOf = (emote: string, era: number): Role => ROLES.find((r) => AGES[era]!.pool[r].includes(emote))!;
+const cap = (n: number) => Math.max(0, Math.min(STAT_CAP, n));
+
+/** A line-up emote's attack and health right now. */
+export function unitStats(u: VodUnit): { atk: number; hp: number } {
+  const b = baseStats(u.emote);
+  const extra = u.copies - 1;
+  const g = u.emote === 'GIGACHAD' ? 2 : 1;
+  return {
+    atk: cap(b.atk + extra + u.atk + (u.item === 'BLADE' ? 2 * g : 0)),
+    hp: Math.max(1, cap(b.hp + extra + u.hp + (u.item === 'ZoomerSippy' ? 2 * g : 0))),
+  };
+}
+
+/* ---------------------------------------------------------------- the shop */
 
 /** The highest era the shop sells in a round. */
 export const topEra = (round: number) => ERA_ROUND.filter((r) => round >= r).length - 1;
 const shopSize = (round: number) => (round >= 5 ? 5 : round >= 3 ? 4 : 3);
 
-function pick(run: VodRun, maxEra: number, minEra = 0): Offer {
-  const list = AGES.slice(minEra, maxEra + 1).flatMap((a, i) => ROLES.flatMap((r) => a.pool[r].map((emote) => ({ emote, era: minEra + i }))));
-  const o = list[Math.floor(rand(run) * list.length)]!;
-  return { ...o, frozen: false };
+function rollOffer(run: VodRun, maxEra: number, minEra = 0): Offer {
+  const def = pickOf(run, VOD_ROSTER.filter((x) => x.era >= minEra && x.era <= maxEra));
+  const variants = variantsOf(def.emote);
+  const look = variants.length && next(run) < VARIANT_CHANCE ? pickOf(run, variants) : null;
+  return { emote: def.emote, look, frozen: false };
 }
 
 function restock(run: VodRun) {
   const kept = run.shop.filter((o) => o.frozen);
   const fresh: Offer[] = [];
-  for (let i = kept.length; i < shopSize(run.round); i++) fresh.push(pick(run, topEra(run.round)));
+  for (let i = kept.length; i < shopSize(run.round); i++) fresh.push(rollOffer(run, topEra(run.round)));
   run.shop = [...kept, ...fresh];
-  if (!run.item?.frozen) run.item = { id: VOD_ITEMS[Math.floor(rand(run) * VOD_ITEMS.length)]!.id, frozen: false };
+  if (!run.item?.frozen) run.item = { id: pickOf(run, [...ITEM_IDS]), frozen: false };
 }
 
-export function newRun(seed: number, lanes: Lanes = 1): VodRun {
+export function newRun(seed: number): VodRun {
   const run: VodRun = {
-    seed, rng: seed >>> 0, lanes, round: 1, gold: VOD_GOLD, lives: VOD_LIVES, wins: 0,
-    team: Array(VOD_SLOTS).fill(null), shop: [], item: null, history: [], over: null,
+    v: 2, seed, rng: seed >>> 0, round: 1, gold: VOD_GOLD, lives: VOD_LIVES, wins: 0,
+    team: Array(VOD_SLOTS).fill(null), shop: [], item: null, sold: false, history: [], over: null,
   };
   restock(run);
   return run;
@@ -130,7 +144,7 @@ export function vodRefusal(run: VodRun, a: VodAction): string | null {
   if (run.over) return 'The run is over.';
   switch (a.t) {
     case 'roll':
-      return run.gold < ROLL_COST ? 'Rolling costs 1 gold.' : null;
+      return run.gold < ROLL_COST ? `Rolling costs ${ROLL_COST} gold.` : null;
     case 'buy': {
       const o = run.shop[a.offer];
       if (!o) return 'Nothing there.';
@@ -142,8 +156,8 @@ export function vodRefusal(run: VodRun, a: VodAction): string | null {
     }
     case 'buyItem':
       if (!run.item) return 'Nothing there.';
-      if (run.gold < ITEM_COST) return `Holidays cost ${ITEM_COST} gold.`;
-      return run.team[a.slot] ? null : 'Put it on an emote.';
+      if (run.gold < ITEM_COST) return `Items cost ${ITEM_COST} gold.`;
+      return run.team[a.slot] ? null : 'Give it to an emote.';
     case 'sell':
       return run.team[a.slot] ? null : 'Nothing to sell.';
     case 'move': {
@@ -173,8 +187,10 @@ export function vodApply(run: VodRun, a: VodAction): string | null {
       const o = run.shop.splice(a.offer, 1)[0]!;
       run.gold -= BUY_COST;
       const at = run.team[a.slot];
-      if (at) addCopies(run, at, 1);
-      else run.team[a.slot] = { emote: o.emote, era: o.era, copies: 1, item: null };
+      if (at) {
+        if (o.look) at.look = o.look;
+        addCopies(run, a.slot, 1);
+      } else run.team[a.slot] = { emote: o.emote, copies: 1, look: o.look, item: null, atk: 0, hp: 0, copy: null };
       break;
     }
     case 'buyItem':
@@ -182,17 +198,27 @@ export function vodApply(run: VodRun, a: VodAction): string | null {
       run.team[a.slot]!.item = run.item!.id;
       run.item = null;
       break;
-    case 'sell':
-      run.gold += levelOf(run.team[a.slot]!.copies);
+    case 'sell': {
+      const u = run.team[a.slot]!;
+      run.gold += levelOf(u.copies);
       run.team[a.slot] = null;
+      run.sold = true;
+      if (u.emote === 'GLIZZY') {
+        const L = levelOf(u.copies);
+        for (const f of run.team) if (f) { f.atk += L === 1 ? 0 : L - 1; f.hp += L === 3 ? 2 : 1; }
+      }
       break;
+    }
     case 'move': {
       const from = run.team[a.from]!;
       const to = run.team[a.to];
       if (to && to.emote === from.emote) {
         run.team[a.from] = null;
-        to.item ??= from.item;
-        addCopies(run, to, from.copies);
+        to.look = from.look ?? to.look;
+        to.item = to.item ?? from.item;
+        to.atk = Math.max(to.atk, from.atk);
+        to.hp = Math.max(to.hp, from.hp);
+        addCopies(run, a.to, from.copies);
       } else {
         run.team[a.to] = from;
         run.team[a.from] = to ?? null;
@@ -209,21 +235,63 @@ export function vodApply(run: VodRun, a: VodAction): string | null {
   return null;
 }
 
-/** Merging: reaching a new level puts an emote from a later era in the shop, as a reward. */
-function addCopies(run: VodRun, u: VodUnit, n: number) {
+/** Merging: reaching a new level puts an emote from the next era in the shop, as a reward. */
+function addCopies(run: VodRun, at: number, n: number) {
+  const u = run.team[at]!;
   const before = levelOf(u.copies);
   u.copies = Math.min(MAX_COPIES, u.copies + n);
-  if (levelOf(u.copies) > before) {
+  const after = levelOf(u.copies);
+  if (after > before) {
     const era = Math.min(3, topEra(run.round) + 1);
-    run.shop.push(pick(run, era, era));
+    run.shop.push(rollOffer(run, era, era));
+    if (u.emote === 'FISHIES') {
+      const others = run.team.map((f, i) => (f && i !== at ? i : -1)).filter((i) => i >= 0);
+      for (let k = 0; k < 2 && others.length; k++) {
+        const i = others.splice(Math.floor(next(run) * others.length), 1)[0]!;
+        const g = after === 3 ? 2 : 1;
+        run.team[i]!.atk += g;
+        run.team[i]!.hp += g;
+      }
+    }
   }
 }
 
-/** Ends the shop: fight `them`, score the round and open the next shop. */
-export function finishRound(run: VodRun, them: Team, opponent: string): { result: RoundResult; battle: Battle } {
-  const battle = runBattle(run.team, them, run.lanes);
+/** End of the shop turn: the abilities that act then, front to back. */
+export function endTurn(run: VodRun) {
+  const team = run.team;
+  const yee = team.filter((u) => u && vodDef(u.emote).team === 'yee').length;
+  team.forEach((u, i) => {
+    if (!u) return;
+    const L = levelOf(u.copies);
+    switch (u.emote) {
+      case 'Abathur':
+        for (let k = 1; k <= L; k++) { const f = team[i - k]; if (f) { f.atk += 1; f.hp += 1; } }
+        break;
+      case 'YAM':
+        if (yee - 1 >= 2) { u.atk += L; u.hp += L + 1; }
+        break;
+      case 'LETHIMCOOK':
+        if (!run.sold) u.atk += L;
+        break;
+      case 'JARVIS': {
+        const ahead = team[i - 1];
+        u.copy = ahead && ahead.emote !== 'JARVIS' ? ahead.emote : null;
+        break;
+      }
+    }
+  });
+  // Christmas class: a random Christmas emote (with 4, every one) +1 health for good.
+  const xmas = team.filter((u): u is VodUnit => !!u && u.look === 'christmas');
+  if (xmas.length >= 4) for (const u of xmas) u.hp += 1;
+  else if (xmas.length >= 2) pickOf(run, xmas).hp += 1;
+}
+
+/** Ends the shop: end-of-turn abilities, fight `them`, score the round and open the next shop. */
+export function finishRound(run: VodRun, them: Team, opponent: string): { result: RoundResult; battle: BattleResult } {
+  endTurn(run);
+  const battle = runBattle(run.team, them, (run.seed ^ Math.imul(run.round, 2654435761)) >>> 0);
   const outcome = battle.winner === 0 ? 'win' : battle.winner === 1 ? 'loss' : 'draw';
-  const result: RoundResult = { round: run.round, outcome, opponent, lanes: battle.laneWinners };
+  const result: RoundResult = { round: run.round, outcome, opponent };
   run.history.push(result);
   if (outcome === 'win') run.wins += 1;
   if (outcome === 'loss') run.lives -= 1;
@@ -231,217 +299,446 @@ export function finishRound(run: VodRun, them: Team, opponent: string): { result
   else if (run.lives <= 0) run.over = 'lost';
   run.round += 1;
   run.gold = VOD_GOLD;
+  run.sold = false;
   restock(run);
   return { result, battle };
 }
 
 /* ---------------------------------------------------------------- the battle */
 
-export const VOD_LANE = 5000;
-/** A battle is called after this many ticks (60 s); each lane then goes to the side with more HP left. */
-export const VOD_BATTLE_TICKS = 30 * 60;
+export type Status = 'muted' | 'jaq' | 'sus' | 'cooked';
+export const STATUS_TEXT: Record<Status, string> = {
+  muted: 'Muted: its ability does nothing this battle',
+  jaq: "JAQ'd: its attack and ability deal 2 less",
+  sus: 'Sus: takes extra damage from every hit',
+  cooked: 'Cooked: takes damage after every turn',
+};
 
 export type Fighter = {
   id: number;
   side: 0 | 1;
-  lane: number;
-  slot: number;
   emote: string;
-  era: number;
-  role: Role;
+  /** Whose ability it uses (JARVIS copies), or null for none. */
+  ability: string | null;
   level: number;
-  item: Holiday | null;
-  x: number;
+  team: VodTeam;
+  look: Holiday | null;
+  item: ItemId | null;
+  role: 'melee' | 'ranged' | 'heavy';
+  atk: number;
   hp: number;
   maxHp: number;
-  dmg: number;
-  cdMax: number;
-  cd: number;
-  range: number;
-  speed: number;
-  width: number;
-  swing: number;
+  status: Status | null;
+  statusN: number;
+  /** Times each capped effect has gone off this battle. */
+  used: Record<string, number>;
+  ducks: number;
+  skips: number;
+  /** Chatting: fire the next ability again at this level, this many times. */
+  repeat: { level: number; times: number } | null;
+  /** Set once it faints, with who knocked it out. */
+  gone: boolean;
+  killer: Fighter | null;
 };
 
-export type BattleFx =
-  | { k: 'spawn'; id: number }
-  | { k: 'hit'; from: number; to: number; dmg: number }
-  | { k: 'death'; id: number };
-
-export type BattleState = {
-  tick: number;
-  lanes: number;
-  fighters: Fighter[];
-  /** Per side, per lane: slots still waiting to walk out, front first. */
-  waiting: [Fighter[][], Fighter[][]];
-  fx: BattleFx[];
-  /** Per lane: who took it, null for a draw, undefined while it's still going. */
-  laneWinners: (0 | 1 | null | undefined)[];
+/** What the screen shows of a fighter. */
+export type FighterView = Pick<Fighter, 'id' | 'emote' | 'look' | 'item' | 'level' | 'atk' | 'hp' | 'status' | 'role'>;
+export type Frame = {
+  lines: [FighterView[], FighterView[]];
+  /** What just happened, as a line of text. */
+  note: string;
+  /** Who acted (highlighted), and damage numbers to float. */
+  actor: number | null;
+  hits: { id: number; dmg: number }[];
+  clash: boolean;
 };
+export type BattleResult = { winner: 0 | 1 | null; frames: Frame[]; turns: number; hpLeft: [number, number] };
 
-export type Battle = { winner: 0 | 1 | null; laneWinners: (0 | 1 | null)[]; ticks: number; hpLeft: [number, number] };
+const GIGA = (f: Fighter) => (f.emote === 'GIGACHAD' ? 2 : 1);
 
-/** A slot's lane and its place in that lane's line. */
-export const laneOf = (slot: number, lanes: Lanes) => (lanes === 1 ? 0 : Math.floor(slot / (VOD_SLOTS / 3)));
+class Battle {
+  lines: [Fighter[], Fighter[]] = [[], []];
+  frames: Frame[] = [];
+  hits: { id: number; dmg: number }[] = [];
+  hurtQ: { f: Fighter; source: Fighter | null }[] = [];
+  rng: { rng: number };
+  nextId = 1;
+  turn = 0;
 
-/** What a team unit fights with. */
-export function fighterStats(u: VodUnit) {
-  const role = roleOf(u.emote, u.era);
-  const t = VOD_TEMPLATE[role];
-  const s = emoteStats(u.emote);
-  const mul = ERA_POWER[u.era]! * (1 + PER_COPY * (u.copies - 1));
-  const hp = Math.round(t.hp * mul * s.hp * (u.item === 'christmas' ? 1.5 : 1));
-  const dmg = Math.round(t.dmg * mul * s.dmg * (u.item === 'halloween' ? 1.4 : 1));
-  const fast = u.item === 'pride' ? 1.3 : 1;
-  return {
-    role, hp, dmg,
-    cd: Math.max(8, Math.round(t.cd * s.cdMul / fast)),
-    range: t.range,
-    speed: Math.round(t.speed * fast),
-    width: t.width,
-  };
-}
+  constructor(a: Team, b: Team, seed: number) {
+    this.rng = { rng: seed >>> 0 };
+    ([a, b] as const).forEach((team, side) => {
+      for (const u of team) if (u) this.lines[side]!.push(this.fighter(u, side as 0 | 1));
+    });
+  }
 
-export function newBattle(a: Team, b: Team, lanes: Lanes): BattleState {
-  let id = 1;
-  const waiting: [Fighter[][], Fighter[][]] = [[], []];
-  ([a, b] as const).forEach((team, side) => {
-    for (let l = 0; l < lanes; l++) waiting[side]!.push([]);
-    team.forEach((u, slot) => {
-      if (!u) return;
-      const st = fighterStats(u);
-      const lane = laneOf(slot, lanes);
-      waiting[side]![lane]!.push({
-        id: id++, side: side as 0 | 1, lane, slot, emote: u.emote, era: u.era, role: st.role, level: levelOf(u.copies), item: u.item,
-        x: side === 0 ? 0 : VOD_LANE, hp: st.hp, maxHp: st.hp, dmg: st.dmg, cdMax: st.cd, cd: 0,
-        range: st.range, speed: st.speed, width: st.width, swing: 99,
+  fighter(u: VodUnit, side: 0 | 1): Fighter {
+    const def = vodDef(u.emote);
+    const st = unitStats(u);
+    const level = levelOf(u.copies);
+    const ability = u.emote === 'JARVIS' ? u.copy : u.emote;
+    return {
+      id: this.nextId++, side, emote: u.emote, ability, level, team: def.team, look: u.look, item: u.item, role: def.role,
+      atk: st.atk, hp: st.hp, maxHp: st.hp, status: null, statusN: 0, used: {},
+      ducks: ability === 'DuckerZ' ? level : 0, skips: 0, repeat: null, gone: false, killer: null,
+    };
+  }
+
+  token(emote: string, side: 0 | 1, atk: number, hp: number, like?: Fighter): Fighter {
+    const def = vodDef(emote);
+    return {
+      id: this.nextId++, side, emote, ability: emote, level: 1, team: def.team, look: like?.look ?? null, item: null, role: def.role,
+      atk: cap(atk), hp: cap(hp), maxHp: cap(hp), status: null, statusN: 0, used: {}, ducks: 0, skips: 0, repeat: null, gone: false, killer: null,
+    };
+  }
+
+  /* ---- helpers */
+  alive = (f: Fighter | undefined | null): f is Fighter => !!f && !f.gone && f.hp > 0;
+  foes = (f: Fighter) => this.lines[f.side === 0 ? 1 : 0].filter(this.alive);
+  friends = (f: Fighter) => this.lines[f.side].filter((x) => x !== f && this.alive(x));
+  line = (side: 0 | 1) => this.lines[side];
+  ahead = (f: Fighter) => { const l = this.line(f.side); const i = l.indexOf(f); return i > 0 ? l[i - 1] : undefined; };
+  behind = (f: Fighter) => { const l = this.line(f.side); const i = l.indexOf(f); return i >= 0 ? l[i + 1] : undefined; };
+  behindAlive = (f: Fighter) => { const l = this.line(f.side); return l.slice(l.indexOf(f) + 1).find((x) => this.alive(x)); };
+  /** Ability check: muted emotes have none. */
+  has = (f: Fighter, name: string) => this.alive(f) && f.status !== 'muted' && f.ability === name;
+  hasDead = (f: Fighter, name: string) => f.status !== 'muted' && f.ability === name;
+  capped(f: Fighter, key: string, max: number) {
+    const n = f.used[key] ?? 0;
+    if (n >= max) return false;
+    f.used[key] = n + 1;
+    return true;
+  }
+  buff(f: Fighter | undefined, atk: number, hp: number) {
+    if (!this.alive(f)) return;
+    f.atk = cap(f.atk + atk);
+    f.hp = cap(f.hp + hp);
+    f.maxHp = cap(f.maxHp + hp);
+  }
+  setStatus(f: Fighter | undefined, s: Status, n = 0) {
+    if (!this.alive(f)) return;
+    f.status = s;
+    f.statusN = n;
+    if (s === 'muted') f.ducks = 0;
+  }
+  most(list: Fighter[], key: 'hp' | 'atk', least = false) {
+    let best: Fighter | undefined;
+    for (const f of list) if (!best || (least ? f[key] < best[key] : f[key] > best[key])) best = f;
+    return best;
+  }
+  view(): [FighterView[], FighterView[]] {
+    const v = (f: Fighter): FighterView => ({ id: f.id, emote: f.emote, look: f.look, item: f.item, level: f.level, atk: f.atk, hp: Math.max(0, f.hp), status: f.status, role: f.role });
+    return [this.lines[0].filter((f) => !f.gone).map(v), this.lines[1].filter((f) => !f.gone).map(v)];
+  }
+  frame(note: string, actor: Fighter | null = null, clash = false) {
+    this.frames.push({ lines: this.view(), note, actor: actor?.id ?? null, hits: this.hits, clash });
+    this.hits = [];
+  }
+
+  /** Damage from `source` (an emote, or null). Returns what landed. */
+  damage(target: Fighter | undefined, amount: number, source: Fighter | null): number {
+    if (!this.alive(target)) return 0;
+    let n = amount;
+    if (source?.status === 'jaq') n -= 2;
+    if (source && source.team && target.team && source.team !== target.team) n += 1;
+    if (n <= 0) return 0;
+    if (target.ducks > 0) { target.ducks -= 1; this.hits.push({ id: target.id, dmg: 0 }); return 0; }
+    if (target.item === 'CheckEm' && this.capped(target, 'CheckEm', GIGA(target))) { this.hits.push({ id: target.id, dmg: 0 }); return 0; }
+    if (target.status === 'sus') n += target.statusN;
+    if (this.has(target, 'PepoTurtle')) n = Math.max(1, n - target.level);
+    target.hp -= n;
+    if (target.hp <= 0 && !target.killer) target.killer = source;
+    this.hits.push({ id: target.id, dmg: n });
+    this.hurtQ.push({ f: target, source });
+    return n;
+  }
+
+  /** Runs an ability, then again if Chatting asked for a repeat. */
+  fire(f: Fighter, run: (L: number) => boolean | void) {
+    if (run(f.level) === false) return;
+    const r = f.repeat;
+    if (r) {
+      f.repeat = null;
+      for (let i = 0; i < r.times; i++) run(r.level);
+    }
+  }
+
+  /* ---- triggers */
+
+  startOfBattle() {
+    this.frame('The lines face off.');
+    this.classes();
+    // Items that set things up, then abilities, front to back; at the same place the
+    // side that goes first is drawn by lot for each battle.
+    const first = next(this.rng) < 0.5 ? 0 : 1;
+    const order = (): Fighter[] => {
+      const out: Fighter[] = [];
+      for (let i = 0; i < VOD_SLOTS; i++) for (const s of [first, 1 - first] as (0 | 1)[]) { const f = this.lines[s][i]; if (f) out.push(f); }
+      return out;
+    };
+    for (const f of order()) {
+      if (!this.alive(f) || !f.item) continue;
+      const g = GIGA(f);
+      if (f.item === 'Chatting') {
+        const target = this.ahead(f);
+        if (this.alive(target)) target.repeat = { level: f.level, times: g };
+        if (f.emote === 'SMASHit') f.repeat = { level: f.level, times: g };
+      } else if (f.item === 'Clap') { this.buff(this.ahead(f), 2 * g, 0); this.frame(`${f.emote}'s Clap: the friend ahead +${2 * g} attack.`, f); }
+      else if (f.item === 'SoyPoint') { this.damage(this.foes(f)[0], 2 * g, f); this.frame(`${f.emote}'s SoyPoint hits the enemy front.`, f); }
+    }
+    for (const f of order()) {
+      if (!this.alive(f) || f.status === 'muted' || !f.ability) continue;
+      const before = this.hits.length;
+      const did = this.sob(f);
+      if (did) this.frame(did, f);
+      else if (this.hits.length > before) this.frame('', f);
+      this.settle();
+    }
+  }
+
+  classes() {
+    for (const side of [0, 1] as const) {
+      const mine = this.lines[side];
+      const them = this.lines[side === 0 ? 1 : 0];
+      const notes: string[] = [];
+      const yee = mine.filter((f) => f.team === 'yee');
+      const pepe = mine.filter((f) => f.team === 'pepe');
+      if (yee.length >= 4) { const extra = them.filter((f) => f.team === 'pepe').length; for (const f of yee) this.buff(f, 2 + extra, 2); notes.push('Yee'); }
+      else if (yee.length >= 2) { for (const f of yee) this.buff(f, 1, 1); notes.push('Yee'); }
+      if (pepe.length >= 6) { for (const f of pepe) this.buff(f, 2, 3); notes.push('Pepe'); }
+      else if (pepe.length >= 4) { for (const f of pepe) this.buff(f, 1, 2); notes.push('Pepe'); }
+      else if (pepe.length >= 2) { for (const f of pepe) this.buff(f, 0, 1); notes.push('Pepe'); }
+      const pride = mine.filter((f) => f.look === 'pride');
+      if (pride.length >= 4) { for (const f of pride) this.buff(f, 3, 3); notes.push('Pride'); }
+      else if (pride.length >= 2) { for (const f of pride) this.buff(f, 2, 0); notes.push('Pride'); }
+      // PARDNER next to YEEHAW.
+      mine.forEach((f, i) => {
+        if (f.emote !== 'PARDNER') return;
+        const n = [mine[i - 1], mine[i + 1]].find((x) => x?.emote === 'YEEHAW');
+        if (n) { this.buff(f, 2, 2); this.buff(n, 2, 2); notes.push('PARDNER and YEEHAW'); }
       });
-    });
-  });
-  return { tick: 0, lanes, fighters: [], waiting, fx: [], laneWinners: Array(lanes).fill(undefined) };
-}
-
-const dir = (side: 0 | 1) => (side === 0 ? 1 : -1);
-
-function nearest(s: BattleState, u: Fighter): { target: Fighter | null; gap: number } {
-  let target: Fighter | null = null;
-  let gap = Infinity;
-  for (const e of s.fighters) {
-    if (e.side === u.side || e.lane !== u.lane || e.hp <= 0) continue;
-    const g = (e.x - u.x) * dir(u.side);
-    if (g >= -100 && g < gap) { gap = g; target = e; }
+      if (notes.length) this.frame(`${side === 0 ? 'Your' : 'Their'} classes: ${notes.join(', ')}.`);
+    }
   }
-  return { target, gap };
-}
 
-const sideHp = (s: BattleState, side: 0 | 1, lane?: number) =>
-  [...s.fighters, ...s.waiting[side].flat()].filter((f) => f.side === side && (lane === undefined || f.lane === lane)).reduce((n, f) => n + Math.max(0, f.hp), 0);
-
-/** One tick of the battle. Same rules as the live lane: simultaneous hits, then movement from one picture. */
-export function battleStep(s: BattleState): BattleState {
-  s.fx = [];
-  if (s.laneWinners.every((w) => w !== undefined)) return s;
-  s.tick += 1;
-
-  // Walk out: the front of each lane's line leaves once there's room.
-  for (const side of [0, 1] as const) {
-    const home = side === 0 ? 0 : VOD_LANE;
-    s.waiting[side].forEach((line) => {
-      const next = line[0];
-      if (!next) return;
-      const clear = s.fighters.every((f) => f.side !== side || f.lane !== next.lane || (f.x - home) * dir(side) >= (f.width + next.width) / 2);
-      if (clear) {
-        line.shift();
-        s.fighters.push(next);
-        s.fx.push({ k: 'spawn', id: next.id });
+  /** Start-of-battle abilities. Returns a note when something happened. */
+  sob(f: Fighter): string | null {
+    let note: string | null = null;
+    const foes = () => this.foes(f);
+    this.fire(f, (L) => {
+      switch (f.ability) {
+        case 'Klappa': for (let i = 0; i < L; i++) { const t = foes(); if (t.length) this.damage(pickOf(this.rng, t), 1, f); } note = `${f.emote} throws ${L === 1 ? 'a mascot' : `${L} mascots`}.`; break;
+        case 'GameOfThrows': this.damage(this.most(foes(), 'hp'), 2 * L, f); note = `${f.emote} throws at the biggest enemy.`; break;
+        case 'GODSTINY': for (const x of this.friends(f)) this.buff(x, 0, L); note = `${f.emote}: every friend +${L} health.`; break;
+        case 'YEE': for (const x of this.friends(f)) if (x.team === 'yee') this.buff(x, L, L); note = `${f.emote}: Yee friends +${L}/+${L}.`; break;
+        case 'YEEHAW': { const t = foes()[0]; if (t) this.damage(t, [2, 3, 4][L - 1]! * (t.team === 'pepe' ? 2 : 1), f); note = `${f.emote} shoots the enemy front.`; break; }
+        case 'PARDNER': { const t = foes().at(-1); if (t) this.damage(t, L * (t.team === 'yee' ? 2 : 1), f); note = `${f.emote} shoots the last enemy.`; break; }
+        case 'NAHH': for (const t of foes().slice(0, L)) this.setStatus(t, 'muted'); note = `${f.emote}: the enemy front is muted.`; break;
+        case 'OBJECTION': { const t = this.most(foes(), 'atk'); if (t) t.atk = Math.max(0, t.atk - 2 * L); note = `${f.emote}! The strongest enemy −${2 * L} attack.`; break; }
+        case 'GIGACHAD': this.buff(this.ahead(f), 2 * L, 2 * L); note = `${f.emote}: the friend ahead +${2 * L}/+${2 * L}.`; break;
+        case 'MMMM': {
+          const t = this.most(foes(), 'hp', true);
+          if (t && t.hp <= 2 * L) { t.gone = true; note = `${f.emote} bans ${t.emote}.`; }
+          break;
+        }
+        case 'FeelsPeekMan': { const a = this.ahead(f); if (this.alive(a)) { f.atk = cap(Math.max(f.atk, a.atk + L)); note = `${f.emote} copies ${a.emote}'s attack.`; } break; }
+        case 'PEPE': for (const t of foes().slice(0, L)) this.setStatus(t, 'jaq'); note = `${f.emote} is just asking questions.`; break;
+        case 'monkaGun': this.damage(this.most(foes(), 'hp', true), 2 * L, f); note = `${f.emote} fires at the weakest enemy.`; break;
+        case 'CORNPOP': {
+          const t = this.most(foes(), 'atk');
+          if (t) { const l = this.line(t.side); l.splice(l.indexOf(t), 1); l.unshift(t); note = `${f.emote} pulls ${t.emote} to the front.`; }
+          break;
+        }
+        case 'diNOWAY': {
+          const yee = this.friends(f).filter((x) => x.team === 'yee').length;
+          const pepe = foes().filter((x) => x.team === 'pepe').length;
+          if (yee + 1 > pepe && yee > 0) { this.buff(f, (L + 1) * yee, (L + 1) * yee); note = `${f.emote}: no way.`; }
+          break;
+        }
+        case 'Susge': this.setStatus(this.most(foes(), 'hp'), 'sus', L + 1); note = `${f.emote} finds the biggest enemy sus.`; break;
+        case 'SCHIZO': for (let i = 0; i < L; i++) { const t = foes(); if (t.length) this.damage(pickOf(this.rng, t), Math.floor(f.atk / 2), f); } note = `${f.emote} lashes out.`; break;
+        case 'SNIFFA': { const n = this.friends(f).filter((x) => x.look === 'halloween').length; if (n) { this.buff(f, n * L, 0); note = `${f.emote} sniffs out ${n} Halloween friend${n > 1 ? 's' : ''}.`; } break; }
+        case 'BLICKY': this.damage(foes().at(-1), [4, 7, 10][L - 1]!, f); note = `${f.emote} hits the last enemy.`; break;
+        case 'Skip': { const t = foes()[0]; if (t) { t.skips += L; note = `${f.emote}: the enemy front skips ${L === 1 ? 'its first attack' : `${L} attacks`}.`; } break; }
+        case 'peepoHug': this.buff(this.ahead(f), 0, 2 * L); this.buff(this.behind(f), 0, 2 * L); note = `${f.emote} hugs its neighbours.`; break;
+        default: return false;
       }
+      return true;
     });
+    return note;
   }
 
-  const hits: { from: Fighter; to: Fighter }[] = [];
-  for (const u of s.fighters) {
-    if (u.cd > 0) u.cd -= 1;
-    u.swing += 1;
-    const { target, gap } = nearest(s, u);
-    if (target && gap <= u.range && u.cd === 0) {
-      u.cd = u.cdMax;
-      u.swing = 0;
-      hits.push({ from: u, to: target });
+  /** Hurt triggers, then faints, until nothing more happens. */
+  settle() {
+    for (let guard = 0; guard < 200; guard++) {
+      if (this.hurtQ.length) {
+        const { f, source } = this.hurtQ.shift()!;
+        this.onHurt(f, source);
+        continue;
+      }
+      const dead = ([0, 1] as const).flatMap((s) => this.lines[s].filter((f) => !f.gone && f.hp <= 0));
+      if (!dead.length) break;
+      for (const f of dead) this.onFaint(f);
+      this.frame(`${dead.map((f) => f.emote).join(', ')} fainted.`);
+    }
+    for (const s of [0, 1] as const) this.lines[s] = this.lines[s].filter((f) => !f.gone);
+  }
+
+  onHurt(f: Fighter, source: Fighter | null) {
+    const L = f.level;
+    // The emote behind f may be a DCOLON looking after it.
+    const b = this.behind(f);
+    if (b && this.has(b, 'DCOLON') && this.alive(f) && this.capped(b, 'DCOLON', 3)) this.fire(b, (lv) => { this.buff(f, 0, lv); });
+    const can = (name: string) => this.hasDead(f, name);
+    if (can('BOOMER') && this.capped(f, 'BOOMER', 3)) this.fire(f, (lv) => { this.buff(this.behindAlive(f), lv, 1); });
+    if (can('REE') && this.capped(f, 'REE', 2)) {
+      this.fire(f, (lv) => { for (const x of [...this.lines[0], ...this.lines[1]]) if (x !== f) this.damage(x, lv, f); });
+      this.frame(`${f.emote}!`, f);
+    }
+    if (can('FeelsStrongMan') && this.alive(f) && this.capped(f, 'FeelsStrongMan', L)) this.fire(f, (lv) => { this.buff(f, 3 * lv, 0); });
+    if (can('NAILS') && source && this.alive(source)) this.fire(f, (lv) => { this.damage(source, [2, 3, 4][lv - 1]!, f); });
+    if (can('monkaGun') && this.alive(f) && this.capped(f, 'run', 1)) {
+      const l = this.line(f.side);
+      l.splice(l.indexOf(f), 1);
+      l.push(f);
+      this.frame(`${f.emote} runs to the back.`, f);
+    }
+    if (can('TeddYEE') && this.capped(f, 'TeddYEE', 2)) this.fire(f, (lv) => { for (const x of this.friends(f)) if (x.team === 'yee') this.buff(x, 0, lv); });
+    if (can('omgBruh') && this.capped(f, 'omgBruh', 5)) this.fire(f, (lv) => { this.buff(this.behindAlive(f), lv, 0); });
+    if (can('wcat') && this.alive(f) && this.capped(f, 'wcat', 3)) this.fire(f, (lv) => { this.buff(f, [2, 3, 4][lv - 1]!, 0); });
+  }
+
+  onFaint(f: Fighter) {
+    const side = f.side;
+    const l = this.line(side);
+    const at = l.indexOf(f);
+    const behindOf = () => l.slice(at + 1).find((x) => this.alive(x));
+    const can = (name: string) => this.hasDead(f, name);
+    if (can('GRUG')) this.fire(f, (lv) => { this.buff(behindOf(), 2 * lv, lv); });
+    if (can('BINGQILIN')) this.fire(f, (lv) => { this.buff(behindOf(), 0, 3 * lv); });
+    if (can('temmieDank')) this.fire(f, (lv) => { const k = lv === 3 ? 1 : 0.5; this.buff(behindOf(), Math.floor(f.atk * k), Math.floor(f.maxHp * k)); });
+    if (can('Cooked')) this.fire(f, (lv) => { for (const x of this.foes(f).slice(0, 2 * lv)) this.setStatus(x, 'cooked', 1); });
+    if (f.look === 'halloween') {
+      const n = l.filter((x) => x.look === 'halloween').length;
+      if (n >= 2) this.damage(this.foes(f)[0], n >= 4 ? 2 : 1, null);
+    }
+    f.gone = true;
+    // Comebacks and summons take the fainted one's place.
+    const summon = (x: Fighter) => {
+      if (l.filter((y) => !y.gone).length >= VOD_SLOTS) return;
+      l.splice(l.indexOf(f) + 1, 0, x);
+      for (const r of l) if (r !== x && this.has(r, 'RaveDoge') && this.capped(r, 'RaveDoge', 4)) this.fire(r, (lv) => { this.buff(x, lv, lv); });
+    };
+    if (can('guh')) this.fire(f, (lv) => { summon(this.token('smolguh', side, 2 * lv, 2 * lv, f)); });
+    if (can('smolguh') && !f.used.back) { const t = this.token('smolguh', side, f.level, f.level, f); t.used.back = 1; summon(t); }
+    else if (f.item === 'ApeHands') { const g = GIGA(f); const t = this.token(f.emote, side, g, g, f); t.ability = null; t.level = f.level; summon(t); }
+    // Knockouts.
+    const k = f.killer;
+    if (k && k.side !== side) {
+      const kl = k.level;
+      if (this.has(k, 'SMASHit') && this.capped(k, 'SMASHit', kl)) this.fire(k, () => { this.damage(this.foes(k).find((x) => x !== f), k.atk, k); });
+      if (this.has(k, 'BONK')) this.fire(k, (lv) => { const t = this.foes(k).find((x) => x !== f); if (t) t.atk = Math.max(0, t.atk - [2, 3, 4][lv - 1]!); });
+      for (const c of this.lines[k.side]) {
+        if (c !== k && this.has(c, 'OMEGALUL') && this.capped(c, 'OMEGALUL', 3)) this.fire(c, (lv) => { this.buff(c, lv + 1, lv + 1); });
+        if (this.has(c, 'CINEMA') && this.capped(c, 'CINEMA', 3)) this.fire(c, (lv) => { for (const x of this.lines[k.side]) this.buff(x, 1, lv === 3 ? 1 : 0); });
+      }
+    }
+    // Friends and enemies reacting.
+    for (const x of l) {
+      if (x === f) continue;
+      if (this.has(x, 'GAGAGA') && this.capped(x, 'GAGAGA', 4)) this.fire(x, (lv) => { this.buff(x, [2, 3, 4][lv - 1]!, 0); });
+      if (this.has(x, 'Smadge') && this.capped(x, 'Smadge', 4)) this.fire(x, (lv) => { this.buff(x, lv, lv); });
+    }
+    for (const x of this.lines[side === 0 ? 1 : 0]) {
+      if (this.has(x, 'PepeLaugh') && this.capped(x, 'PepeLaugh', 3)) this.fire(x, (lv) => { this.buff(x, lv, 0); });
+      if (this.has(x, 'KYEK') && this.capped(x, 'KYEK', 3)) this.fire(x, (lv) => { for (const y of this.lines[x.side]) if (y.team === 'yee') this.buff(y, lv === 3 ? 2 : 1, 0); });
+      if (f.team === 'pepe' && this.has(x, 'YeeLaugh') && this.capped(x, 'YeeLaugh', 3)) this.fire(x, (lv) => { for (const y of this.lines[x.side]) if (y.team === 'yee') this.buff(y, lv, lv); });
     }
   }
-  for (const h of hits) {
-    h.to.hp -= h.from.dmg;
-    s.fx.push({ k: 'hit', from: h.from.id, to: h.to.id, dmg: h.from.dmg });
-  }
-  for (const f of s.fighters) if (f.hp <= 0) s.fx.push({ k: 'death', id: f.id });
-  s.fighters = s.fighters.filter((f) => f.hp > 0);
 
-  const gaps = new Map(s.fighters.map((u) => [u, nearest(s, u).gap]));
-  const order = [...s.fighters].sort((a, b) => a.side - b.side || (b.x - a.x) * dir(a.side) || a.id - b.id);
-  for (const u of order) {
-    const gap = gaps.get(u)!;
-    // No base to push here, so ranged emotes hold back at most of their range.
-    const stop = u.role === 'ranged' ? Math.round(u.range * 0.8) : u.range;
-    if (gap <= stop) continue;
-    let move = Math.min(u.speed, gap === Infinity ? u.speed : Math.ceil((gap - stop) / 2));
-    for (const f of s.fighters) {
-      if (f === u || f.side !== u.side || f.lane !== u.lane) continue;
-      const g = (f.x - u.x) * dir(u.side);
-      if (g > 0) move = Math.min(move, g - Math.round((u.width + f.width) / 2));
+  /** One turn: before-attack effects, the clash, ranged chip, end of turn. */
+  turnStep() {
+    this.turn += 1;
+    const fronts = [this.lines[0][0], this.lines[1][0]] as [Fighter, Fighter];
+    for (const f of fronts) {
+      if (this.has(f, 'SWEATSTINY') && this.capped(f, 'SWEATSTINY', 4)) this.fire(f, (lv) => { this.buff(f, lv === 3 ? 2 : 1, lv === 1 ? 0 : 1); });
+      if (f.item === 'RapThis' && this.capped(f, 'RapThis', 3 * GIGA(f))) this.buff(f, 1, 0);
     }
-    if (move > 0) u.x = Math.max(0, Math.min(VOD_LANE, u.x + move * dir(u.side)));
-  }
-
-  // A lane is decided once a side has nobody left in it, on the field or waiting.
-  for (let l = 0; l < s.lanes; l++) {
-    if (s.laneWinners[l] !== undefined) continue;
-    const alive = ([0, 1] as const).map((side) => s.fighters.some((f) => f.side === side && f.lane === l) || s.waiting[side][l]!.length > 0);
-    if (!alive[0] || !alive[1]) s.laneWinners[l] = alive[0] ? 0 : alive[1] ? 1 : null;
-    else if (s.tick >= VOD_BATTLE_TICKS) {
-      const [h0, h1] = [sideHp(s, 0, l), sideHp(s, 1, l)];
-      s.laneWinners[l] = h0 > h1 ? 0 : h1 > h0 ? 1 : null;
+    const attacks = fronts.map((f) => {
+      if (f.skips > 0) { f.skips -= 1; return false; }
+      return true;
+    });
+    // Friend ahead attacks.
+    ([0, 1] as const).forEach((s) => {
+      const n = this.lines[s][1];
+      if (attacks[s] && n && this.has(n, 'NODDERS')) this.fire(n, (lv) => { this.buff(n, lv, lv); });
+    });
+    const [a, b] = fronts;
+    const dmg = [attacks[0] ? a.atk : 0, attacks[1] ? b.atk : 0];
+    if (dmg[0]) this.damage(b, dmg[0], a);
+    if (dmg[1]) this.damage(a, dmg[1], b);
+    // On-hit effects.
+    for (const [f, t, hit] of [[a, b, dmg[0]], [b, a, dmg[1]]] as [Fighter, Fighter, number][]) {
+      if (!hit) continue;
+      if (this.has(f, 'PepoPunch')) this.damage(this.lines[t.side].filter((x) => x !== t && this.alive(x))[0], f.level, f);
+      if (this.has(f, 'ChokeDank')) t.atk = Math.max(0, t.atk - f.level * (t.team === 'yee' ? 2 : 1));
     }
+    // Ranged emotes behind the front chip the enemy front.
+    for (const s of [0, 1] as const) {
+      for (const f of this.lines[s].slice(1)) if (f.role === 'ranged' && this.alive(f)) this.damage(this.foes(f)[0], f.level, f);
+    }
+    this.frame('', null, true);
+    this.settle();
+    // End of turn.
+    let any = false;
+    for (const s of [0, 1] as const) {
+      for (const f of this.lines[s]) {
+        if (f.status === 'cooked' && this.alive(f)) { this.damage(f, f.statusN, null); any = true; }
+        if (f.item === 'TeaTime' && this.alive(f) && f.hp < f.maxHp) { f.hp = Math.min(f.maxHp, f.hp + GIGA(f)); any = true; }
+      }
+    }
+    if (any) { this.frame('End of turn.'); this.settle(); }
   }
-  return s;
+
+  run(): BattleResult {
+    this.startOfBattle();
+    while (this.lines[0].length && this.lines[1].length && this.turn < MAX_TURNS) this.turnStep();
+    const hpLeft: [number, number] = [0, 1].map((s) => this.lines[s]!.reduce((n, f) => n + Math.max(0, f.hp), 0)) as [number, number];
+    let winner: 0 | 1 | null;
+    if (this.lines[0].length && !this.lines[1].length) winner = 0;
+    else if (this.lines[1].length && !this.lines[0].length) winner = 1;
+    else if (!this.lines[0].length) winner = null;
+    else winner = hpLeft[0] > hpLeft[1] ? 0 : hpLeft[1] > hpLeft[0] ? 1 : null;
+    this.frame(winner === 0 ? 'You win the round.' : winner === 1 ? 'They win the round.' : 'A draw.');
+    return { winner, frames: this.frames, turns: this.turn, hpLeft };
+  }
 }
 
-/** The round's result once every lane is decided: more lanes wins, then more HP left. */
-export function battleResult(s: BattleState): Battle {
-  const lw = s.laneWinners.map((w) => w ?? null);
-  const won = [lw.filter((w) => w === 0).length, lw.filter((w) => w === 1).length];
-  const hpLeft: [number, number] = [sideHp(s, 0), sideHp(s, 1)];
-  let winner: 0 | 1 | null = won[0]! > won[1]! ? 0 : won[1]! > won[0]! ? 1 : null;
-  if (winner === null && s.lanes > 1) winner = hpLeft[0] > hpLeft[1] ? 0 : hpLeft[1] > hpLeft[0] ? 1 : null;
-  return { winner, laneWinners: lw, ticks: s.tick, hpLeft };
+/** Fights a whole battle. Side 0 is `a`. Same teams and seed, same battle. */
+export function runBattle(a: Team, b: Team, seed: number): BattleResult {
+  return new Battle(structuredClone(a), structuredClone(b), seed).run();
 }
 
-export const battleOver = (s: BattleState) => s.laneWinners.every((w) => w !== undefined);
-
-/** Fights a whole battle at once (the server's check, and the CPU's). */
-export function runBattle(a: Team, b: Team, lanes: Lanes): Battle {
-  const s = newBattle(a, b, lanes);
-  while (!battleOver(s)) battleStep(s);
-  return battleResult(s);
-}
-
-/* ---------------------------------------------------------------- CPU lineups */
+/* ---------------------------------------------------------------- CPU lines */
 
 const CPU_NAMES = ['xQc chatter', 'Lurker', 'Mod in disguise', 'Gifted sub', 'Day-one viewer', 'Backseater', 'Clip farmer', 'Reddit lurker'];
 
 /**
- * A lineup a CPU shopper would have after `round` shops, for when no saved lineup of
- * someone else fits. Same seed, same lineup.
+ * A line a CPU shopper would have after `round` shops, for when no saved line of
+ * someone else fits. Same seed, same line.
  */
-export function cpuTeam(seed: number, round: number, lanes: Lanes): { team: Team; name: string } {
-  const run = newRun(seed, lanes);
+export function cpuTeam(seed: number, round: number): { team: Team; name: string } {
+  const run = newRun(seed);
   for (let r = 1; r <= round; r++) {
     cpuShop(run);
-    if (r < round) { run.round += 1; run.gold = VOD_GOLD; restock(run); }
+    if (r < round) { endTurn(run); run.round += 1; run.gold = VOD_GOLD; run.sold = false; restock(run); }
   }
   return { team: run.team, name: CPU_NAMES[seed % CPU_NAMES.length]! };
 }
 
-/** A greedy shopper: merge first, then fill, then upgrade the weakest slot; frontline melee and heavies, ranged behind. */
+const worth = (u: VodUnit) => { const s = unitStats(u); return s.atk + s.hp + vodDef(u.emote).era * 3; };
+
+/** A greedy shopper: merge first, then fill, then items, then swap the weakest for a later era. */
 export function cpuShop(run: VodRun) {
   let guard = 40;
   while (run.gold > 0 && guard-- > 0) {
@@ -454,18 +751,19 @@ export function cpuShop(run: VodRun) {
       }
       const empty = run.team.findIndex((u) => !u);
       if (empty >= 0 && run.shop.length) {
-        const best = bestOffer(run);
-        vodApply(run, { t: 'buy', offer: best, slot: empty });
+        vodApply(run, { t: 'buy', offer: bestOffer(run), slot: empty });
         continue;
       }
       if (run.item && run.team.some((u) => u && !u.item)) {
-        vodApply(run, { t: 'buyItem', slot: strongest(run.team, true) });
+        let best = -1;
+        run.team.forEach((u, i) => { if (u && !u.item && (best < 0 || worth(u) > worth(run.team[best]!))) best = i; });
+        vodApply(run, { t: 'buyItem', slot: best });
         continue;
       }
-      // Full: swap the weakest for a better offer from a later era.
-      const weak = weakest(run.team);
+      let weak = -1;
+      run.team.forEach((u, i) => { if (u && (weak < 0 || worth(u) < worth(run.team[weak]!))) weak = i; });
       const best = run.shop.length ? bestOffer(run) : -1;
-      if (best >= 0 && run.shop[best]!.era > run.team[weak]!.era && levelOf(run.team[weak]!.copies) === 1) {
+      if (best >= 0 && vodDef(run.shop[best]!.emote).era > vodDef(run.team[weak]!.emote).era && levelOf(run.team[weak]!.copies) === 1) {
         vodApply(run, { t: 'sell', slot: weak });
         vodApply(run, { t: 'buy', offer: best, slot: weak });
         continue;
@@ -477,32 +775,15 @@ export function cpuShop(run: VodRun) {
   arrange(run);
 }
 
-const worth = (u: VodUnit) => ERA_POWER[u.era]! * (1 + PER_COPY * (u.copies - 1));
 function bestOffer(run: VodRun) {
   let best = 0;
-  run.shop.forEach((o, i) => { if (o.era > run.shop[best]!.era) best = i; });
+  run.shop.forEach((o, i) => { if (vodDef(o.emote).era > vodDef(run.shop[best]!.emote).era) best = i; });
   return best;
 }
-function weakest(team: Team) {
-  let w = -1;
-  team.forEach((u, i) => { if (u && (w < 0 || worth(u) < worth(team[w]!))) w = i; });
-  return w;
-}
-function strongest(team: Team, bare = false) {
-  let w = -1;
-  team.forEach((u, i) => { if (u && (!bare || !u.item) && (w < 0 || worth(u) > worth(team[w]!))) w = i; });
-  return w;
-}
 
-/** Tanks in front, ranged at the back; with three lanes, spread out. */
+/** Tanks in front, then melee, ranged at the back. */
 function arrange(run: VodRun) {
   const rank = { heavy: 0, melee: 1, ranged: 2 } as const;
-  const units = run.team.filter((u): u is VodUnit => !!u).sort((a, b) => rank[roleOf(a.emote, a.era)] - rank[roleOf(b.emote, b.era)] || worth(b) - worth(a));
-  const team: Team = Array(VOD_SLOTS).fill(null);
-  if (run.lanes === 1) units.forEach((u, i) => { team[i] = u; });
-  else {
-    // Deal front-liners across the lanes first, then the back row.
-    units.forEach((u, i) => { team[(i % 3) * 2 + Math.floor(i / 3)] = u; });
-  }
-  run.team = team;
+  const units = run.team.filter((u): u is VodUnit => !!u).sort((a, b) => rank[vodDef(a.emote).role] - rank[vodDef(b.emote).role] || worth(b) - worth(a));
+  run.team = [...units, ...Array(VOD_SLOTS - units.length).fill(null)];
 }

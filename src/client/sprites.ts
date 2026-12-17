@@ -2,8 +2,11 @@ import { HOLIDAY_THEME, type Holiday } from '../sim/schema';
 import data from './sprites.generated.json';
 import { STRIP_FIX } from './visuals';
 
-/** ms: time per frame from destiny.gg's own animation or the GIF, when known. */
-type SpriteInfo = { file: string; w: number; h: number; frameW: number; frames: number; ms?: number };
+/**
+ * ms: time per frame from destiny.gg's own animation or the GIF, when known.
+ * still: the frame to show standing still, when not the first (some strips start blank).
+ */
+type SpriteInfo = { file: string; w: number; h: number; frameW: number; frames: number; ms?: number; still?: number };
 const INFO = data as Record<string, Partial<Record<'1' | '2' | '3' | '4', SpriteInfo>>>;
 
 export type Sprite = SpriteInfo & { img: HTMLImageElement; ready: boolean };
@@ -27,7 +30,7 @@ export function sprite(emote: string, look: Holiday | null = null): Sprite | nul
     const fix = STRIP_FIX[emote];
     const frameW = fix?.frameW ?? info.frameW;
     const frames = Math.min(Math.max(1, Math.round(info.w / frameW)), fix?.frames ?? Infinity);
-    s = { ...info, frameW, frames, img, ready: false };
+    s = { ...info, frameW, frames, still: Math.min(info.still ?? 0, frames - 1), img, ready: false };
     const made = s;
     img.onload = () => { made.ready = true; };
     img.src = spriteUrl(info.file);

@@ -1,11 +1,28 @@
-# VOD mode, turn-based: roster, classes and abilities (draft 2, for the owner)
+# VOD mode, turn-based: roster, classes and abilities
 
-Nothing here is built yet. Mark lines OK, change them, or cross them out.
+Built 17 Dec (owner: "go ahead") from draft 2 below; changes made while building are
+listed under "As built". Mark lines OK, change them, or cross them out.
 
 Draft 2 (17 Dec) reworks the abilities after reading the Super Auto Pets wiki
 (superautopets.wiki.gg: Glossary, Pets, Food Perks, Ailments, Toys, List of Strategies,
 the pack pages), so they feed into each other the way pets do there, and ties each one
 to what the emote means in destiny.gg chat (wiki/culture.md, emotes.md, people.md).
+
+## As built (17 Dec)
+
+- Balance pass with `scripts/vod-balance.ts` changed: GRUG's faint also gives +1/+2/+3
+  health; OMEGALUL (a 1-attack tank, it could rarely knock anything out) now laughs when
+  a friend knocks out an enemy: +2/+2 (L2 +3/+3, L3 +4/+4), at most 3 times; FeelsPeekMan
+  copies the attack ahead, then +1/+2/+3; monkaGun 2/4/6 damage; Cooked makes the front
+  2/4/6 enemies Cooked (1 damage after every turn) instead of all of them taking 1/2/3.
+- At the same place in both lines, which side goes first is drawn by lot each battle.
+- A level-up adds one emote from the next era to the shop (not a pick of two).
+- In VOD a holiday variant changes the class and the picture, not the stats.
+- The feud's +1 counts for all damage from a Yee or Pepe emote, abilities too.
+- PepoTurtle only has a Halloween picture on destiny.gg (its Pride one is another
+  emote), so that picture is its normal look and it has no variant.
+- After the pass, lines holding any one emote win 35–69% of random battles; later
+  rounds beat earlier ones; battles take 5–7 turns. More tuning once it's been played.
 
 ## The battle
 
@@ -58,7 +75,7 @@ Faint · Friend faints · Knocks out · Friend ahead attacks · Friend summoned 
 | **Muted** | NAHH | Its ability does nothing this battle. A mod's mute. |
 | **JAQ'd** | PEPE | Its attack and ability deal 2 less. In chat "just asking questions" goes with PEPE (7,570 of 12,578 messages). |
 | **Sus** | Susge | Takes +2 damage from every hit (more at higher levels). |
-| **Cooked** | Cooked | Takes 1 damage every time any emote attacks. |
+| **Cooked** | Cooked | Takes 1 damage after every turn. |
 | **Banned** | MMMM | Gone for the battle. Only Bing (MMMM) bans. |
 
 ## Classes
@@ -91,14 +108,14 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 
 | Emote | Role | Class | Ability | Works with |
 |---|---|---|---|---|
-| GRUG | melee | | Faint: the friend behind +2/+4/+6 attack. | anything strong behind it |
+| GRUG | melee | | Faint: the friend behind +2/+4/+6 attack and +1/+2/+3 health. | anything strong behind it |
 | DuckerZ | melee | | Ducks the first 1/2/3 hits each battle. | answers snipers |
 | SWEATSTINY | melee | | Before attack: +1 attack (L2 +1/+1, L3 +2/+1), at most 4 times. | Chatting |
 | Klappa | ranged | | Start of battle: throws your team's mascot (PEPE or YEE) for 1 damage at a random enemy, 1/2/3 times. | Sus |
 | GameOfThrows | ranged | | Start of battle: 2/4/6 damage to the enemy with the most health. | Klappa, Susge |
 | Abathur | ranged | | End of shop turn: the friend ahead +1/+1 for good (L2 the two ahead, L3 three). The evolution master. | anything at the front |
 | BOOMER | tank | | Hurt: the friend behind +1/+2/+3 attack and +1 health, at most 3 times. | REE, NAILS |
-| OMEGALUL | tank | | Knocks out: +3/+3 (L2 +4/+4, L3 +6/+6). Chat's most used emote. | CINEMA |
+| OMEGALUL | tank | | A friend knocks out an enemy: +2/+2 (L2 +3/+3, L3 +4/+4), at most 3 times. Chat's most used emote, laughing. | CINEMA, SMASHit |
 | GODSTINY | tank | | Start of battle: every friend +1/+2/+3 health. | thin lines |
 | YEE | melee | Yee | Start of battle: every Yee friend +1/+1 (L2 +2/+2, L3 +3/+3). The mascot. | Yee lines |
 | YEEHAW | ranged | Yee | Start of battle: 2/3/4 damage to the enemy front, double to a Pepe. | PARDNER |
@@ -121,7 +138,7 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 | BINGQILIN | tank | | Faint: the friend behind +3/+6/+9 health. | GRUG in front of it |
 | YeeLaugh | ranged | Yee | Enemy Pepe faints: every Yee friend +1/+1, at most 3 times. | the feud |
 | YAM | tank | Yee | End of shop turn with 2+ other Yee: +1/+2 for good (L2 +2/+3, L3 +3/+4). | Yee lines |
-| FeelsPeekMan | melee | Yee | Start of battle: copies the attack of the friend ahead (L2 +1, L3 +2). | GIGACHAD ahead |
+| FeelsPeekMan | melee | Yee | Start of battle: copies the attack of the friend ahead, then +1/+2/+3. | GIGACHAD ahead |
 | PEPE | tank | Pepe | Start of battle: just asking questions: JAQs the enemy front (L2 two, L3 three). | answers hurt lines |
 | NODDERS | melee | Pepe | Friend ahead attacks: +1/+1 (L2 +2/+2, L3 +3/+3). | a tank ahead |
 | FeelsStrongMan | melee | Pepe | Hurt: +3/+6/+9 attack, once (L2 twice, L3 3 times). | REE |
@@ -133,7 +150,7 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 | BONK | melee | | Knocks out: the next enemy −2/−3/−4 attack. | SMASHit |
 | NAILS | melee | | Hurt: 2/3/4 damage back to whoever hit it. | BOOMER behind |
 | GAGAGA | melee | | Friend faints: +2/+3/+4 attack, at most 4 times. | guh, smolguh |
-| monkaGun | ranged | Pepe | Start of battle: 3/5/7 damage to the enemy with the least health. Hurt: runs to the back, once. | Klappa first |
+| monkaGun | ranged | Pepe | Start of battle: 2/4/6 damage to the enemy with the least health. Hurt: runs to the back, once. | Klappa first |
 | CINEMA | ranged | | A friend knocks out: every friend +1 attack (L3 +1/+1), at most 3 times. | OMEGALUL, SMASHit |
 | FISHIES | ranged | | Level-up: two random friends +1/+1 for good (L3 +2/+2). | merging |
 | LETHIMCOOK | tank | | End of shop turn: +1/+2/+3 attack for good, only if you sold nothing that turn. | patience |
@@ -158,7 +175,7 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 | GLIZZY | ranged | | Sell: every friend +1 health for good (L2 +1/+1, L3 +2/+2). A snack for the team. | rolling |
 | Skip | ranged | | Start of battle: the enemy front skips its first 1/2/3 attacks. | ranged lines |
 | JARVIS | tank | | End of shop turn: copies the ability of the friend ahead for the next battle, at its own level. Imported from 7TV, like PRSEK's first emotes. | anything strong ahead |
-| Cooked | tank | | Faint: every enemy gets Cooked (L2 takes 2, L3 3). | long fights |
+| Cooked | tank | | Faint: the front 2/4/6 enemies get Cooked. | long fights |
 | wcat | tank | | Hurt: +2/+3/+4 attack, at most 3 times. | REE |
 | peepoHug | tank | Pepe | Start of battle: both neighbours +2/+4/+6 health. | fragile neighbours |
 | smolguh | melee | Pepe | Faint: comes back once as a 1/1 (L2 2/2, L3 3/3). | RaveDoge, GAGAGA |

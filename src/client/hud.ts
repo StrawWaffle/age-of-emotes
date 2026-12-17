@@ -17,6 +17,7 @@ export function emoteIcon(emote: string, look: Holiday | null, height: number): 
     backgroundImage: `url("${spriteUrl(s.file)}")`,
     backgroundSize: `${Math.round(s.w * k)}px ${height}px`,
     backgroundRepeat: 'no-repeat',
+    backgroundPosition: `-${Math.round((s.still ?? 0) * s.frameW * k)}px 0`,
   });
   return el;
 }

@@ -6,9 +6,18 @@
   "christmas",
   "halloween"
  ],
+ "ApeHands": [
+  "christmas",
+  "halloween"
+ ],
  "BINGQILIN": [
   "christmas",
   "halloween"
+ ],
+ "BLADE": [
+  "christmas",
+  "halloween",
+  "pride"
  ],
  "BLICKY": [
   "christmas",
@@ -21,6 +30,10 @@
  "Cabge": [
   "christmas",
   "pride"
+ ],
+ "Chatting": [
+  "christmas",
+  "halloween"
  ],
  "CINEMA": [
   "halloween"
@@ -44,6 +57,10 @@
   "pride"
  ],
  "DuckerZ": [
+  "christmas",
+  "halloween"
+ ],
+ "FeelsPeekMan": [
   "christmas",
   "halloween"
  ],
@@ -82,6 +99,9 @@
  "GRUG": [
   "christmas",
   "halloween"
+ ],
+ "guh": [
+  "christmas"
  ],
  "Hmm": [
   "christmas",
@@ -156,6 +176,12 @@
   "christmas",
   "halloween"
  ],
+ "PARDNER": [
+  "christmas"
+ ],
+ "peepoHug": [
+  "christmas"
+ ],
  "PEPE": [
   "christmas",
   "halloween"
@@ -180,8 +206,15 @@
   "halloween",
   "pride"
  ],
+ "RapThis": [
+  "halloween",
+  "pride"
+ ],
  "RaveDoge": [
   "christmas"
+ ],
+ "REE": [
+  "halloween"
  ],
  "RIPBOZO": [
   "halloween"
@@ -194,10 +227,21 @@
   "christmas",
   "halloween"
  ],
+ "Smadge": [
+  "christmas",
+  "halloween"
+ ],
  "SMASHit": [
   "halloween"
  ],
+ "smolguh": [
+  "christmas"
+ ],
  "SNIFFA": [
+  "christmas",
+  "halloween"
+ ],
+ "SoyPoint": [
   "christmas",
   "halloween"
  ],
@@ -206,8 +250,17 @@
   "halloween",
   "pride"
  ],
+ "Susge": [
+  "christmas",
+  "halloween"
+ ],
  "SWEATSTINY": [
   "christmas"
+ ],
+ "TeaTime": [
+  "christmas",
+  "halloween",
+  "pride"
  ],
  "temmieDank": [
   "christmas",
@@ -220,7 +273,20 @@
  "WEEWOO": [
   "christmas"
  ],
+ "YAM": [
+  "christmas"
+ ],
  "YEE": [
   "christmas"
+ ],
+ "YEEHAW": [
+  "christmas"
+ ],
+ "YeeLaugh": [
+  "christmas",
+  "halloween"
+ ],
+ "ZoomerSippy": [
+  "pride"
  ]
 }

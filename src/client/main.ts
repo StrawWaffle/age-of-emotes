@@ -16,7 +16,6 @@ import { Stream, type StreamEls } from './stream';
 import { audio, audioControls } from './audio';
 import { Cues } from './cues';
 import { VodScreen, savedRun } from './vod';
-import type { Lanes } from '../sim/vod';
 import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -348,11 +347,9 @@ $('audio-controls').replaceWith(Object.assign(audioControls(), { id: 'audio-cont
 $('menu-audio')?.append(audioControls());
 audio.music('menu');
 
-/** The VOD card: continue a saved run of the chosen lane count, or start one. */
+/** The VOD card: continue a saved run, or start one. */
 function showSavedVod() {
-  const lanes = Number($<HTMLSelectElement>('vod-lanes').value) as Lanes;
-  const saved = savedRun();
-  const mine = saved && saved.lanes === lanes ? saved : null;
+  const mine = savedRun();
   $('vod-saved').hidden = !mine;
   $('vod-saved').textContent = mine ? `Run in progress: round ${mine.round}, ${mine.wins} wins, ${mine.lives} lives left.` : '';
   $('play-vod').textContent = mine ? 'Continue run' : 'Start a run';
@@ -360,13 +357,11 @@ function showSavedVod() {
 }
 
 function playVod(fresh: boolean) {
-  const lanes = Number($<HTMLSelectElement>('vod-lanes').value) as Lanes;
   $('menu').hidden = true;
   $('game').hidden = true;
-  vod = new VodScreen($('vod'), showMenu, lanes, fresh);
+  vod = new VodScreen($('vod'), showMenu, fresh);
 }
 
-$<HTMLSelectElement>('vod-lanes').onchange = showSavedVod;
 $('play-vod').onclick = () => playVod(false);
 $('new-vod').onclick = () => playVod(true);
 showSavedVod();
@@ -381,7 +376,6 @@ void showWar();
 // &auto=1 lets a CPU play your side (&pick=1: but not the pauses between eras), &ff=<seconds> skips ahead.
 const params = new URLSearchParams(location.search);
 if (params.get('vod')) {
-  $<HTMLSelectElement>('vod-lanes').value = params.get('vod') === '3' ? '3' : '1';
   playVod(params.get('fresh') === '1');
 }
 const quick = params.get('cpu');
