@@ -18,9 +18,11 @@ import { audio, audioControls } from './audio';
 import { Cues } from './cues';
 import { VodScreen, savedRun } from './vod';
 import { startErrorReports } from './errors';
+import { applyTheme, themeButton } from './theme';
 import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
 
 startErrorReports();
+applyTheme();
 
 // Installable as an app, and VOD starts offline (public/sw.js). Not in dev, where it would cache Vite's files.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -314,17 +316,20 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string], d
   };
 }
 
+/** Live mode (the real-time lane game) is hidden from the menu for now (owner, 17 Dec). */
+const LIVE_ON = false;
+
 async function setupOnline() {
   const status = $('online-status');
   const me = await fetchMe();
   if (me === 'offline') {
-    status.textContent = 'The game server is not reachable right now. The CPU game still works.';
+    status.textContent = "Sign-in isn't reachable right now. Runs still work.";
     return;
   }
   if (!me) {
-    status.textContent = 'Sign in with your destiny.gg account to play other chatters.';
+    status.textContent = 'Sign in with destiny.gg for tournaments and your profile on your lines.';
     $<HTMLAnchorElement>('login-link').href = loginUrl();
-    $('online-login').hidden = false;
+    $('login-link').hidden = false;
     return;
   }
   const mine = teamEmote(me.team);
@@ -335,6 +340,9 @@ async function setupOnline() {
   $('sign-out').onclick = async () => {
     try { await logout(); location.reload(); } catch { toast('Could not sign out. Try again.'); }
   };
+  $('sign-out').hidden = false;
+  // Live is on ice: signing in is kept for VOD's tournaments and profiles, but no match connection opens.
+  if (!LIVE_ON) return;
   if (mine) $<HTMLSelectElement>('team').value = mine;
   $('online-actions').hidden = false;
   const online = new Online();
@@ -354,6 +362,7 @@ async function setupOnline() {
 
 $('audio-controls').replaceWith(Object.assign(audioControls(), { id: 'audio-controls' }));
 $('menu-audio')?.append(audioControls());
+$('theme-slot')?.replaceWith(themeButton());
 audio.music('menu');
 
 /** The VOD card: continue a saved run, or start one. */

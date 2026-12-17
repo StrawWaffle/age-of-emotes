@@ -22,13 +22,28 @@ import type { Holiday } from '../sim/schema';
 import { emoteIcon } from './hud';
 import { frameX, preload, sprite } from './sprites';
 import { mirrorFor } from './facing';
+import { themeButton } from './theme';
 import { TREMBLE, tremble, WALK_FRAMES } from './visuals';
 import { audio, ERA_TRACKS } from './audio';
 
 const SAVE_KEY = 'aoe-vod-run-v2';
 const ROLE_NAME = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' } as const;
 /** Marker colours on paper, the same as the board's CSS. */
-const COLORS = { me: '#2b8a3e', them: '#d9342b', gold: '#e0a000', text: '#161616', atk: '#ffcf3d', hp: '#ff6b5e', ink: '#161616', blue: '#2a77c0' };
+const COLORS = {
+  me: '#2b8a3e', them: '#d9342b', gold: '#b07400', text: '#161616', atk: '#ffcf3d', hp: '#ff6b5e', ink: '#161616', blue: '#2a77c0',
+  paper: '#fbfaf4', card: '#ffffff', num: '#161616', glow: '#ffe14d', mark: '#ffe14d99', status: '#7b3fc0',
+};
+/** The canvas takes its colours from the page's theme variables (style.css), light or dark. */
+function readPalette() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback;
+  Object.assign(COLORS, {
+    me: v('--me-ink', COLORS.me), them: v('--them-ink', COLORS.them), gold: v('--gold-ink', COLORS.gold),
+    text: v('--ink', COLORS.text), ink: v('--ink', COLORS.ink), blue: v('--frozen-ink', COLORS.blue),
+    atk: v('--atk', COLORS.atk), hp: v('--hp', COLORS.hp), paper: v('--paper', COLORS.paper), card: v('--card', COLORS.card),
+    num: v('--num-ink', COLORS.num), glow: v('--glow', COLORS.glow), mark: v('--mark', COLORS.mark), status: v('--status-ink', COLORS.status),
+  });
+}
 const HAND = '"Patrick Hand", "Segoe Print", "Comic Sans MS", cursive';
 const NUM = 'Rubik, system-ui, sans-serif';
 const STATUS_TAG: Record<string, string> = { muted: 'Muted', jaq: "JAQ'd", sus: 'Sus', cooked: 'Cooked' };
@@ -121,6 +136,9 @@ export class VodScreen {
     canvas: HTMLCanvasElement; foe: HTMLElement; result: HTMLElement; toast: HTMLElement; pop: HTMLElement; bar: HTMLElement;
   };
 
+  private themeBtn = themeButton('theme');
+  private onTheme = () => readPalette();
+
   private keyHandler = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
     if (this.phase === 'battle') {
@@ -172,6 +190,8 @@ export class VodScreen {
     });
     window.addEventListener('keydown', this.keyHandler);
     window.addEventListener('resize', this.resize);
+    window.addEventListener('aoe-theme', this.onTheme);
+    readPalette();
     root.hidden = false;
     preload([...VOD_ROSTER.map((d) => d.emote), ...ITEMS.map((i) => i.id)]);
     // The canvas draws text in the board's fonts, which only load when something asks for them.
@@ -187,6 +207,7 @@ export class VodScreen {
     this.endPress();
     window.removeEventListener('keydown', this.keyHandler);
     window.removeEventListener('resize', this.resize);
+    window.removeEventListener('aoe-theme', this.onTheme);
     this.root.hidden = true;
     this.root.replaceChildren();
   }
@@ -466,6 +487,7 @@ export class VodScreen {
       stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`),
       stat('gold', 'Gold', `${shown.gold}`, `${shown.gold} gold`),
       ...(watching ? [h('span', { className: 'vs' }, `vs ${this.battle!.name}`)] : []),
+      this.themeBtn,
     );
 
     if (!watching) this.drawBoard();
@@ -847,7 +869,7 @@ export class VodScreen {
       if (gx === 44) c.moveTo(gx, gy); else c.lineTo(gx, gy);
     }
     c.stroke();
-    c.strokeStyle = '#16161622';
+    c.strokeStyle = COLORS.ink + '22';
     c.lineWidth = 1.5;
     c.beginPath();
     for (let gx = 50; gx < w - 10; gx += 14) { c.moveTo(gx, ground + 10); c.lineTo(gx - 8, ground + 20); }
@@ -897,7 +919,7 @@ export class VodScreen {
         // A glow under the one whose ability fires, like a card triggering.
         c.save();
         c.globalAlpha = 0.25 + 0.35 * Math.sin(clamp01(t) * Math.PI);
-        c.fillStyle = '#ffe14d';
+        c.fillStyle = COLORS.glow;
         c.beginPath();
         c.ellipse(x, p.y, unitH * 0.65, unitH * 0.17, 0, 0, Math.PI * 2);
         c.fill();
@@ -1080,7 +1102,7 @@ export class VodScreen {
       else c.arc(bx, by, rr, 0, Math.PI * 2);
       c.fill();
       c.stroke();
-      c.fillStyle = COLORS.ink;
+      c.fillStyle = COLORS.num;
       c.font = `800 ${Math.round(rr * 1.15)}px ${NUM}`;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
@@ -1096,8 +1118,8 @@ export class VodScreen {
     c.font = `${fs}px ${HAND}`;
     c.textAlign = 'center';
     let y = ground - hh - 6;
-    if (v.level > 1) { c.fillStyle = '#b07400'; c.fillText(`lv ${v.level}`, x, y); y -= fs; }
-    if (v.status) { c.fillStyle = '#7b3fc0'; c.fillText(STATUS_TAG[v.status]!, x, y); }
+    if (v.level > 1) { c.fillStyle = COLORS.gold; c.fillText(`lv ${v.level}`, x, y); y -= fs; }
+    if (v.status) { c.fillStyle = COLORS.status; c.fillText(STATUS_TAG[v.status]!, x, y); }
     c.restore();
   }
 }
@@ -1228,7 +1250,7 @@ function floatText(c: CanvasRenderingContext2D, text: string, x: number, y: numb
   c.textAlign = 'center';
   c.lineWidth = 5;
   c.lineJoin = 'round';
-  c.strokeStyle = '#ffffff';
+  c.strokeStyle = COLORS.paper;
   c.strokeText(text, x, y);
   c.fillStyle = color;
   c.fillText(text, x, y);
@@ -1262,7 +1284,7 @@ function bubble(c: CanvasRenderingContext2D, text: string, x: number, y: number,
   const by = Math.max(6, y - bh);
   // A comic speech bubble: white, outlined in ink, with its tail drawn into the outline.
   const tipX = Math.max(bx + 12, Math.min(bx + lw - 12, x));
-  c.fillStyle = '#ffffff';
+  c.fillStyle = COLORS.card;
   c.strokeStyle = COLORS.ink;
   c.lineWidth = 2;
   c.lineJoin = 'round';
@@ -1353,7 +1375,7 @@ function koMark(c: CanvasRenderingContext2D, x: number, y: number, alpha: number
   c.textAlign = 'center';
   c.lineWidth = 5;
   c.lineJoin = 'round';
-  c.strokeStyle = '#ffffff';
+  c.strokeStyle = COLORS.paper;
   c.strokeText('KO!', 0, 0);
   c.fillStyle = COLORS.them;
   c.fillText('KO!', 0, 0);
@@ -1390,7 +1412,7 @@ function banner(c: CanvasRenderingContext2D, text: string, sub: string | null, x
   c.textAlign = 'center';
   // A highlighter swipe behind the words, then the words in marker.
   const tw = c.measureText(text).width;
-  c.fillStyle = '#ffe14d99';
+  c.fillStyle = COLORS.mark;
   c.beginPath();
   c.roundRect(-tw / 2 - 12, -26, tw + 24, 30, 6);
   c.fill();

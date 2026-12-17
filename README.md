@@ -67,6 +67,12 @@ The look is an MS Paint meme on ruled paper (owner's pick of four drafts, 17 Dec
 marker-outlined cards, a sticky-note shop, words in Patrick Hand. Numbers stay in heavy
 Rubik on solid stickers (attack on a yellow circle, health on a red heart, cost on a
 coin) so they read at a glance.
+There is a dark version (gel pen on black paper): it follows the device unless the
+player picks light or dark with the button in the menu or the top bar (`aoe.theme`,
+`src/client/theme.ts`; colours are CSS variables that the battle canvas reads too).
+The menu is on the same paper; on a phone held sideways it splits into two columns so
+nothing scrolls. Sign-in is in the menu again (it was inside the hidden Live card), for
+the coming tournaments and profiles; with Live off it opens no match connection.
 
 The battle plays out on a canvas: the lines walk in, a banner names the round and each
 turn, fronts lunge and clash, thrown things fly, speech bubbles say what an ability did,

@@ -5,26 +5,39 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Age of Emotes</title>
     <meta name="description" content="A destiny.gg emote auto-battler: shop for emotes, line them up, and watch them fight another chatter's line, turn by turn." />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0d0d10" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fbfaf4" />
+    <script>
+      // Light or dark paper before the first paint (src/client/theme.ts keeps it up to date).
+      try {
+        var pick = localStorage.getItem('aoe.theme');
+        var dark = pick ? pick === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) { document.documentElement.dataset.theme = 'light'; }
+    </script>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
   </head>
   <body>
     <main id="menu" class="menu">
-      <header class="channel">
+      <header class="menu-head">
         <span class="avatar" aria-hidden="true"></span>
-        <div>
+        <div class="menu-title">
           <h1>Age of Emotes</h1>
-          <p class="muted">Shop for destiny.gg emotes, line them up, and watch them fight.</p>
+          <p>Shop for destiny.gg emotes, line them up, and watch them fight.</p>
         </div>
-        <span class="offline">OFFLINE</span>
         <div id="menu-audio"></div>
+        <span id="theme-slot"></span>
       </header>
 
-      <section class="offline-screen" aria-labelledby="vod-h">
-        <p class="soon">Stream starting soon</p>
+      <section class="account" aria-label="Your account">
+        <p id="online-status">Checking sign-in…</p>
+        <a id="login-link" class="button" href="#" hidden>Sign in with destiny.gg</a>
+        <button id="sign-out" type="button" hidden>Sign out</button>
+      </section>
+
+      <section class="menu-play" aria-labelledby="vod-h">
         <div class="go-cards">
           <div class="go-card" hidden>
             <h2 id="cpu-h">Against the CPU</h2>
@@ -45,16 +58,11 @@
           </div>
           <div class="go-card" aria-labelledby="online-h" hidden>
             <h2 id="online-h">Online</h2>
-            <p id="online-status" class="muted">Checking sign-in…</p>
             <div class="row" id="online-actions" hidden>
               <button id="find-match" type="button" class="primary">Find a match</button>
               <button id="host-match" type="button">Play a friend</button>
               <input id="join-code" placeholder="Code" maxlength="5" autocomplete="off" aria-label="Room code" />
               <button id="join-match" type="button">Join</button>
-              <button id="sign-out" type="button">Sign out</button>
-            </div>
-            <div class="row" id="online-login" hidden>
-              <a id="login-link" class="button primary" href="#">Sign in with destiny.gg</a>
             </div>
           </div>
           <div class="go-card" aria-labelledby="vod-h">
@@ -102,7 +110,7 @@
           <p class="keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> train, <kbd>Backspace</kbd> cancel, <kbd>Q</kbd> turret, <kbd>W</kbd> slot, <kbd>E</kbd> special, <kbd>R</kbd> age up, <kbd>T</kbd> then <kbd>1</kbd>–<kbd>8</kbd> taunt, <kbd>M</kbd> sound, arrows or drag to look around, <kbd>F</kbd> follow the action, <kbd>Space</kbd> pause.</p>
         </div>
       </section>
-      <p class="muted menu-foot"><a href="https://strawwaffle.dev/privacy/#age-of-emotes">Privacy</a> · <a href="https://github.com/StrawWaffle/age-of-emotes">Source</a></p>
+      <p class="menu-foot"><a href="https://strawwaffle.dev/privacy/#age-of-emotes">Privacy</a> · <a href="https://github.com/StrawWaffle/age-of-emotes">Source</a></p>
     </main>
 
     <div id="game" class="game" hidden>
