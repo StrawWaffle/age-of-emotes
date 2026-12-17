@@ -1,1 +1,473 @@
-{}
+{
+ "5c2bbb92c428e": {
+  "verdict": "same"
+ },
+ "5c2bbd65ae0bd": {
+  "verdict": "same"
+ },
+ "5c2bbdeb24b1c": {
+  "verdict": "same"
+ },
+ "5c2bbe46e0902": {
+  "verdict": "same"
+ },
+ "5ca5346a0d73e": {
+  "verdict": "same"
+ },
+ "5d936227b7c08": {
+  "verdict": "same"
+ },
+ "5d94ce791800a": {
+  "verdict": "same"
+ },
+ "5d94e3dae3745": {
+  "verdict": "same"
+ },
+ "5d9511c122494": {
+  "verdict": "same"
+ },
+ "5d954d9c1989c": {
+  "verdict": "same"
+ },
+ "5d992826bc031": {
+  "verdict": "same"
+ },
+ "5d99288b765d4": {
+  "verdict": "same"
+ },
+ "5d9928fec36d0": {
+  "verdict": "same"
+ },
+ "5d9bed67e4bd9": {
+  "verdict": "own"
+ },
+ "5d9f5ec6c8dd3": {
+  "verdict": "same"
+ },
+ "5d9f61fb10fe4": {
+  "verdict": "same"
+ },
+ "5d9f621e449b2": {
+  "verdict": "own"
+ },
+ "5da0345a7b767": {
+  "verdict": "same"
+ },
+ "5da0bd7be8a87": {
+  "verdict": "same"
+ },
+ "5da6933e0b2be": {
+  "verdict": "same"
+ },
+ "5de176d79d51c": {
+  "verdict": "same"
+ },
+ "5de176ead3f27": {
+  "verdict": "same"
+ },
+ "5de1775aaa12e": {
+  "verdict": "same"
+ },
+ "5de17786c9917": {
+  "verdict": "same"
+ },
+ "5de1779d4648a": {
+  "verdict": "same"
+ },
+ "5de177bf9f36b": {
+  "verdict": "same"
+ },
+ "5de177ce9aa42": {
+  "verdict": "same"
+ },
+ "5de177dbc6c0c": {
+  "verdict": "same"
+ },
+ "5de179a2345ca": {
+  "verdict": "same"
+ },
+ "5de179ab5ff2a": {
+  "verdict": "same"
+ },
+ "5de17d9f4ff8e": {
+  "verdict": "same"
+ },
+ "5de17f76088e7": {
+  "verdict": "same"
+ },
+ "5de1821ec41a4": {
+  "verdict": "same"
+ },
+ "5de182e3b4e7d": {
+  "verdict": "same"
+ },
+ "5de1847201792": {
+  "verdict": "same"
+ },
+ "5e8666ff1b079": {
+  "verdict": "same"
+ },
+ "5f772b44891ba": {
+  "verdict": "same"
+ },
+ "5f77e837dbf66": {
+  "verdict": "same"
+ },
+ "5f7ca2392c7e4": {
+  "verdict": "same"
+ },
+ "5f8384b719d34": {
+  "verdict": "own"
+ },
+ "5fa6b9f31acce": {
+  "verdict": "same"
+ },
+ "5fc6379283054": {
+  "verdict": "same"
+ },
+ "5fc6544f2d7d4": {
+  "verdict": "same"
+ },
+ "5fc85dcdd13ff": {
+  "verdict": "own"
+ },
+ "5fc92264abba0": {
+  "verdict": "same"
+ },
+ "5fc949918d597": {
+  "verdict": "same"
+ },
+ "5fcae9b6c332d": {
+  "verdict": "same"
+ },
+ "5fcaed1116502": {
+  "verdict": "same"
+ },
+ "5fcdbf43b5737": {
+  "verdict": "same"
+ },
+ "603e0f856ad93": {
+  "verdict": "same"
+ },
+ "6042d72d587b3": {
+  "verdict": "same"
+ },
+ "6042d7a113ac4": {
+  "verdict": "same"
+ },
+ "60629a078e75a": {
+  "verdict": "same"
+ },
+ "6108eec615803": {
+  "verdict": "same"
+ },
+ "6156d74a61d0f": {
+  "verdict": "same"
+ },
+ "615784077cab6": {
+  "verdict": "own"
+ },
+ "615784e650bc7": {
+  "verdict": "same"
+ },
+ "61579e27c1220": {
+  "verdict": "same"
+ },
+ "6157ae521a021": {
+  "verdict": "same"
+ },
+ "615b1e93c7460": {
+  "verdict": "same"
+ },
+ "615dfce21804e": {
+  "verdict": "same"
+ },
+ "615dfcec4e701": {
+  "verdict": "same"
+ },
+ "6160e4bfdc221": {
+  "verdict": "same"
+ },
+ "616d579c09219": {
+  "verdict": "own"
+ },
+ "616fd6d046091": {
+  "verdict": "same"
+ },
+ "61802af39967d": {
+  "verdict": "same"
+ },
+ "6193ca4f5603a": {
+  "verdict": "same"
+ },
+ "61a809939f9a0": {
+  "verdict": "same"
+ },
+ "61a8ddb559d84": {
+  "verdict": "same"
+ },
+ "61aa01936f872": {
+  "verdict": "same"
+ },
+ "61aa700a2140d": {
+  "verdict": "same"
+ },
+ "61ab4b5ab1bc3": {
+  "verdict": "same"
+ },
+ "61ada3622b387": {
+  "verdict": "same"
+ },
+ "61b4e2366fee4": {
+  "verdict": "same"
+ },
+ "61b7498e79481": {
+  "verdict": "same"
+ },
+ "621c174883d29": {
+  "verdict": "same"
+ },
+ "636184d7540f4": {
+  "verdict": "same"
+ },
+ "638a57edd2088": {
+  "verdict": "same"
+ },
+ "6478bbb1eb8f3": {
+  "verdict": "own"
+ },
+ "6482df0fbddce": {
+  "verdict": "same"
+ },
+ "6519114b8b7a8": {
+  "verdict": "own"
+ },
+ "651912f6b5bcf": {
+  "verdict": "same"
+ },
+ "6519133039030": {
+  "verdict": "same"
+ },
+ "6519149601ad4": {
+  "verdict": "own"
+ },
+ "651955aaea656": {
+  "verdict": "same"
+ },
+ "651cee64e2d59": {
+  "verdict": "same"
+ },
+ "651cf8f8cd607": {
+  "verdict": "same"
+ },
+ "6520c628901b3": {
+  "verdict": "own",
+  "team": "neither"
+ },
+ "6521ec5cd2078": {
+  "verdict": "own"
+ },
+ "6527c72c12be4": {
+  "verdict": "own"
+ },
+ "653c2e056a57d": {
+  "verdict": "same"
+ },
+ "653c8f826375d": {
+  "verdict": "same"
+ },
+ "653c952296d71": {
+  "verdict": "same"
+ },
+ "65698123f2f7c": {
+  "verdict": "same"
+ },
+ "656f9d313bd2f": {
+  "verdict": "same"
+ },
+ "665a5ae4dc0dd": {
+  "verdict": "own"
+ },
+ "665acf055d7db": {
+  "verdict": "same"
+ },
+ "665ad0fc694bf": {
+  "verdict": "same"
+ },
+ "665ad11c061ad": {
+  "verdict": "same"
+ },
+ "665ad149ce166": {
+  "verdict": "same"
+ },
+ "665ad1b7cfead": {
+  "verdict": "same"
+ },
+ "665ad1e2d564b": {
+  "verdict": "same"
+ },
+ "665b0b9951f50": {
+  "verdict": "same"
+ },
+ "6672bd77ece30": {
+  "verdict": "same"
+ },
+ "66eb8a8b77761": {
+  "verdict": "same"
+ },
+ "66fb788a6033a": {
+  "verdict": "same"
+ },
+ "66fb7c327898b": {
+  "verdict": "same"
+ },
+ "66fb7c9596467": {
+  "verdict": "same"
+ },
+ "66fb8bd2d7a04": {
+  "verdict": "own",
+  "team": "neither"
+ },
+ "66fb8c17404e7": {
+  "verdict": "same"
+ },
+ "66fb94185662c": {
+  "verdict": "same"
+ },
+ "66fba9e5bf5c5": {
+  "verdict": "same"
+ },
+ "66fbc095df46a": {
+  "verdict": "same"
+ },
+ "66fbcb4222697": {
+  "verdict": "own"
+ },
+ "66fbcb976759d": {
+  "verdict": "own",
+  "team": "pepe"
+ },
+ "672491ee211d1": {
+  "verdict": "same"
+ },
+ "672aae95cd9c1": {
+  "verdict": "same"
+ },
+ "674bec114e53b": {
+  "verdict": "same"
+ },
+ "674bf348189e3": {
+  "verdict": "same"
+ },
+ "674bf49dc8f25": {
+  "verdict": "same"
+ },
+ "674bf85c43257": {
+  "verdict": "same"
+ },
+ "674bfac23411e": {
+  "verdict": "same"
+ },
+ "674bfb8c767d5": {
+  "verdict": "same"
+ },
+ "674bfc2b3992a": {
+  "verdict": "same"
+ },
+ "674bff5b5b20b": {
+  "verdict": "same"
+ },
+ "674c0cfb11003": {
+  "verdict": "same"
+ },
+ "674c0d5d0e791": {
+  "verdict": "same"
+ },
+ "6760a471df954": {
+  "verdict": "same"
+ },
+ "676875ead3ccd": {
+  "verdict": "same"
+ },
+ "67ebd9718872b": {
+  "verdict": "same"
+ },
+ "683fb42275520": {
+  "verdict": "same"
+ },
+ "684778fdb7384": {
+  "verdict": "same"
+ },
+ "68493412857ea": {
+  "verdict": "same"
+ },
+ "68a0c95d935c5": {
+  "verdict": "same"
+ },
+ "68cc58dfca3bf": {
+  "verdict": "own"
+ },
+ "68cc64320877e": {
+  "verdict": "same"
+ },
+ "68cc6644371b1": {
+  "verdict": "same"
+ },
+ "68cc66bf63d79": {
+  "verdict": "same"
+ },
+ "68cc66dcada78": {
+  "verdict": "same"
+ },
+ "68d2d0b4a7986": {
+  "verdict": "same"
+ },
+ "68dc7fc075a2d": {
+  "verdict": "own"
+ },
+ "68dc80c9b5156": {
+  "verdict": "same"
+ },
+ "68dca75e55449": {
+  "verdict": "same"
+ },
+ "68dd4864b5e7a": {
+  "verdict": "own"
+ },
+ "69058e2444cbd": {
+  "verdict": "same"
+ },
+ "690591a912e39": {
+  "verdict": "same"
+ },
+ "6905945d426e2": {
+  "verdict": "same"
+ },
+ "692dacfe9c571": {
+  "verdict": "same"
+ },
+ "6a1d09c42c49f": {
+  "verdict": "same"
+ },
+ "6a1d0d791a8cf": {
+  "verdict": "same"
+ },
+ "6abf4ff78bcd7": {
+  "verdict": "same"
+ },
+ "6ac06456a91c2": {
+  "verdict": "same"
+ },
+ "6b0e5390ee69f": {
+  "verdict": "same"
+ },
+ "6b0e5563cc0ad": {
+  "verdict": "same"
+ },
+ "6b0e5fece7387": {
+  "verdict": "same"
+ },
+ "6b1604843094d": {
+  "verdict": "same"
+ }
+}
