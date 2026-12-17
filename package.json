@@ -15,6 +15,7 @@
     "test": "vitest run",
     "content": "tsx scripts/build-content.ts",
     "balance": "tsx scripts/balance.ts",
+    "lab": "tsx scripts/vod-lab.ts",
     "dev:auth": "node dev/dgg-oauth/server.mjs",
     "build:server": "esbuild server/index.ts --bundle --platform=node --target=node24 --format=esm --packages=external --outfile=dist-server/index.js"
   },

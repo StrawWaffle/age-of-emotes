@@ -13,7 +13,7 @@
  */
 import { AGES, lookDef } from '../sim/roster';
 import {
-  BUY_COST, cpuTeam, ERA_ROUND, VOD_GOLD, opponentSeed, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
+  BUY_COST, cpuTeam, duoName, duosOf, ERA_ROUND, VOD_GOLD, opponentSeed, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
   vodApply, vodRefusal, VodRunSchema, VOD_LIVES, VOD_SLOTS, VOD_WINS,
   type BattleResult, type FighterView, type Frame, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun, type VodUnit,
 } from '../sim/vod';
@@ -421,6 +421,7 @@ export class VodScreen {
     b.introEnd = 0;
     b.prevX = new Map();
     this.phase = 'result';
+    seeDuos([...b.res.duos[0], ...b.res.duos[1]]);
     const r = b.result;
     const head = r.outcome === 'win' ? 'Win' : r.outcome === 'loss' ? 'Loss' : 'Draw';
     let more = r.outcome === 'win' ? `${this.run.wins}/${VOD_WINS} wins` : r.outcome === 'loss' ? `${this.run.lives} ${this.run.lives === 1 ? 'life' : 'lives'} left` : 'Nobody loses a life';
@@ -1393,6 +1394,13 @@ function popUnit(u: VodUnit, offer: boolean): HTMLElement[] {
   ];
   if (u.copy) out.push(h('p', { className: 'extra' }, h('b', {}, `Copying ${u.copy}: `), vodDef(u.copy).text));
   if (u.item) out.push(h('p', { className: 'extra' }, h('b', {}, `Holding ${u.item}: `), itemDef(u.item).text));
+  const seen = seenDuos();
+  for (const d of duosOf(u.emote)) {
+    const other = d.a === u.emote ? d.b : d.a;
+    out.push(seen.has(duoName(d))
+      ? h('p', { className: 'extra' }, h('b', {}, `Duo with ${other}: `), d.text)
+      : h('p', { className: 'extra' }, h('b', {}, 'Duo: '), 'stands stronger next to one other emote. Find out which in a battle.'));
+  }
   const next = level === 1 ? 3 : level === 2 ? 6 : null;
   out.push(h('p', { className: 'foot' }, offer
     ? `${BUY_COST} gold. Put it on the same emote to merge: 3 copies make level 2, 6 make level 3.`
@@ -1438,6 +1446,18 @@ function signature(sig: NonNullable<VodProfile['signature']>) {
 function faceRight(el: HTMLElement, emote: string, s: { file: string } | null) {
   if (mirrorFor(emote, false, s)) el.style.transform = 'scaleX(-1)';
   return el;
+}
+
+const DUOS_KEY = 'aoe.duos';
+/** The duos this browser has seen go off in a battle (on either side); the card names their partner. */
+function seenDuos(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem(DUOS_KEY) ?? '[]') as string[]); } catch { return new Set(); }
+}
+function seeDuos(names: string[]) {
+  if (!names.length) return;
+  const all = seenDuos();
+  for (const n of names) all.add(n);
+  try { localStorage.setItem(DUOS_KEY, JSON.stringify([...all])); } catch { /* private mode */ }
 }
 
 const COACH_KEY = 'aoe.coach';

@@ -199,7 +199,14 @@ it's drawn beside it, turned toward it. One per emote; a new one replaces the ol
 | ApeHands | Faint: the holder comes back once as a 1/1 ape. |
 
 GIGACHAD doubles any item. Named pairs: SOY holding Clap gets both effects twice; SMASHit
-holding Chatting repeats its knockout hit. Looking is not a hand and ChokeDank is a unit
+holding Chatting repeats its knockout hit.
+
+**Duos** (rules 2, 17 Dec; owner: "do 5"): emotes that combine in destiny.gg's CSS get a
+bonus standing side by side, either order. PARDNER and YEEHAW: both +2/+2. GIGACHAD and
+ChokeDank: GIGACHAD holds it, +2/+2 and its hits take twice the attack (first tried
+without the +2/+2: the lab put it at +1 to +2 points, so it got the stats; now +6, against
+PARDNER and YEEHAW's +12). The card hides the partner until the player has seen the duo in
+a battle. Of the CSS's other pairs, SOY + Clap and TRUMPED + MALARKEY need emotes not in VOD. Looking is not a hand and ChokeDank is a unit
 (owner, 17 Dec).
 
 ## Plan after the UI pass (owner, 17 Dec)

@@ -146,3 +146,25 @@ describe('VOD run', () => {
     expect(run.gold).toBe(VOD_GOLD);
   });
 });
+
+describe('VOD duos', () => {
+  it('go off side by side in either order, not one slot apart', () => {
+    const foe = team(unit('BOOMER', 6, { hp: 30 }));
+    const side = runBattle(team(unit('ChokeDank'), unit('GIGACHAD')), foe, 1);
+    expect(side.duos[0]).toEqual(['GIGACHAD and ChokeDank']);
+    expect(runBattle(team(unit('YEEHAW'), unit('PARDNER')), foe, 1).duos[0]).toEqual(['PARDNER and YEEHAW']);
+    expect(runBattle(team(unit('ChokeDank'), unit('GRUG'), unit('GIGACHAD')), foe, 1).duos[0]).toEqual([]);
+  });
+
+  it('GIGACHAD holding ChokeDank doubles what its hits take', () => {
+    const foe = () => team(unit('GODSTINY', 1, { atk: 10, hp: 40 }));
+    const choke = () => unit('ChokeDank', 1, { hp: 30 });
+    const atkAfterFirstClash = (t: Team) => {
+      const f = runBattle(t, foe(), 3).frames.find((x) => x.clash)!;
+      return f.lines[1][0]!.atk;
+    };
+    const start = baseStats('GODSTINY').atk + 10;
+    expect(atkAfterFirstClash(team(choke(), unit('GIGACHAD')))).toBe(start - 2);
+    expect(atkAfterFirstClash(team(choke(), unit('GRUG'), unit('GIGACHAD')))).toBe(start - 1);
+  });
+});

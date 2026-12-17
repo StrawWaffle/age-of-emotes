@@ -26,7 +26,7 @@ export const ERA_ROUND = [1, 3, 5, 7];
  * The rules version. Bump it with every balance patch: saved lines only meet lines
  * from the same rules, and online runs started on older rules are left behind.
  */
-export const VOD_RULES = 1;
+export const VOD_RULES = 2;
 /** No attack or health goes over this. */
 export const STAT_CAP = 50;
 /** A battle still going after this many turns goes to the side with more health left. */
@@ -292,9 +292,9 @@ export function endTurn(run: VodRun) {
 }
 
 /** Ends the shop: end-of-turn abilities, fight `them`, score the round and open the next shop. */
-export function finishRound(run: VodRun, them: Team, opponent: string): { result: RoundResult; battle: BattleResult } {
+export function finishRound(run: VodRun, them: Team, opponent: string, record = true): { result: RoundResult; battle: BattleResult } {
   endTurn(run);
-  const battle = runBattle(run.team, them, (run.seed ^ Math.imul(run.round, 2654435761)) >>> 0);
+  const battle = runBattle(run.team, them, (run.seed ^ Math.imul(run.round, 2654435761)) >>> 0, record);
   const outcome = battle.winner === 0 ? 'win' : battle.winner === 1 ? 'loss' : 'draw';
   const result: RoundResult = { round: run.round, outcome, opponent };
   run.history.push(result);
@@ -310,6 +310,18 @@ export function finishRound(run: VodRun, them: Team, opponent: string): { result
 }
 
 /* ---------------------------------------------------------------- the battle */
+
+/**
+ * Duos: emotes that combine on destiny.gg (a `.emote.A + .emote.B` rule in its CSS, see
+ * wiki/emote-rendering.md) get a bonus standing next to each other, in either order.
+ * The card keeps it secret until the player has seen it in a battle.
+ */
+export const DUOS: { a: string; b: string; text: string }[] = [
+  { a: 'PARDNER', b: 'YEEHAW', text: 'Pardners: next to each other, both +2/+2 at the start of battle.' },
+  { a: 'GIGACHAD', b: 'ChokeDank', text: 'Next to each other, GIGACHAD holds ChokeDank: +2/+2, and its hits take twice the attack.' },
+];
+export const duoName = (d: (typeof DUOS)[number]) => `${d.a} and ${d.b}`;
+export const duosOf = (emote: string) => DUOS.filter((d) => d.a === emote || d.b === emote);
 
 export type Status = 'muted' | 'jaq' | 'sus' | 'cooked';
 export const STATUS_TEXT: Record<Status, string> = {
@@ -341,6 +353,8 @@ export type Fighter = {
   skips: number;
   /** Chatting: fire the next ability again at this level, this many times. */
   repeat: { level: number; times: number } | null;
+  /** ChokeDank held by GIGACHAD: its hits take twice the attack. */
+  grip: boolean;
   /** Set once it faints, with who knocked it out. */
   gone: boolean;
   killer: Fighter | null;
@@ -361,7 +375,14 @@ export type Frame = {
   /** The closing frame, with the outcome. */
   last?: boolean;
 };
-export type BattleResult = { winner: 0 | 1 | null; frames: Frame[]; turns: number; hpLeft: [number, number] };
+export type BattleResult = {
+  winner: 0 | 1 | null;
+  frames: Frame[];
+  turns: number;
+  hpLeft: [number, number];
+  /** The duos that went off on each side (duoName). */
+  duos: [string[], string[]];
+};
 
 const GIGA = (f: Fighter) => (f.emote === 'GIGACHAD' ? 2 : 1);
 
@@ -373,8 +394,10 @@ class Battle {
   rng: { rng: number };
   nextId = 1;
   turn = 0;
+  duos: [string[], string[]] = [[], []];
 
-  constructor(a: Team, b: Team, seed: number) {
+  /** `record` false skips the frames, for simulations that only need the outcome. */
+  constructor(a: Team, b: Team, seed: number, readonly record = true) {
     this.rng = { rng: seed >>> 0 };
     ([a, b] as const).forEach((team, side) => {
       for (const u of team) if (u) this.lines[side]!.push(this.fighter(u, side as 0 | 1));
@@ -389,7 +412,7 @@ class Battle {
     return {
       id: this.nextId++, side, emote: u.emote, ability, level, team: def.team, look: u.look, item: u.item, role: def.role,
       atk: st.atk, hp: st.hp, maxHp: st.hp, status: null, statusN: 0, used: {},
-      ducks: ability === 'DuckerZ' ? level : 0, skips: 0, repeat: null, gone: false, killer: null,
+      ducks: ability === 'DuckerZ' ? level : 0, skips: 0, repeat: null, grip: false, gone: false, killer: null,
     };
   }
 
@@ -397,7 +420,7 @@ class Battle {
     const def = vodDef(emote);
     return {
       id: this.nextId++, side, emote, ability: emote, level: 1, team: def.team, look: like?.look ?? null, item: null, role: def.role,
-      atk: cap(atk), hp: cap(hp), maxHp: cap(hp), status: null, statusN: 0, used: {}, ducks: 0, skips: 0, repeat: null, gone: false, killer: null,
+      atk: cap(atk), hp: cap(hp), maxHp: cap(hp), status: null, statusN: 0, used: {}, ducks: 0, skips: 0, repeat: null, grip: false, gone: false, killer: null,
     };
   }
 
@@ -440,6 +463,7 @@ class Battle {
     return [this.lines[0].filter((f) => !f.gone).map(v), this.lines[1].filter((f) => !f.gone).map(v)];
   }
   frame(note: string, actor: Fighter | null = null, clash = false, last = false) {
+    if (!this.record) { this.hits = []; return; }
     this.frames.push({ lines: this.view(), note, actor: actor?.id ?? null, hits: this.hits, clash, turn: this.turn, ...(last ? { last } : {}) });
     this.hits = [];
   }
@@ -520,12 +544,16 @@ class Battle {
       const pride = mine.filter((f) => f.look === 'pride');
       if (pride.length >= 4) { for (const f of pride) this.buff(f, 3, 3); notes.push('Pride'); }
       else if (pride.length >= 2) { for (const f of pride) this.buff(f, 2, 0); notes.push('Pride'); }
-      // PARDNER next to YEEHAW.
-      mine.forEach((f, i) => {
-        if (f.emote !== 'PARDNER') return;
-        const n = [mine[i - 1], mine[i + 1]].find((x) => x?.emote === 'YEEHAW');
-        if (n) { this.buff(f, 2, 2); this.buff(n, 2, 2); notes.push('PARDNER and YEEHAW'); }
-      });
+      for (const d of DUOS) {
+        const i = mine.findIndex((f, k) => f.emote === d.a && [mine[k - 1], mine[k + 1]].some((x) => x?.emote === d.b));
+        if (i < 0) continue;
+        const a = mine[i]!;
+        const b = [mine[i - 1], mine[i + 1]].find((x) => x?.emote === d.b)!;
+        if (d.a === 'PARDNER') { this.buff(a, 2, 2); this.buff(b, 2, 2); }
+        if (d.a === 'GIGACHAD') { b.grip = true; this.buff(b, 2, 2); }
+        notes.push(`${duoName(d)} (duo)`);
+        this.duos[side].push(duoName(d));
+      }
       if (notes.length) this.frame(`${side === 0 ? 'Your' : 'Their'} classes: ${notes.join(', ')}.`);
     }
   }
@@ -690,7 +718,7 @@ class Battle {
     for (const [f, t, hit] of [[a, b, dmg[0]], [b, a, dmg[1]]] as [Fighter, Fighter, number][]) {
       if (!hit) continue;
       if (this.has(f, 'PepoPunch')) this.damage(this.lines[t.side].filter((x) => x !== t && this.alive(x))[0], f.level, f);
-      if (this.has(f, 'ChokeDank')) t.atk = Math.max(0, t.atk - f.level * (t.team === 'yee' ? 2 : 1));
+      if (this.has(f, 'ChokeDank')) t.atk = Math.max(0, t.atk - f.level * (t.team === 'yee' ? 2 : 1) * (f.grip ? 2 : 1));
     }
     // Ranged emotes behind the front chip the enemy front.
     for (const s of [0, 1] as const) {
@@ -719,13 +747,13 @@ class Battle {
     else if (!this.lines[0].length) winner = null;
     else winner = hpLeft[0] > hpLeft[1] ? 0 : hpLeft[1] > hpLeft[0] ? 1 : null;
     this.frame(winner === 0 ? 'You win the round.' : winner === 1 ? 'They win the round.' : 'A draw.', null, false, true);
-    return { winner, frames: this.frames, turns: this.turn, hpLeft };
+    return { winner, frames: this.frames, turns: this.turn, hpLeft, duos: this.duos };
   }
 }
 
-/** Fights a whole battle. Side 0 is `a`. Same teams and seed, same battle. */
-export function runBattle(a: Team, b: Team, seed: number): BattleResult {
-  return new Battle(structuredClone(a), structuredClone(b), seed).run();
+/** Fights a whole battle. Side 0 is `a`. Same teams and seed, same battle. `record` false skips the frames. */
+export function runBattle(a: Team, b: Team, seed: number, record = true): BattleResult {
+  return new Battle(structuredClone(a), structuredClone(b), seed, record).run();
 }
 
 /* ---------------------------------------------------------------- CPU lines */
@@ -850,7 +878,7 @@ function bestOffer(run: VodRun) {
 }
 
 /** Tanks in front, then melee, ranged at the back. */
-function arrange(run: VodRun) {
+export function arrange(run: VodRun) {
   const rank = { heavy: 0, melee: 1, ranged: 2 } as const;
   const units = run.team.filter((u): u is VodUnit => !!u).sort((a, b) => rank[vodDef(a.emote).role] - rank[vodDef(b.emote).role] || worth(b) - worth(a));
   run.team = [...units, ...Array(VOD_SLOTS - units.length).fill(null)];

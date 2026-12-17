@@ -50,7 +50,8 @@ front, until one side is empty. 57 emotes with one ability each; Yee, Pepe and t
 holiday variants are classes with bonuses; Yee and Pepe deal +1 damage to each other.
 Signed out, the other side is a CPU line and the run lives in your browser. Design and the owner's notes:
 `content/vod-abilities.md`; rules in `src/sim/vod.ts` and `src/sim/vod-roster.ts`;
-`npx tsx scripts/vod-balance.ts` checks balance. `/?vod=1` opens it (`&fresh=1` starts
+`npm run lab` measures balance with evolved bots (below; `npx tsx scripts/vod-balance.ts`
+is the older quick check). `/?vod=1` opens it (`&fresh=1` starts
 a new run).
 
 **Online runs** (`server/vod.ts`, `src/client/vod-online.ts`): signed in, the run lives
@@ -70,6 +71,29 @@ the browser sends an error report. At most 60 new runs a player a day. Bump
 `src/client/patch-notes.ts`. Players see the new notes once on the menu (`aoe.patch-seen`;
 the footer's Patch notes shows them any time); an online run on older rules ends, and
 the menu says how far it got.
+
+**Duos** (`DUOS` in `src/sim/vod.ts`): emotes that combine on destiny.gg (a
+`.emote.A + .emote.B` rule in its CSS) get a bonus standing side by side, in either order:
+PARDNER and YEEHAW both +2/+2; GIGACHAD holds ChokeDank (+2/+2, its hits take twice the
+attack). The other CSS pairs need emotes that aren't in VOD (SOY + Clap, TRUMPED +
+MALARKEY) or are items. A card says an emote has a duo; it names the partner once this
+browser has seen the duo go off in a battle (`aoe.duos`).
+
+**Balance lab** (`npm run lab`, `scripts/vod-lab.ts`): simulated players, before real
+numbers exist. 48 bots, each a genome of wants (how much it wants each emote and item,
+where it puts each emote, when it merges, sells or rolls; `scripts/lab/bot.ts`), play whole
+runs against the lines the generation before left, matched as the server matches. They line
+up by trying swaps against a few of those lines. The bots that win most are kept, crossed
+and mutated, 30 generations. Then paired tests over the last generation's lines
+(`scripts/lab/tests.ts`): one emote swapped for another of its era and role in the same
+place, an item given or not, a duo side by side or one slot apart, each fought against the
+same opponents with the same seeds, 2000 battles a test. The report goes to
+`content/balance/lab-rules-<VOD_RULES>.md` (and `.json`): each emote's worth against the
+average of its era and role, how often the bots pick it, items and duos. About a minute on
+the 32-thread dev machine (`--workers`, `--pop`, `--gens`, `--runs`, `--samples`, `--seed`).
+To try a balance change: change the rules, run it again and compare. Two seeds agree
+closely on emote worth (correlation 0.93 on 17 Dec); which emotes the bots pick varies
+more from seed to seed. `runBattle(a, b, seed, false)` skips the frames for this.
 
 **First-run tips** (`COACH` in `src/client/vod.ts`, `aoe.coach`): five notes, each next
 to what it's about (buy, the front, roll/freeze/sell, End turn, then merging in round 2).

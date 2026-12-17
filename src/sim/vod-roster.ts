@@ -85,12 +85,17 @@ const BASE: Record<Role, [number, number][]> = {
 };
 
 /** An emote's level-1 stats: the era and role's, then ±1 from how chat uses it (like Live). */
+const baseCache = new Map<string, { atk: number; hp: number }>();
 export function baseStats(emote: string): { atk: number; hp: number } {
+  const hit = baseCache.get(emote);
+  if (hit) return hit;
   const def = vodDef(emote);
   const [atk, hp] = BASE[def.role][def.era]!;
   const s = emoteStats(emote);
   const nudge = (m: number) => (m > 1.04 ? 1 : m < 0.96 ? -1 : 0);
-  return { atk: Math.max(1, atk + nudge(s.dmg)), hp: Math.max(1, hp + nudge(s.hp)) };
+  const out = { atk: Math.max(1, atk + nudge(s.dmg)), hp: Math.max(1, hp + nudge(s.hp)) };
+  baseCache.set(emote, out);
+  return out;
 }
 
 /** The companion hands: held items. */

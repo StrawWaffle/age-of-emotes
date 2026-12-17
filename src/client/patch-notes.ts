@@ -5,6 +5,14 @@
  */
 export const PATCHES: { rules: number; date: string; notes: string[] }[] = [
   {
+    rules: 2,
+    date: '17 December 2026',
+    notes: [
+      'Duos: some emotes stand stronger next to one particular other emote, the way they combine in chat. PARDNER and YEEHAW have company now. A card says when an emote has a duo; who with, you find out in a battle.',
+      'Runs started before this patch have ended.',
+    ],
+  },
+  {
     rules: 1,
     date: '17 December 2026',
     notes: [
