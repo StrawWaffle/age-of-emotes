@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Emote facing (dev tool)</title>
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="noindex" />
+  </head>
+  <body>
+    <main class="facing">
+      <header class="facing-head">
+        <h1>Which way does each emote face?</h1>
+        <p class="muted">Look at the picture on the left and pick where it looks or moves. Text and symmetric emotes: <b>Never flip</b>. Keys: <kbd>←</kbd> <kbd>→</kbd> <kbd>N</kbd>, then it moves to the next one. Picks save into <code>src/client/facing.json</code> as you go.</p>
+        <div class="row">
+          <label><input id="only-open" type="checkbox" checked /> Only unsorted</label>
+          <span id="count" class="muted"></span>
+          <span id="saved" class="muted"></span>
+        </div>
+      </header>
+      <div id="list" class="facing-list"></div>
+    </main>
+    <script type="module" src="/src/client/facing-tool.ts"></script>
+  </body>
+</html>

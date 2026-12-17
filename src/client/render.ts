@@ -3,6 +3,7 @@ import type { Fx, GameState, PlayerIndex } from '../sim/schema';
 import { unitDef } from '../sim/sim';
 import { sprite, type Sprite } from './sprites';
 import { audio } from './audio';
+import { mirrorFor } from './facing';
 import { ANIM, SHOTS, TAUNTS, type ShotLook, type Team } from './visuals';
 
 const COLORS = { me: '#7ad67a', them: '#f06a62', text: '#f1eef8', gold: '#f0d36b' };
@@ -296,7 +297,8 @@ export class Renderer {
     c.save();
     c.translate(cx, footY);
     if (o.rot) c.rotate(o.rot);
-    c.scale((flip ? -1 : 1) * (o.sx ?? 1), o.sy ?? 1);
+    // `flip` asks for the emote to face left; facing.json says which way its picture faces.
+    c.scale((mirrorFor(emote, flip) ? -1 : 1) * (o.sx ?? 1), o.sy ?? 1);
     if (o.flash) c.filter = 'brightness(2.4)';
     c.drawImage(s.img, frame * s.frameW, 0, s.frameW, s.h, -w / 2, -h, w, h);
     c.restore();

@@ -15,6 +15,8 @@ import { preload } from './sprites';
 import { Stream, type StreamEls } from './stream';
 import { audio, audioControls } from './audio';
 import { Cues } from './cues';
+import { VodScreen, savedRun } from './vod';
+import type { Lanes } from '../sim/vod';
 import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -32,10 +34,15 @@ function toast(msg: string) {
 type Session = { stop(): void };
 let session: Session | null = null;
 
+let vod: VodScreen | null = null;
+
 function showMenu() {
   session?.stop();
   session = null;
+  vod?.dispose();
+  vod = null;
   audio.music('menu');
+  showSavedVod();
   $('game').hidden = true;
   $('menu').hidden = false;
   $('result').hidden = true;
@@ -324,6 +331,29 @@ $('audio-controls').replaceWith(Object.assign(audioControls(), { id: 'audio-cont
 $('menu-audio')?.append(audioControls());
 audio.music('menu');
 
+/** The VOD card: continue a saved run of the chosen lane count, or start one. */
+function showSavedVod() {
+  const lanes = Number($<HTMLSelectElement>('vod-lanes').value) as Lanes;
+  const saved = savedRun();
+  const mine = saved && saved.lanes === lanes ? saved : null;
+  $('vod-saved').hidden = !mine;
+  $('vod-saved').textContent = mine ? `Run in progress: round ${mine.round}, ${mine.wins} wins, ${mine.lives} lives left.` : '';
+  $('play-vod').textContent = mine ? 'Continue run' : 'Start a run';
+  $('new-vod').hidden = !mine;
+}
+
+function playVod(fresh: boolean) {
+  const lanes = Number($<HTMLSelectElement>('vod-lanes').value) as Lanes;
+  $('menu').hidden = true;
+  $('game').hidden = true;
+  vod = new VodScreen($('vod'), showMenu, lanes, fresh);
+}
+
+$<HTMLSelectElement>('vod-lanes').onchange = showSavedVod;
+$('play-vod').onclick = () => playVod(false);
+$('new-vod').onclick = () => playVod(true);
+showSavedVod();
+
 $('play-cpu').onclick = () => playCpu($<HTMLSelectElement>('difficulty').value as Difficulty, { team: $<HTMLSelectElement>('team').value as Team });
 $('leave').onclick = showMenu;
 $('result-menu').onclick = showMenu;
@@ -333,6 +363,10 @@ void showWar();
 // ?cpu=easy|normal|hard starts a CPU game straight away (handy for testing).
 // &auto=1 lets a CPU play your side (&pick=1: but not the pauses between eras), &ff=<seconds> skips ahead.
 const params = new URLSearchParams(location.search);
+if (params.get('vod')) {
+  $<HTMLSelectElement>('vod-lanes').value = params.get('vod') === '3' ? '3' : '1';
+  playVod(params.get('fresh') === '1');
+}
 const quick = params.get('cpu');
 if (quick === 'easy' || quick === 'normal' || quick === 'hard') {
   playCpu(quick, { auto: params.get('auto') === '1', pick: params.get('pick') === '1', skipSeconds: Math.min(3600, Number(params.get('ff')) || 0) });
