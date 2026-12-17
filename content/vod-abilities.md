@@ -186,17 +186,17 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 These replace the holiday items. One shop slot sells an item; drop it on an emote and
 it's drawn beside it, turned toward it. One per emote; a new one replaces the old.
 
-| Item | Effect |
-|---|---|
-| Chatting | The friend ahead repeats its ability once, at the holder's level. On destiny.gg Chatting turns to whatever it's next to. |
-| Clap | Start of battle: the friend ahead +2/+2. |
-| TeaTime | After each turn in battle: the holder heals 3. |
-| RapThis | Before attack: +1/+1, at most 3 times. |
-| CheckEm | The first hit on the holder does nothing. |
-| SoyPoint | Start of battle: 2 damage to the enemy front. |
-| ZoomerSippy | +2 health. |
-| BLADE | +4 attack. |
-| ApeHands | Faint: the holder comes back once as a 1/1 ape. |
+| Item | Era | Effect |
+|---|---|---|
+| Chatting | cyver | The friend ahead repeats its ability once, at the holder's level. On destiny.gg Chatting turns to whatever it's next to. |
+| Clap | Igor | Start of battle: the friend ahead +2/+2. |
+| TeaTime | PRSEK | After each turn in battle: the holder heals 5. |
+| RapThis | Igor | Before attack: +1/+1, at most 3 times. |
+| CheckEm | cyver | The first hit on the holder does nothing. |
+| SoyPoint | cyver | Start of battle: 2 damage to the enemy front. |
+| ZoomerSippy | PRSEK | +5 health. |
+| BLADE | Ancient | +4 attack. |
+| ApeHands | Igor | Faint: the holder comes back once as a 1/1 ape. |
 
 GIGACHAD doubles any item. Named pairs: SOY holding Clap gets both effects twice; SMASHit
 holding Chatting repeats its knockout hit.
@@ -219,7 +219,12 @@ buff was taken back. CPUs in rounds 1–3 shop with one emote's gold less (a CPU
 player wins 64–69% of those rounds, was 44–55%). Lab (`content/balance/lab-rules-4.md`):
 plan wins 5.5 (Yee) to 3.8 (items, economy), was 5.6 to 3.5; Susge +2.6, Skip +4.8,
 GLIZZY −1.6, BLICKY −3.3. Which plan comes out on top moves by about a win between
-evolutions, so further tuning waits for real runs.
+evolutions, so further tuning waits for real runs. Then (owner: items "should" have eras):
+items have eras by first upload in emotegate's `emotes_clean.json` (BLADE Ancient, 2019;
+Clap, RapThis, ApeHands Igor; Chatting, SoyPoint, CheckEm cyver; TeaTime, ZoomerSippy
+PRSEK) and the shop sells only open eras' items. PRSEK's two were the weakest, so
+ZoomerSippy +5 health and TeaTime heals 5; items now measure +2.0 (RapThis) to +5.5
+(TeaTime), plans 6.2 (tall front) to 4.0 (economy). CPU genome evolved again for rules 4.
 
 **Duos** (rules 2, 17 Dec; owner: "do 5"): emotes that combine in destiny.gg's CSS get a
 bonus standing side by side, either order. PARDNER and YEEHAW: both +2/+2. GIGACHAD and

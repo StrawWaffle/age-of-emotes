@@ -100,15 +100,20 @@ export function baseStats(emote: string): { atk: number; hp: number } {
 
 /** The companion hands: held items. */
 export type ItemId = 'Chatting' | 'Clap' | 'TeaTime' | 'RapThis' | 'CheckEm' | 'SoyPoint' | 'ZoomerSippy' | 'BLADE' | 'ApeHands';
-export const ITEMS: { id: ItemId; text: string }[] = [
-  { id: 'Chatting', text: 'The friend ahead repeats its ability once, at the holder’s level.' },
-  { id: 'Clap', text: 'Start of battle: the friend ahead +2/+2.' },
-  { id: 'TeaTime', text: 'After each turn in battle: the holder heals 3.' },
-  { id: 'RapThis', text: 'Before attack: +1/+1, at most 3 times.' },
-  { id: 'CheckEm', text: 'The first hit on the holder does nothing.' },
-  { id: 'SoyPoint', text: 'Start of battle: 2 damage to the enemy front.' },
-  { id: 'ZoomerSippy', text: '+2 health.' },
-  { id: 'BLADE', text: '+4 attack.' },
-  { id: 'ApeHands', text: 'Faint: the holder comes back once as a 1/1.' },
+/**
+ * Held items. Like emotes, each has an era (when the emote was first uploaded to
+ * destiny.gg, from emotegate's emotes_clean.json), and the shop only sells items of
+ * eras that are open.
+ */
+export const ITEMS: { id: ItemId; era: number; text: string }[] = [
+  { id: 'BLADE', era: 0, text: '+4 attack.' },
+  { id: 'Clap', era: 1, text: 'Start of battle: the friend ahead +2/+2.' },
+  { id: 'RapThis', era: 1, text: 'Before attack: +1/+1, at most 3 times.' },
+  { id: 'ApeHands', era: 1, text: 'Faint: the holder comes back once as a 1/1.' },
+  { id: 'Chatting', era: 2, text: 'The friend ahead repeats its ability once, at the holder’s level.' },
+  { id: 'SoyPoint', era: 2, text: 'Start of battle: 2 damage to the enemy front.' },
+  { id: 'CheckEm', era: 2, text: 'The first hit on the holder does nothing.' },
+  { id: 'TeaTime', era: 3, text: 'After each turn in battle: the holder heals 5.' },
+  { id: 'ZoomerSippy', era: 3, text: '+5 health.' },
 ];
 export const ITEM_IDS = ITEMS.map((i) => i.id) as [ItemId, ...ItemId[]];

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { variantsOf } from './roster';
 import { HolidaySchema, type Holiday } from './schema';
 import cpuGenome from './cpu-genome.json';
-import { baseStats, ITEM_IDS, VOD_BY_NAME, VOD_ROSTER, vodDef, type ItemId, type VodTeam } from './vod-roster';
+import { baseStats, ITEM_IDS, ITEMS, VOD_BY_NAME, VOD_ROSTER, vodDef, type ItemId, type VodTeam } from './vod-roster';
 
 /**
  * VOD mode: the async one, turn-based like Super Auto Pets. Each round you shop for
@@ -111,7 +111,7 @@ export function unitStats(u: VodUnit): { atk: number; hp: number } {
   const g = u.emote === 'GIGACHAD' ? 2 : 1;
   return {
     atk: cap(b.atk + extra + u.atk + (u.item === 'BLADE' ? 4 * g : 0)),
-    hp: Math.max(1, cap(b.hp + extra + u.hp + (u.item === 'ZoomerSippy' ? 2 * g : 0))),
+    hp: Math.max(1, cap(b.hp + extra + u.hp + (u.item === 'ZoomerSippy' ? 5 * g : 0))),
   };
 }
 
@@ -133,7 +133,7 @@ function restock(run: VodRun) {
   const fresh: Offer[] = [];
   for (let i = kept.length; i < shopSize(run.round); i++) fresh.push(rollOffer(run, topEra(run.round)));
   run.shop = [...kept, ...fresh];
-  if (!run.item?.frozen) run.item = { id: pickOf(run, [...ITEM_IDS]), frozen: false };
+  if (!run.item?.frozen) run.item = { id: pickOf(run, ITEMS.filter((x) => x.era <= topEra(run.round))).id, frozen: false };
 }
 
 export function newRun(seed: number): VodRun {
@@ -742,7 +742,7 @@ class Battle {
     for (const s of this.seats) {
       for (const f of this.lines[s]) {
         if (f.status === 'cooked' && this.alive(f)) { this.damage(f, f.statusN, null); any = true; }
-        if (f.item === 'TeaTime' && this.alive(f) && f.hp < f.maxHp) { f.hp = Math.min(f.maxHp, f.hp + 3 * GIGA(f)); any = true; }
+        if (f.item === 'TeaTime' && this.alive(f) && f.hp < f.maxHp) { f.hp = Math.min(f.maxHp, f.hp + 5 * GIGA(f)); any = true; }
       }
     }
     if (any) { this.frame('End of turn.'); this.settle(); }

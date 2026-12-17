@@ -4,7 +4,7 @@
  * the same seeds, so the difference is that one thing's worth (a paired test).
  */
 import { cheer, endTurn, ERA_ROUND, levelOf, runBattle, VOD_SLOTS, type Team, type VodRun, type VodUnit } from '../../src/sim/vod';
-import { vodDef, type ItemId } from '../../src/sim/vod-roster';
+import { ITEMS, vodDef, type ItemId } from '../../src/sim/vod-roster';
 import { eraOf, rng, type Line, type Pool } from './bot';
 
 /** a's share of the points against b over both seats: 1 always wins, 0.5 even. */
@@ -77,8 +77,11 @@ function shopEnd(team: Team, seed: number): Team {
 
 /** Give a random emote in a line item X, against it holding nothing. */
 export function itemWorth(lines: Line[], pool: Pool, X: ItemId, n: number, seed: number): Delta {
+  // Only lines from rounds where the shop sells X.
+  const open = lines.filter((l) => l.round >= ERA_ROUND[ITEMS.find((i) => i.id === X)!.era]!);
   return paired(X, n, (r) => {
-    const l = pickIn(r, lines);
+    if (!open.length) return null;
+    const l = pickIn(r, open);
     const opp = oppFor(pool, l.round, r);
     const us = units(l.team);
     if (!opp || !us.length) return null;

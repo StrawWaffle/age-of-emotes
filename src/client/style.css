@@ -902,3 +902,5 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .vod .fig .tag { white-space: nowrap; }
 /* The merge tag takes the tape's place on a holiday card. */
 .fig.pair .tape { display: none; }
+/* The item's price sits under its name, clear of the era die. */
+.fig.item .tag { top: auto; bottom: 3px; left: 0; right: 0; text-align: center; font-size: 14px; }
