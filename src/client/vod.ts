@@ -522,7 +522,7 @@ export class VodScreen {
     const name = p.url
       ? h('a', { className: 'name', href: p.url, target: '_blank', rel: 'noopener noreferrer', textContent: p.name })
       : h('span', { className: 'name' }, p.name);
-    const tags = [p.cpu ? 'CPU' : 'Player', p.tier, p.team, p.since ? `Since ${p.since}` : null].filter(Boolean).join(' · ');
+    const tags = [p.cpu ? (p.style ? `CPU, ${p.style}` : 'CPU') : 'Player', p.tier, p.team, p.since ? `Since ${p.since}` : null].filter(Boolean).join(' · ');
     const card = this.els.foe;
     card.replaceChildren(
       h('span', { className: 'photo' }, fitIcon(p.photo, null, 40, 48)),

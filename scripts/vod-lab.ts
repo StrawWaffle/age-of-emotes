@@ -447,5 +447,15 @@ if (SAVE_CPU) {
   const g = metaBest;
   writeFileSync(resolve('src/sim/cpu-genome.json'), JSON.stringify({ val: r2(g.val), pos: r2(g.pos), item: r2(g.item), merge: +g.merge.toFixed(2), keep: +g.keep.toFixed(2), giga: +g.giga.toFixed(2), bar: +g.bar.toFixed(2) }, null, 1) + '\n');
   console.log('Wrote src/sim/cpu-genome.json: the CPU now plays the best meta bot.');
+  // CPU opponents' personalities: each plan's best bot, all genes (cpuTeam in src/sim/vod.ts).
+  const byPlan: Record<string, unknown> = {};
+  for (const p of plans) {
+    const top = genomeScores.filter((s) => s.plan.id === p.id).sort((a, b) => b.wins - a.wins)[0];
+    if (!top) continue;
+    const q = top.g;
+    byPlan[p.id] = { val: r2(q.val), pos: r2(q.pos), item: r2(q.item), merge: +q.merge.toFixed(2), keep: +q.keep.toFixed(2), giga: +q.giga.toFixed(2), bar: +q.bar.toFixed(2), freeze: +q.freeze.toFixed(2), fit: r2(q.fit), hol: r2(q.hol), wins: +top.wins.toFixed(2) };
+  }
+  writeFileSync(resolve('src/sim/cpu-plans.json'), JSON.stringify(byPlan) + '\n');
+  console.log(`Wrote src/sim/cpu-plans.json: ${Object.keys(byPlan).length} CPU personalities.`);
 }
 console.log(`Wrote ${join(OUT, `lab-rules-${VOD_RULES}.md`)} in ${secs()}`);

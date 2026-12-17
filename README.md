@@ -95,7 +95,10 @@ To try a balance change: change the rules, run it again and compare. Each emote 
 one end of shop turn on both lines, so emotes that grow in the shop (Abathur, YAM,
 LETHIMCOOK, FISHIES) aren't measured as if they never had a turn. **The CPU plays the best
 bot** (`botShop` and `arrangeBy` in `src/sim/vod.ts` with `src/sim/cpu-genome.json`);
-`npm run lab -- --save-cpu` writes a new one. Changing it changes CPU lines, so it goes
+`npm run lab -- --save-cpu` writes a new one, and also `src/sim/cpu-plans.json`: the best
+genome for each strategy plan. From round 4 each CPU profile plays one plan (its card says
+which: `PLAN_STYLE`), with the plan shopping code in `src/sim/vod-plans.ts`, shared with the
+lab; rounds 1–3 use the plain bot. Changing it changes CPU lines, so it goes
 with a rules bump. Rules 3 was tuned this way, four rounds of changes (17 Dec), and rules 4
 from the strategy bots (seat order by lot, Pepe tiers, items 2 gold, BLICKY, GLIZZY, Susge,
 Pride, easier CPUs in rounds 1–3; `CPU_EASY_ROUNDS`). The emote test credits FISHIES with

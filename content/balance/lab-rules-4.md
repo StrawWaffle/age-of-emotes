@@ -8,19 +8,19 @@ Average wins per run (out of 10) against the generation before, all archetypes t
 
 | Generation | Average | Runs won | meta | yee | pepe | holiday | items | merge | economy | tall |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 0 | 4.79 | 6% | 4.4 | 5.4 | 5.7 | 5.1 | 4.4 | 4.6 | 4.2 | 4.5 |
-| 3 | 7.59 | 49% | 7.1 | 8.5 | 8.2 | 7.7 | 7.6 | 8.0 | 6.5 | 7.1 |
-| 6 | 6.79 | 38% | 6.2 | 8.3 | 7.2 | 6.6 | 7.3 | 7.4 | 4.6 | 6.9 |
-| 9 | 6.12 | 25% | 6.2 | 7.2 | 6.1 | 5.9 | 6.9 | 6.9 | 4.0 | 5.6 |
-| 12 | 5.46 | 15% | 5.7 | 5.9 | 5.7 | 5.1 | 5.5 | 6.4 | 4.1 | 5.2 |
-| 15 | 4.92 | 12% | 4.8 | 5.3 | 5.1 | 4.9 | 4.8 | 6.1 | 3.6 | 4.7 |
-| 18 | 5.66 | 16% | 5.7 | 6.2 | 5.4 | 5.3 | 6.0 | 6.6 | 4.0 | 6.1 |
-| 21 | 4.90 | 13% | 4.7 | 5.5 | 4.8 | 5.1 | 4.8 | 5.5 | 3.6 | 5.3 |
-| 24 | 5.13 | 11% | 5.3 | 5.3 | 4.9 | 5.0 | 5.0 | 5.3 | 4.1 | 6.1 |
-| 27 | 5.17 | 14% | 5.2 | 5.3 | 5.0 | 5.0 | 5.0 | 5.9 | 3.9 | 6.0 |
-| 29 | 4.90 | 12% | 4.5 | 5.3 | 4.9 | 4.7 | 4.8 | 5.2 | 3.8 | 5.9 |
+| 0 | 2.97 | 4% | 2.7 | 3.4 | 4.0 | 3.4 | 2.2 | 2.9 | 2.6 | 2.5 |
+| 3 | 6.64 | 28% | 7.6 | 7.3 | 7.0 | 7.2 | 6.3 | 7.2 | 5.4 | 5.0 |
+| 6 | 5.58 | 22% | 6.9 | 6.3 | 5.9 | 5.6 | 5.5 | 5.9 | 4.0 | 4.7 |
+| 9 | 4.85 | 11% | 5.3 | 5.1 | 4.8 | 5.5 | 4.0 | 5.5 | 4.1 | 4.2 |
+| 12 | 4.63 | 9% | 6.1 | 5.4 | 4.6 | 5.0 | 3.5 | 4.8 | 3.5 | 3.9 |
+| 15 | 4.22 | 7% | 5.2 | 5.0 | 4.1 | 4.7 | 3.4 | 4.4 | 3.7 | 3.3 |
+| 18 | 4.46 | 7% | 5.3 | 5.0 | 4.4 | 5.1 | 3.7 | 4.4 | 3.6 | 4.4 |
+| 21 | 4.70 | 9% | 5.5 | 5.5 | 4.2 | 5.5 | 4.1 | 4.6 | 3.5 | 4.7 |
+| 24 | 4.84 | 9% | 5.6 | 6.2 | 4.2 | 5.4 | 4.1 | 4.5 | 4.1 | 4.6 |
+| 27 | 4.53 | 7% | 5.0 | 5.5 | 4.4 | 5.3 | 3.9 | 4.1 | 3.3 | 4.7 |
+| 29 | 4.55 | 8% | 5.0 | 5.7 | 4.2 | 4.7 | 4.0 | 4.6 | 3.6 | 4.6 |
 
-Against the final pool (the last two generations of every archetype in every evolution), **the game's CPU (the genome in `src/sim/cpu-genome.json`) averages 2.81 wins** (5% of runs won), and **the best evolved bot (Tall front) 6.92** (30%). The pool mixes every plan, strong and weak, so it is easier than a pool of only the best plan.
+Against the final pool (the last two generations of every archetype in every evolution), **the game's CPU (the genome in `src/sim/cpu-genome.json`) averages 3.87 wins** (5% of runs won), and **the best evolved bot (Yee stack) 5.51** (13%). The pool mixes every plan, strong and weak, so it is easier than a pool of only the best plan.
 
 ## Archetypes
 
@@ -28,14 +28,14 @@ Each archetype's 4 best bots from each evolution, 400 runs in all against the fi
 
 | Archetype | Wins | ± | By evolution | Runs won | Matches plan | meta | Rounds 1–2 won; lost | Vs plans | Frozen | Dead shops | Viable |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Tall front | 6.22 | 0.31 | 5.4 / 7.0 | 23% | 42% | 32% | 36%; 51% | 57% | 12.1 | 13%; 28% | yes |
-| Yee stack | 5.66 | 0.32 | 6.7 / 4.7 | 18% | 93% | 9% | 37%; 53% | 54% | 11.3 | 14%; 29% | yes |
-| Item-heavy | 5.26 | 0.29 | 5.3 / 5.2 | 10% | 82% | 56% | 40%; 49% | 50% | 13.9 | 10%; 23% | yes |
-| Holiday classes | 5.08 | 0.27 | 5.8 / 4.3 | 9% | 85% | 21% | 43%; 44% | 50% | 10.7 | 12%; 25% | no |
-| Roll and merge | 5.01 | 0.33 | 4.8 / 5.3 | 16% | 65% | 45% | 34%; 54% | 51% | 13.3 | 13%; 26% | no |
-| Pepe stack | 4.69 | 0.24 | 4.3 / 5.1 | 3% | 72% | 0% | 38%; 50% | 47% | 12.7 | 10%; 23% | no |
-| Meta (free) | 4.67 | 0.31 | 5.1 / 4.3 | 9% | — | — | 39%; 47% | 47% | 10.1 | 13%; 28% | no |
-| Economy and freeze | 3.97 | 0.25 | 3.7 / 4.2 | 4% | 38% | 25% | 49%; 38% | 43% | 13.7 | 5%; 15% | no |
+| Yee stack | 5.21 | 0.24 | 5.1 / 5.3 | 6% | 94% | 22% | 64%; 25% | 61% | 8.7 | 13%; 27% | yes |
+| Holiday classes | 5.07 | 0.27 | 4.9 / 5.3 | 11% | 68% | 46% | 51%; 33% | 53% | 10.2 | 12%; 25% | yes |
+| Meta (free) | 4.91 | 0.28 | 5.5 / 4.3 | 14% | — | — | 59%; 30% | 53% | 9.0 | 16%; 31% | yes |
+| Item-heavy | 4.25 | 0.22 | 4.4 / 4.1 | 3% | 73% | 48% | 56%; 32% | 45% | 12.3 | 10%; 22% | yes |
+| Roll and merge | 4.18 | 0.22 | 4.1 / 4.2 | 3% | 63% | 46% | 55%; 33% | 51% | 11.2 | 10%; 23% | no |
+| Pepe stack | 4.13 | 0.18 | 4.0 / 4.3 | 0% | 71% | 0% | 56%; 28% | 48% | 10.9 | 9%; 22% | no |
+| Tall front | 4.07 | 0.25 | 3.7 / 4.4 | 5% | 39% | 36% | 52%; 33% | 49% | 11.7 | 8%; 18% | no |
+| Economy and freeze | 3.61 | 0.18 | 3.6 / 3.6 | 1% | 34% | 41% | 57%; 29% | 40% | 12.5 | 5%; 13% | no |
 
 The plans and their goals:
 
@@ -54,32 +54,32 @@ The row archetype's share of points against the column archetype: final-generati
 
 | | meta | yee | pepe | holiday | items | merge | economy | tall |
 |---|---|---|---|---|---|---|---|---|
-| meta | — | 46% | 47% | 46% | 47% | 45% | **55%** | 41% |
-| yee | **54%** | — | **56%** | **52%** | **53%** | **53%** | **59%** | 47% |
-| pepe | **53%** | 44% | — | 47% | 47% | 46% | 51% | 42% |
-| holiday | **54%** | 48% | **53%** | — | 49% | 50% | **55%** | 43% |
-| items | **53%** | 47% | **53%** | 51% | — | 49% | **56%** | 44% |
-| merge | **55%** | 47% | **54%** | 50% | 51% | — | **56%** | 45% |
-| economy | 45% | 41% | 49% | 45% | 44% | 44% | — | 38% |
-| tall | **59%** | **53%** | **58%** | **57%** | **56%** | **55%** | **62%** | — |
+| meta | — | 44% | **54%** | 50% | **58%** | **52%** | **60%** | **53%** |
+| yee | **56%** | — | **63%** | **57%** | **64%** | **60%** | **67%** | **60%** |
+| pepe | 46% | 37% | — | 44% | **54%** | 47% | **58%** | 48% |
+| holiday | 50% | 43% | **56%** | — | **57%** | 50% | **61%** | **53%** |
+| items | 42% | 37% | 46% | 43% | — | 45% | **54%** | 47% |
+| merge | 48% | 40% | **53%** | 50% | **55%** | — | **60%** | 50% |
+| economy | 40% | 33% | 42% | 39% | 46% | 40% | — | 42% |
+| tall | 47% | 40% | **52%** | 47% | **53%** | 50% | **58%** | — |
 
-- Dominant plan (beats every other one): Tall front.
+- Dominant plan (beats every other one): Yee stack.
 - Rock-paper-scissors cycles (A beats B beats C beats A, each by more than two standard errors): none.
-- Evolution 1 alone: dominant none; cycles none.
-- Evolution 2 alone: dominant Tall front; cycles none.
+- Evolution 1 alone: dominant Yee stack; cycles none.
+- Evolution 2 alone: dominant Yee stack; cycles none.
 
 ## Game health
 
 ### Luck against skill
 
-- **One bot, many seeds.** The best bot (Tall front) over 1000 runs: 6.92 wins on average, standard deviation 3.01, 10th to 90th percentile 2 to 10 wins; 30% of its runs reach 10.
+- **One bot, many seeds.** The best bot (Yee stack) over 1000 runs: 5.51 wins on average, standard deviation 2.58, 10th to 90th percentile 2 to 10 wins; 13% of its runs reach 10.
 
   | Wins | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
   |---|---|---|---|---|---|---|---|---|---|---|---|
-  | Runs | 4% | 3% | 4% | 6% | 5% | 7% | 7% | 15% | 11% | 9% | 30% |
+  | Runs | 0% | 3% | 7% | 13% | 18% | 15% | 11% | 8% | 6% | 6% | 13% |
 
-- **Upsets in one battle** (same round, either seat): a random bot's line beats the best bot's line in 10.2% of battles (draws 5.6%); a generation-0 line in 12.3%; an average line of the final pool in 35.2% (draws 5.2%). Random bots die early, so their battles are mostly in the first rounds.
-- **How much of a run the policy explains**: of the variance in one run's wins, the share that is down to which bot played it. Among the 256 evolved bots: 11% (spread between bots 0.98 wins, within a bot 2.80). With 32 random bots added (they average 1.13 wins): 24%. 8 runs a bot, so these are rough.
+- **Upsets in one battle** (same round, either seat): a random bot's line beats the best bot's line in 7.6% of battles (draws 5.7%); a generation-0 line in 13.0%; an average line of the final pool in 32.8% (draws 7.0%). Random bots die early, so their battles are mostly in the first rounds.
+- **How much of a run the policy explains**: of the variance in one run's wins, the share that is down to which bot played it. Among the 256 evolved bots: 9% (spread between bots 0.72 wins, within a bot 2.28). With 32 random bots added (they average 1.39 wins): 21%. 8 runs a bot, so these are rough.
 
 ### Snowballing
 
@@ -87,22 +87,22 @@ P(run reaches 10 wins) by the first two rounds, ± two standard errors.
 
 | First two rounds | Best bot: runs | Won | Avg wins | All archetypes: runs | Won | Avg wins |
 |---|---|---|---|---|---|---|
-| won both | 194 | 36% ± 7% | 7.95 | 735 | 21% ± 3% | 6.66 |
-| lost at least one | 702 | 26% ± 3% | 6.50 | 2963 | 14% ± 1% | 5.16 |
-| lost both | 230 | 23% ± 6% | 5.56 | 1046 | 11% ± 2% | 4.28 |
+| won both | 404 | 16% ± 4% | 6.24 | 1496 | 9% ± 2% | 5.52 |
+| lost at least one | 420 | 9% ± 3% | 4.96 | 2032 | 5% ± 1% | 4.14 |
+| lost both | 58 | 3% ± 5% | 4.53 | 377 | 3% ± 2% | 3.71 |
 
 A lost round also costs the win itself, so some gap is built in; the matchmaker then pairs a worse record with worse lines, which pulls the other way.
 
 ### Battles
 
-45314 battles from the archetype and luck runs. Turns: median 7, 90th percentile 10; 0.0% reach the 60-turn limit. Draws: 5.2% ± 0.2%.
+42324 battles from the archetype and luck runs. Turns: median 6, 90th percentile 9; 0.0% reach the 60-turn limit. Draws: 5.4% ± 0.2%.
 
 | Rounds | Era | Battles | Median turns | 90th percentile | Draws |
 |---|---|---|---|---|---|
-| 1–2 | Ancient | 8400 | 2 | 3 | 12.1% |
-| 3–4 | Igor | 8400 | 5 | 7 | 5.0% |
-| 5–6 | cyver | 8206 | 6 | 8 | 3.6% |
-| 7+ | PRSEK | 20308 | 9 | 11 | 3.1% |
+| 1–2 | Ancient | 8400 | 2 | 3 | 13.7% |
+| 3–4 | Igor | 8400 | 5 | 7 | 5.1% |
+| 5–6 | cyver | 8386 | 6 | 8 | 3.3% |
+| 7+ | PRSEK | 17138 | 8 | 11 | 2.4% |
 
 ### Seats
 
@@ -110,14 +110,14 @@ The player's line is always side 0 (`finishRound`), the saved line side 1. Final
 
 | Era | Battles | Side 0 wins | Side 1 wins | Edge | ± |
 |---|---|---|---|---|---|
-| Ancient | 8000 | 42.6% | 42.8% | −0.1 | 2.1 |
-| Igor | 8000 | 47.3% | 47.3% | +0.0 | 2.2 |
-| cyver | 8000 | 47.4% | 47.9% | −0.5 | 2.2 |
-| PRSEK | 8000 | 48.6% | 48.2% | +0.5 | 2.2 |
+| Ancient | 8000 | 42.4% | 42.1% | +0.3 | 2.1 |
+| Igor | 8000 | 47.0% | 46.7% | +0.3 | 2.2 |
+| cyver | 8000 | 47.9% | 47.4% | +0.5 | 2.2 |
+| PRSEK | 8000 | 48.4% | 48.4% | −0.0 | 2.2 |
 
 ### Dead shops
 
-All archetypes together: 12% of opening shops and 26% of all shops seen with gold to buy offered nothing above the bot's bar (per archetype in the table above). The bar is evolved, so a bot that learned to wait for better offers sees more dead shops.
+All archetypes together: 11% of opening shops and 25% of all shops seen with gold to buy offered nothing above the bot's bar (per archetype in the table above). The bar is evolved, so a bot that learned to wait for better offers sees more dead shops.
 
 ## Emotes
 
@@ -127,78 +127,78 @@ All archetypes together: 12% of opening shops and 26% of all shops seen with gol
 
 | Emote | Role | Worth | ± | Picked | |
 |---|---|---|---|---|---|
-| GODSTINY | tank | +4.7 | 0.9 | 26% |  |
-| YEEHAW | ranged | +3.7 | 1.1 | 52% |  |
-| DuckerZ | melee | +3.2 | 1.0 | 4% |  |
-| PARDNER | ranged | +2.5 | 1.1 | 63% |  |
-| YEE | melee | +2.4 | 1.2 | 11% |  |
-| REE | melee | +1.6 | 1.3 | 6% |  |
-| PepeLaugh | ranged | +0.5 | 1.0 | 14% |  |
-| GameOfThrows | ranged | +0.1 | 0.9 | 3% |  |
-| BOOMER | tank | −1.3 | 0.9 | 7% |  |
-| GRUG | melee | −2.5 | 1.0 | 2% |  |
-| Klappa | ranged | −3.1 | 1.0 | 25% |  |
-| OMEGALUL | tank | −3.4 | 0.9 | 3% |  |
-| Abathur | ranged | −3.8 | 1.1 | 66% |  |
-| SWEATSTINY | melee | −4.6 | 1.1 | 15% |  |
+| GODSTINY | tank | +4.5 | 0.9 | 36% |  |
+| REE | melee | +3.1 | 1.3 | 12% |  |
+| PARDNER | ranged | +2.8 | 1.0 | 70% |  |
+| YEEHAW | ranged | +2.1 | 1.2 | 59% |  |
+| DuckerZ | melee | +1.5 | 1.1 | 1% |  |
+| YEE | melee | +1.3 | 1.2 | 5% |  |
+| PepeLaugh | ranged | +0.3 | 0.9 | 14% |  |
+| GameOfThrows | ranged | +0.2 | 0.9 | 2% |  |
+| BOOMER | tank | −0.6 | 0.9 | 7% |  |
+| GRUG | melee | −2.2 | 1.1 | 1% |  |
+| Abathur | ranged | −2.6 | 1.0 | 67% |  |
+| Klappa | ranged | −2.9 | 1.0 | 35% |  |
+| SWEATSTINY | melee | −3.7 | 1.2 | 12% |  |
+| OMEGALUL | tank | −3.9 | 1.0 | 1% |  |
 
 ### Igor
 
 | Emote | Role | Worth | ± | Picked | |
 |---|---|---|---|---|---|
-| YeeLaugh | ranged | +4.8 | 1.0 | 22% |  |
-| FeelsPeekMan | melee | +2.7 | 1.1 | 8% |  |
-| NODDERS | melee | +1.6 | 1.0 | 6% |  |
-| SMASHit | melee | +1.3 | 1.1 | 0% |  |
-| YAM | tank | +1.1 | 1.1 | 61% |  |
-| BINGQILIN | tank | +0.4 | 0.9 | 2% |  |
-| RaveDoge | ranged | +0.4 | 0.9 | 5% |  |
-| FeelsStrongMan | melee | +0.3 | 0.9 | 4% |  |
-| PEPE | tank | +0.1 | 1.1 | 7% |  |
-| GIGACHAD | tank | −0.1 | 1.0 | 2% |  |
-| MMMM | tank | −1.5 | 0.9 | 4% |  |
-| DCOLON | ranged | −1.9 | 0.9 | 4% |  |
-| NAHH | melee | −2.0 | 1.1 | 1% |  |
-| OBJECTION | ranged | −3.2 | 1.0 | 4% |  |
-| PepoPunch | melee | −4.0 | 1.1 | 12% |  |
+| YeeLaugh | ranged | +3.3 | 0.9 | 20% |  |
+| NODDERS | melee | +2.4 | 1.1 | 3% |  |
+| YAM | tank | +2.1 | 1.1 | 60% |  |
+| FeelsPeekMan | melee | +2.1 | 1.2 | 5% |  |
+| FeelsStrongMan | melee | +1.3 | 1.0 | 3% |  |
+| RaveDoge | ranged | +1.1 | 0.9 | 2% |  |
+| GIGACHAD | tank | +0.8 | 1.0 | 2% |  |
+| BINGQILIN | tank | +0.7 | 0.9 | 3% |  |
+| PepoPunch | melee | −0.6 | 1.1 | 3% |  |
+| DCOLON | ranged | −1.2 | 0.9 | 7% |  |
+| PEPE | tank | −1.6 | 1.1 | 8% |  |
+| SMASHit | melee | −1.9 | 1.3 | 2% |  |
+| MMMM | tank | −2.0 | 1.0 | 9% |  |
+| OBJECTION | ranged | −3.1 | 1.0 | 6% |  |
+| NAHH | melee | −3.3 | 1.2 | 3% |  |
 
 ### cyver
 
 | Emote | Role | Worth | ± | Picked | |
 |---|---|---|---|---|---|
-| diNOWAY | melee | +9.7 | 1.2 | 5% | strong |
-| FISHIES | ranged | +7.0 | 1.3 | 30% | strong |
-| Susge | ranged | +4.3 | 1.2 | 31% |  |
-| guh | tank | +2.2 | 1.2 | 4% |  |
-| NAILS | melee | +2.1 | 1.2 | 1% |  |
-| temmieDank | tank | +1.9 | 1.2 | 0% |  |
-| Smadge | melee | +0.4 | 1.2 | 4% |  |
-| TeddYEE | tank | −0.3 | 1.2 | 3% |  |
-| LETHIMCOOK | tank | −1.8 | 1.2 | 6% |  |
-| GAGAGA | melee | −1.9 | 1.1 | 1% |  |
-| CORNPOP | tank | −2.0 | 1.3 | 4% |  |
-| KYEK | ranged | −2.4 | 1.1 | 17% |  |
-| BONK | melee | −2.8 | 1.1 | 0% |  |
-| monkaGun | ranged | −3.2 | 1.1 | 5% |  |
-| CINEMA | ranged | −5.8 | 1.0 | 0% | weak |
-| ChokeDank | melee | −7.6 | 1.3 | 3% | weak |
+| diNOWAY | melee | +7.5 | 1.1 | 5% | strong |
+| FISHIES | ranged | +6.8 | 1.2 | 41% | strong |
+| temmieDank | tank | +3.2 | 1.1 | 2% |  |
+| Susge | ranged | +2.9 | 1.1 | 15% |  |
+| NAILS | melee | +2.6 | 1.1 | 0% |  |
+| guh | tank | +2.4 | 1.2 | 4% |  |
+| Smadge | melee | +0.9 | 1.1 | 4% |  |
+| CORNPOP | tank | −1.1 | 1.3 | 1% |  |
+| KYEK | ranged | −1.2 | 1.0 | 29% |  |
+| GAGAGA | melee | −1.6 | 1.1 | 1% |  |
+| TeddYEE | tank | −2.1 | 1.1 | 3% |  |
+| LETHIMCOOK | tank | −2.5 | 1.1 | 4% |  |
+| BONK | melee | −3.6 | 1.1 | 0% |  |
+| monkaGun | ranged | −3.9 | 1.2 | 3% |  |
+| CINEMA | ranged | −4.7 | 0.9 | 1% |  |
+| ChokeDank | melee | −5.7 | 1.2 | 1% | weak |
 
 ### PRSEK
 
 | Emote | Role | Worth | ± | Picked | |
 |---|---|---|---|---|---|
-| omgBruh | melee | +4.1 | 1.0 | 6% |  |
-| Cooked | tank | +1.6 | 1.0 | 1% |  |
-| PepoTurtle | tank | +1.5 | 0.8 | 3% |  |
-| SCHIZO | melee | +1.4 | 1.0 | 1% |  |
-| Skip | ranged | +0.8 | 1.3 | 41% |  |
-| peepoHug | tank | +0.5 | 0.9 | 11% |  |
-| BLICKY | ranged | −0.1 | 1.5 | 4% |  |
-| GLIZZY | ranged | −0.6 | 1.4 | 3% |  |
-| wcat | tank | −1.7 | 1.0 | 8% |  |
-| JARVIS | tank | −1.9 | 0.9 | 1% |  |
-| smolguh | melee | −2.2 | 1.0 | 9% |  |
-| SNIFFA | melee | −3.2 | 1.0 | 1% |  |
+| omgBruh | melee | +4.6 | 1.0 | 3% |  |
+| Cooked | tank | +3.6 | 1.0 | 5% |  |
+| GLIZZY | ranged | +2.3 | 1.4 | 2% |  |
+| SCHIZO | melee | +1.6 | 0.9 | 0% |  |
+| PepoTurtle | tank | +0.9 | 0.9 | 3% |  |
+| wcat | tank | +0.8 | 1.0 | 1% |  |
+| BLICKY | ranged | +0.7 | 1.4 | 0% |  |
+| peepoHug | tank | −2.1 | 1.0 | 12% |  |
+| SNIFFA | melee | −2.4 | 1.0 | 2% |  |
+| Skip | ranged | −3.0 | 1.4 | 8% |  |
+| JARVIS | tank | −3.1 | 0.9 | 1% |  |
+| smolguh | melee | −3.9 | 1.0 | 9% |  |
 
 ## Items
 
@@ -206,15 +206,15 @@ All archetypes together: 12% of opening shops and 26% of all shops seen with gol
 
 | Item | Effect | Worth | ± |
 |---|---|---|---|
-| TeaTime | After each turn in battle: the holder heals 5. | +5.5 | 0.8 |
-| ZoomerSippy | +5 health. | +4.7 | 0.7 |
-| Clap | Start of battle: the friend ahead +2/+2. | +4.0 | 0.7 |
+| TeaTime | After each turn in battle: the holder heals 5. | +4.6 | 0.7 |
+| ZoomerSippy | +5 health. | +4.5 | 0.7 |
+| Clap | Start of battle: the friend ahead +2/+2. | +3.8 | 0.6 |
 | ApeHands | Faint: the holder comes back once as a 1/1. | +3.7 | 0.7 |
-| SoyPoint | Start of battle: 2 damage to the enemy front. | +3.1 | 0.6 |
-| CheckEm | The first hit on the holder does nothing. | +2.9 | 0.6 |
-| Chatting | The friend ahead repeats its ability once, at the holder’s level. | +2.3 | 0.5 |
-| BLADE | +4 attack. | +2.1 | 0.5 |
-| RapThis | Before attack: +1/+1, at most 3 times. | +2.0 | 0.4 |
+| SoyPoint | Start of battle: 2 damage to the enemy front. | +3.0 | 0.6 |
+| CheckEm | The first hit on the holder does nothing. | +2.9 | 0.5 |
+| Chatting | The friend ahead repeats its ability once, at the holder’s level. | +2.6 | 0.5 |
+| BLADE | +4 attack. | +2.6 | 0.5 |
+| RapThis | Before attack: +1/+1, at most 3 times. | +2.1 | 0.4 |
 
 ## Duos
 
@@ -222,13 +222,13 @@ All archetypes together: 12% of opening shops and 26% of all shops seen with gol
 
 | Duo | Worth | ± | Times the best bot formed it in 1000 runs |
 |---|---|---|---|
-| PARDNER and YEEHAW | +5.8 | 1.0 | 2923 |
-| GIGACHAD and ChokeDank | +6.1 | 1.0 | 2 |
+| PARDNER and YEEHAW | +6.9 | 1.0 | 2174 |
+| GIGACHAD and ChokeDank | +6.1 | 1.0 | 0 |
 
 ## Limits
 
 - Each plan is a fixed bias plus a few shop rules. A human playing the same plan would adapt it to the shop; these bots commit to it, so a plan's numbers are a floor.
 - The archetypes' share of the pool is equal by construction, which real players won't be. A plan's numbers depend on what else is in the pool.
-- The ± values cover the sampling of runs and battles, not how evolution went. The 2 evolutions disagree on a plan's wins by up to 2.0 per run (Yee stack), so read a plan's place in the order, and a dominant plan in one evolution, with that in mind. Compare reports made with the same seed and options; more `--repeats` narrows it.
+- The ± values cover the sampling of runs and battles, not how evolution went. The 2 evolutions disagree on a plan's wins by up to 1.3 per run (Meta (free)), so read a plan's place in the order, and a dominant plan in one evolution, with that in mind. Compare reports made with the same seed and options; more `--repeats` narrows it.
 - Worth is measured in the lines these bots build. An emote that only shines in a plan no archetype covers looks weaker than it is.
 - Real players will play differently. Once the beta has enough runs, compare with the balance page on the server (`/api/admin/balance`).

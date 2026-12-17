@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { variantsOf } from './roster';
 import { HolidaySchema, type Holiday } from './schema';
 import cpuGenome from './cpu-genome.json';
+import cpuPlans from './cpu-plans.json';
+import { PLAN_RULES, planLineup, planShop, type PGenome, type PlanId } from './vod-plans';
 import { baseStats, ITEM_IDS, ITEMS, VOD_BY_NAME, VOD_ROSTER, vodDef, type ItemId, type VodTeam } from './vod-roster';
 
 /**
@@ -793,19 +795,30 @@ export type VodProfile = {
   cpu: boolean;
   /** A CPU's line after the battle: when it won, and when it lost. Players have none. */
   taunt?: { win: string; lose: string };
+  /** A CPU's way of playing, in a few words ("Yee stacker"). Players have none. */
+  style?: string;
 };
 
-const CPU_PROFILES: Omit<VodProfile, 'url' | 'signature' | 'cpu' | 'team'>[] = [
-  { name: 'Gifted sub', photo: 'POGGERS', tier: 'Tier 1', since: '2026', bio: 'Someone gifted me this. Still not sure what the game is.', taunt: { win: 'gg? is that how you say it', lose: 'wait, I was supposed to buy things?' } },
-  { name: 'Day-one viewer', photo: 'GRUG', tier: 'Tier 4', since: '2014', bio: 'I was here when it was StarCraft. Things were better then.', taunt: { win: 'Back in my day lines were this simple.', lose: 'The game has changed. Not for the better.' } },
-  { name: 'Backseat gamer', photo: 'Susge', tier: 'Tier 2', since: '2019', bio: 'You should have rolled. Trust me.', taunt: { win: 'Told you. Should have rolled.', lose: 'Lag. Obviously lag.' } },
-  { name: 'Clip farmer', photo: 'CINEMA', tier: 'Tier 1', since: '2021', bio: 'Already clipped your loss.', taunt: { win: 'Clipped. Posting it now.', lose: 'Nobody saw that, right?' } },
-  { name: 'Reddit lurker', photo: 'Stare', tier: null, since: '2017', bio: 'Read about this game in a thread. Never posted.', taunt: { win: '...', lose: '...' } },
-  { name: 'Mod in disguise', photo: 'BONK', tier: 'Tier 3', since: '2016', bio: 'Just a regular chatter. Nothing to see here.', taunt: { win: 'Totally normal chatter win.', lose: 'Careful, I could ban you for that.' } },
-  { name: 'Debate bro', photo: 'OBJECTION', tier: 'Tier 2', since: '2020', bio: 'Source? Then we can talk about your front line.', taunt: { win: 'Debunked.', lose: 'You just got lucky on the sources.' } },
-  { name: 'Emote spammer', photo: 'Clap', tier: 'Tier 1', since: '2022', bio: 'Clap Clap Clap', taunt: { win: 'Clap Clap Clap', lose: 'NOTMYTEMPO' } },
-  { name: 'Copium dealer', photo: 'COPIUM', tier: 'Tier 2', since: '2018', bio: 'This is my comeback run. For real this time.', taunt: { win: 'Told you this was the comeback run.', lose: 'Next run is the comeback run. For real.' } },
-  { name: 'Late-night lurker', photo: 'Sippy', tier: null, since: '2023', bio: 'Only here for the 4 am streams.', taunt: { win: 'gn', lose: 'too tired for this' } },
+/** How each CPU personality plays, shown on its card. */
+const PLAN_STYLE: Record<PlanId, string> = {
+  meta: 'plays the meta', yee: 'Yee stacker', pepe: 'Pepe stacker', holiday: 'holiday lines',
+  items: 'item hoarder', merge: 'rolls for copies', economy: 'slow builder', tall: 'one big tank',
+};
+
+/** CPU opponents: each a made-up chatter with a way of playing (a plan the lab evolved, vod-plans.ts). */
+const CPU_PROFILES: (Omit<VodProfile, 'url' | 'signature' | 'cpu' | 'team' | 'style'> & { plan: PlanId })[] = [
+  { plan: 'items', name: 'Gifted sub', photo: 'POGGERS', tier: 'Tier 1', since: '2026', bio: 'Someone gifted me this. Still not sure what the game is.', taunt: { win: 'gg? is that how you say it', lose: 'wait, I was supposed to buy things?' } },
+  { plan: 'tall', name: 'Day-one viewer', photo: 'GRUG', tier: 'Tier 4', since: '2014', bio: 'I was here when it was StarCraft. Things were better then.', taunt: { win: 'Back in my day lines were this simple.', lose: 'The game has changed. Not for the better.' } },
+  { plan: 'merge', name: 'Backseat gamer', photo: 'Susge', tier: 'Tier 2', since: '2019', bio: 'You should have rolled. Trust me.', taunt: { win: 'Told you. Should have rolled.', lose: 'Lag. Obviously lag.' } },
+  { plan: 'holiday', name: 'Clip farmer', photo: 'CINEMA', tier: 'Tier 1', since: '2021', bio: 'Already clipped your loss.', taunt: { win: 'Clipped. Posting it now.', lose: 'Nobody saw that, right?' } },
+  { plan: 'meta', name: 'Reddit lurker', photo: 'Stare', tier: null, since: '2017', bio: 'Read about this game in a thread. Never posted.', taunt: { win: '...', lose: '...' } },
+  { plan: 'meta', name: 'Mod in disguise', photo: 'BONK', tier: 'Tier 3', since: '2016', bio: 'Just a regular chatter. Nothing to see here.', taunt: { win: 'Totally normal chatter win.', lose: 'Careful, I could ban you for that.' } },
+  { plan: 'tall', name: 'Debate bro', photo: 'OBJECTION', tier: 'Tier 2', since: '2020', bio: 'Source? Then we can talk about your front line.', taunt: { win: 'Debunked.', lose: 'You just got lucky on the sources.' } },
+  { plan: 'merge', name: 'Emote spammer', photo: 'Clap', tier: 'Tier 1', since: '2022', bio: 'Clap Clap Clap', taunt: { win: 'Clap Clap Clap', lose: 'NOTMYTEMPO' } },
+  { plan: 'economy', name: 'Copium dealer', photo: 'COPIUM', tier: 'Tier 2', since: '2018', bio: 'This is my comeback run. For real this time.', taunt: { win: 'Told you this was the comeback run.', lose: 'Next run is the comeback run. For real.' } },
+  { plan: 'holiday', name: 'Late-night lurker', photo: 'Sippy', tier: null, since: '2023', bio: 'Only here for the 4 am streams.', taunt: { win: 'gn', lose: 'too tired for this' } },
+  { plan: 'yee', name: 'Yee loyalist', photo: 'YEE', tier: 'Tier 2', since: '2015', bio: 'Yee or nothing. The frogs know what they did.', taunt: { win: 'YEE wins again. As foretold.', lose: 'This changes nothing. Still YEE.' } },
+  { plan: 'pepe', name: 'Pepe loyalist', photo: 'PEPE', tier: 'Tier 3', since: '2016', bio: 'Every line I make is a Pepe line.', taunt: { win: 'The frogs remember.', lose: 'One day the Pepes will be stronger. One day.' } },
 ];
 
 /** A shaky hand-written line, the same for the same seed. */
@@ -825,9 +838,13 @@ function cpuSignature(seed: number): VodProfile['signature'] {
 
 /** The made-up profile of the CPU a seed gives. */
 export function cpuProfile(seed: number): VodProfile {
-  const p = CPU_PROFILES[seed % CPU_PROFILES.length]!;
-  return { ...p, url: null, team: seed % 3 === 0 ? 'Team YEE' : seed % 3 === 1 ? 'Team PEPE' : null, signature: cpuSignature(seed), cpu: true };
+  const { plan, ...p } = CPU_PROFILES[seed % CPU_PROFILES.length]!;
+  const team = plan === 'yee' ? 'Team YEE' : plan === 'pepe' ? 'Team PEPE' : seed % 3 === 0 ? 'Team YEE' : seed % 3 === 1 ? 'Team PEPE' : null;
+  return { ...p, url: null, team, signature: cpuSignature(seed), cpu: true, style: PLAN_STYLE[plan] };
 }
+
+/** The genomes the lab evolved for each plan (`npm run lab -- --save-cpu`). */
+const PLAN_GENOMES = cpuPlans as Partial<Record<PlanId, PGenome>>;
 
 /**
  * A line a CPU shopper would have after `round` shops, for when no saved line of
@@ -837,11 +854,15 @@ export function cpuProfile(seed: number): VodProfile {
 export const CPU_EASY_ROUNDS = 3;
 
 export function cpuTeam(seed: number, round: number): { team: Team; name: string; profile: VodProfile } {
+  const plan = CPU_PROFILES[seed % CPU_PROFILES.length]!.plan;
+  // The first rounds' CPUs shop the plain way (plans freeze and pick sharper); a plan shows from round 4.
+  const g = round > CPU_EASY_ROUNDS ? PLAN_GENOMES[plan] : undefined;
   const run = newRun(seed);
   for (let r = 1; r <= round; r++) {
     // The first rounds' CPUs are easier: one emote fewer in the round you meet them.
     if (r === round && round <= CPU_EASY_ROUNDS) run.gold -= BUY_COST;
-    cpuShop(run);
+    // Each CPU plays its personality's plan; without an evolved genome, the plain CPU shopper.
+    if (g) { planShop(run, g, PLAN_RULES[plan]); planLineup(run, g, PLAN_RULES[plan]); } else cpuShop(run);
     if (r < round) { endTurn(run); run.round += 1; run.gold = VOD_GOLD; run.sold = false; restock(run); }
   }
   const profile = cpuProfile(seed);
