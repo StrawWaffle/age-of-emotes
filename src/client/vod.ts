@@ -13,7 +13,7 @@
  */
 import { AGES, lookDef } from '../sim/roster';
 import {
-  BUY_COST, cpuTeam, ERA_ROUND, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
+  BUY_COST, cpuTeam, ERA_ROUND, VOD_GOLD, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
   vodApply, vodRefusal, VodRunSchema, VOD_LIVES, VOD_SLOTS, VOD_WINS,
   type BattleResult, type FighterView, type Frame, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun, type VodUnit,
 } from '../sim/vod';
@@ -137,6 +137,9 @@ export class VodScreen {
   };
 
   private themeBtn = themeButton('theme');
+  private tip!: HTMLElement;
+  private tipFor: HTMLElement | null = null;
+  private tipPinned = false;
   private onTheme = () => readPalette();
 
   private keyHandler = (e: KeyboardEvent) => {
@@ -169,7 +172,7 @@ export class VodScreen {
     const shop = h('div', { className: 'vod-shop' });
     const board = h('div', { className: 'vod-board' },
       h('div', { className: 'vod-linewrap' }, classes, line),
-      h('div', { className: 'vod-shopwrap' }, h('span', { className: 'label' }, 'Shop'), shop));
+      h('div', { className: 'vod-shopwrap' }, tipped(h('button', { type: 'button', className: 'label' }, 'Shop'), TIPS.shop), shop));
     const canvas = h('canvas', { className: 'vod-field' });
     canvas.setAttribute('aria-label', 'The battle');
     const result = h('div', { className: 'vod-result', hidden: true });
@@ -177,12 +180,25 @@ export class VodScreen {
     const toast = h('p', { className: 'vod-toast' });
     toast.setAttribute('role', 'status');
     const pop = h('div', { className: 'vod-pop', hidden: true });
+    this.tip = h('p', { className: 'vod-tip', hidden: true });
+    this.tip.setAttribute('role', 'tooltip');
     const foe = h('aside', { className: 'vod-foe', hidden: true });
     const stage = h('div', { className: 'vod-stage' }, board, canvas, foe, result, toast, pop);
     const bar = h('div', { className: 'vod-bar' });
     // Like Super Auto Pets there is no portrait layout: an upright phone is asked to turn.
     const turn = h('div', { className: 'vod-turn' }, h('p', {}, 'Turn your phone sideways to play.'));
-    root.append(top, stage, bar, turn);
+    root.append(top, stage, bar, turn, this.tip);
+    // Notes: tap (or hover with a mouse) anything with data-tip to see what it means.
+    root.addEventListener('click', (e) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+      if (t && !(t === this.tipFor && !this.tip.hidden)) this.showTip(t, true);
+      else this.hideTip();
+    });
+    root.addEventListener('pointerover', (e) => {
+      if (e.pointerType !== 'mouse' || this.tipPinned) return;
+      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
+      if (t) this.showTip(t, false); else this.hideTip();
+    });
     this.els = { top, stage, board, classes, line, shop, canvas, foe, result, toast, pop, bar };
     // Tapping the board away from anything puts down what was picked.
     stage.addEventListener('pointerdown', (e) => {
@@ -435,8 +451,10 @@ export class VodScreen {
   private onUp = (e: PointerEvent) => {
     const p = this.press;
     if (!p || e.pointerId !== p.id) return;
-    const over = p.over;
+    // Where the finger or mouse lets go decides, not only the last move (some moves never arrive).
     const dragged = !!p.ghost;
+    if (p.ghost) p.ghost.hidden = true;
+    const over = (dragged ? document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop]') : null) ?? p.over;
     this.endPress();
     if (dragged) {
       const d = over?.dataset.drop;
@@ -469,6 +487,7 @@ export class VodScreen {
   /* ------------------------------------------------------------ drawing the board */
 
   private draw() {
+    if (this.tipFor && !this.tipFor.isConnected) this.hideTip();
     const run = this.run;
     const { top, stage, board, canvas } = this.els;
     const watching = this.phase !== 'shop' && this.battle;
@@ -482,10 +501,11 @@ export class VodScreen {
     const shown = this.phase === 'battle' ? this.battle!.before : run;
     top.replaceChildren(
       h('button', { type: 'button', className: 'back', textContent: 'Menu', onclick: () => this.onExit() }),
-      h('span', { className: 'round' }, `Round ${watching ? this.battle!.round : run.round}`),
-      stat('lives', 'Lives', `${shown.lives}`, `${shown.lives} of ${VOD_LIVES} lives left`),
-      stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`),
-      stat('gold', 'Gold', `${shown.gold}`, `${shown.gold} gold`),
+      tipped(h('button', { type: 'button', className: 'round' }, `Round ${watching ? this.battle!.round : run.round}`), TIPS.round),
+      tipped(h('button', { type: 'button', className: 'help', textContent: '?' }), TIPS.help, 'How to play'),
+      stat('lives', 'Lives', `${shown.lives}`, `${shown.lives} of ${VOD_LIVES} lives left`, TIPS.lives),
+      stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`, TIPS.wins),
+      stat('gold', 'Gold', `${shown.gold}`, `${shown.gold} gold`, TIPS.gold),
       ...(watching ? [h('span', { className: 'vs' }, `vs ${this.battle!.name}`)] : []),
       this.themeBtn,
     );
@@ -536,7 +556,7 @@ export class VodScreen {
       cell.append(h('span', { className: 'pos' }, i === 0 ? 'Front' : String(i + 1)));
       cells.push(cell);
     }
-    line.replaceChildren(...cells);
+    line.replaceChildren(...cells, tipped(h('button', { type: 'button', className: 'front-tag' }, 'front \u2192'), TIPS.front));
     if (run.team.every((u) => !u) && !moving) {
       line.append(h('p', { className: 'hint' }, 'Drag an emote from the shop onto your line, or tap it and then a spot. The front, on the right, fights first.'));
     }
@@ -545,9 +565,12 @@ export class VodScreen {
     classes.replaceChildren(...CLASSES.map((c) => {
       const n = c.count(run.team);
       const tier = c.tiers.filter((t) => n >= t).length;
-      const el = h('span', { className: `cls${tier ? ' on' : ''}${n ? '' : ' none'}`, title: `${c.name}: ${c.text}` },
-        h('b', {}, c.name), ' ', h('span', { className: 'n' }, `${n}/${c.tiers.find((t) => t > n) ?? c.tiers.at(-1)}`));
-      return el;
+      const next = c.tiers.find((t) => t > n);
+      const el = h('button', { type: 'button', className: `cls${tier ? ' on' : ''}${n ? '' : ' none'}` },
+        h('b', {}, c.name), ' ', h('span', { className: 'n' }, `${n}/${next ?? c.tiers.at(-1)}`));
+      const have = `${n} ${c.name} ${n === 1 ? 'emote' : 'emotes'} in your line`;
+      const goal = next ? `${next} switch on the ${tier ? 'next' : 'first'} bonus.` : 'All bonuses are on.';
+      return tipped(el, `${c.name} class: ${have}; ${goal} ${c.text}`);
     }));
 
     // Shop.
@@ -685,6 +708,28 @@ export class VodScreen {
     if (y < 6) y = Math.min(sr.height - ph - 6, r.bottom - sr.top + 8);
     pop.style.left = `${x}px`;
     pop.style.top = `${Math.max(6, y)}px`;
+  }
+
+  /** A note under (or over) the element, kept on screen. Pinned when tapped, so a hover doesn't take it away. */
+  private showTip(el: HTMLElement, pinned: boolean) {
+    const tip = this.tip;
+    tip.textContent = el.dataset.tip ?? '';
+    tip.hidden = false;
+    this.tipFor = el;
+    this.tipPinned = pinned;
+    const r = el.getBoundingClientRect();
+    const w = tip.offsetWidth;
+    const hh = tip.offsetHeight;
+    const x = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2));
+    const below = r.bottom + 8 + hh < innerHeight;
+    tip.style.left = `${x}px`;
+    tip.style.top = `${below ? r.bottom + 8 : Math.max(6, r.top - hh - 8)}px`;
+  }
+
+  private hideTip() {
+    this.tip.hidden = true;
+    this.tipFor = null;
+    this.tipPinned = false;
   }
 
   private hidePop() {
@@ -1089,7 +1134,7 @@ export class VodScreen {
       }
     }
     // Attack and health under it (they pulse when they change), level and status over it.
-    // Attack on a yellow circle, health on a red heart, both outlined in ink: the board's stickers.
+    // Attack on an orange starburst, health on a red heart, both outlined in ink: the board's stickers.
     const r = Math.max(7, Math.min(14, unitH * 0.2, (this.slotW() - 4) / 4));
     const badge = (bx: number, by: number, text: string, color: string, k: number) => {
       const rr = r * k;
@@ -1099,7 +1144,7 @@ export class VodScreen {
       c.lineJoin = 'round';
       c.beginPath();
       if (color === COLORS.hp) heartPath(c, bx, by, rr * 1.12);
-      else c.arc(bx, by, rr, 0, Math.PI * 2);
+      else burstPath(c, bx, by, rr * 1.18);
       c.fill();
       c.stroke();
       c.fillStyle = COLORS.num;
@@ -1126,11 +1171,30 @@ export class VodScreen {
 
 /* ------------------------------------------------------------ helpers */
 
-function stat(cls: string, label: string, value: string, aria: string) {
-  const el = h('span', { className: `stat ${cls}` }, h('span', { className: 'label' }, label), h('b', {}, value));
-  el.setAttribute('aria-label', aria);
+function stat(cls: string, label: string, value: string, aria: string, tip: string) {
+  const el = h('button', { type: 'button', className: `stat ${cls}` }, h('span', { className: 'label' }, label), h('b', {}, value));
+  el.setAttribute('aria-label', `${aria}. ${tip}`);
+  el.dataset.tip = tip;
   return el;
 }
+
+/** Marks an element as explained by a note on tap or hover. */
+function tipped<T extends HTMLElement>(el: T, tip: string, label?: string) {
+  el.dataset.tip = tip;
+  if (label) el.setAttribute('aria-label', label);
+  return el;
+}
+
+/** Plain-words notes for the parts of the board, shown when you tap or hover them. */
+const TIPS = {
+  round: `Each round you shop, then your line fights someone else's line from the same round. New eras open in the shop on rounds ${ERA_ROUND.join(', ')}.`,
+  lives: `Lose a battle and you lose a life. At 0 the run ends. A draw costs nothing.`,
+  wins: `Win ${VOD_WINS} battles and the run is a highlight.`,
+  gold: `You get ${VOD_GOLD} gold every round, and what you don't spend is gone. An emote or item costs ${BUY_COST}, a roll ${ROLL_COST}. Selling an emote gives back 1 gold per level.`,
+  front: 'The emote on the right fights first, against the enemy front. When it falls, the next one steps up. Drag emotes to change the order.',
+  shop: `Emotes and an item for sale this round. Drag one onto your line to buy it, or onto the same emote to merge. Freeze one to keep it for next round.`,
+  help: `Buy emotes from the shop (${BUY_COST} gold), put them in your line, then End turn to fight. Three copies of an emote make level 2, six make level 3. Tap or hover anything to see what it does.`,
+};
 
 /** Restart a one-shot CSS animation. */
 function replay(el: HTMLElement, cls: string) {
@@ -1387,6 +1451,17 @@ function koMark(c: CanvasRenderingContext2D, x: number, y: number, alpha: number
     c.fillText(`${word} KO!`, 0, -36);
   }
   c.restore();
+}
+
+/** A ten-point starburst around (x, y), r to its tips, as the current path. */
+function burstPath(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  for (let k = 0; k < 20; k++) {
+    const a = -Math.PI / 2 + (k * Math.PI) / 10;
+    const rr = k % 2 ? r * 0.7 : r;
+    if (k === 0) c.moveTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
+    else c.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a));
+  }
+  c.closePath();
 }
 
 /** A heart around (x, y), about 2r wide, as the current path. */

@@ -311,9 +311,10 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
   --frozen: #dff2ff; --frozen-ink: #2a77c0; --hi: #fff3a8; --hi-strong: #ffe27a;
   --go: #9fe39f; --go-hover: #8ad88a; --go-ink: #161616; --focus: #3b6fd8;
   --gold-ink: #b07400; --blue-ink: #2a5fa0; --me-ink: #2b8a3e; --them-ink: #d9342b; --status-ink: #7b3fc0;
-  --atk: #ffcf3d; --hp: #ff6b5e; --coin: #ffcf3d; --coin-poor: #d8d4c4; --num-ink: #161616;
+  --atk: #ff9a3c; --hp: #ff6b5e; --coin: #ffd43b; --coin-rim: #c99400; --coin-poor: #d8d4c4; --num-ink: #161616;
   --look-xmas: #1f8a3a; --look-hw: #c45a00; --look-pride: #8a3fc8;
   --shadow: #0000002e; --sig: #1d3f9a; --tape: #f3e6a0cc; --glow: #ffe14d; --mark: #ffe14d99;
+  --burst: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16.0 1.0 L19.2 6.0 L24.8 3.9 L24.5 9.8 L30.3 11.4 L26.5 16.0 L30.3 20.6 L24.5 22.2 L24.8 28.1 L19.2 26.0 L16.0 31.0 L12.8 26.0 L7.2 28.1 L7.5 22.2 L1.7 20.6 L5.5 16.0 L1.7 11.4 L7.5 9.8 L7.2 3.9 L12.8 6.0Z' fill='%23ff9a3c' stroke='%23161616' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E");
   --heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 30'%3E%3Cpath d='M16 28 C6 20 2 15 2 9.5 C2 5 5.5 2 9.5 2 C12.5 2 14.8 3.8 16 6.2 C17.2 3.8 19.5 2 22.5 2 C26.5 2 30 5 30 9.5 C30 15 26 20 16 28Z' fill='%23ff6b5e' stroke='%23161616' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
   --hand: 'Patrick Hand', 'Segoe Print', 'Comic Sans MS', cursive;
   --num: Rubik, system-ui, sans-serif;
@@ -328,6 +329,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
   --coin-poor: #5a584f;
   --look-xmas: #69db7c; --look-hw: #ffa94d; --look-pride: #d0a2ff;
   --shadow: #00000080; --sig: #8fb0ff; --tape: #a89a5c99; --glow: #8a7417; --mark: #8a741799;
+  --burst: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16.0 1.0 L19.2 6.0 L24.8 3.9 L24.5 9.8 L30.3 11.4 L26.5 16.0 L30.3 20.6 L24.5 22.2 L24.8 28.1 L19.2 26.0 L16.0 31.0 L12.8 26.0 L7.2 28.1 L7.5 22.2 L1.7 20.6 L5.5 16.0 L1.7 11.4 L7.5 9.8 L7.2 3.9 L12.8 6.0Z' fill='%23ff9a3c' stroke='%23e9e7e1' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E");
   --heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 30'%3E%3Cpath d='M16 28 C6 20 2 15 2 9.5 C2 5 5.5 2 9.5 2 C12.5 2 14.8 3.8 16 6.2 C17.2 3.8 19.5 2 22.5 2 C26.5 2 30 5 30 9.5 C30 15 26 20 16 28Z' fill='%23ff6b5e' stroke='%23e9e7e1' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
   color-scheme: dark;
 }
@@ -360,7 +362,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .vod-top .stat, .vod-top .stat.gold { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-family: var(--hand); font-size: 17px; font-weight: 400; line-height: 1; color: var(--soft); }
 .vod-top .stat b { font-family: var(--num); font-weight: 800; font-size: 20px; color: var(--ink); }
 .vod-top .stat.lives b { color: var(--them-ink); }
-.vod-top .stat.gold b { color: var(--num-ink); min-width: 30px; height: 30px; padding: 0 4px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--coin); border: 2.5px solid var(--ink); font-size: 16px; }
+.vod-top .stat.gold b { color: var(--num-ink); min-width: 30px; height: 30px; padding: 0 4px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--coin); border: 2.5px solid var(--ink); box-shadow: inset 0 0 0 2px var(--coin), inset 0 0 0 3.5px var(--coin-rim); font-size: 16px; }
 .vod-top .stat.up b { animation: bump 260ms ease-out; }
 .vod-top .stat.down b { animation: bump 260ms ease-out; }
 .vod-top .vs { margin-left: auto; color: var(--them-ink); font-size: 20px; }
@@ -386,7 +388,22 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .vod-classes .cls.on { background: var(--hi); }
 .vod-classes .cls .n { font-family: var(--num); font-weight: 800; font-size: 14px; }
 .vod-line { position: relative; display: grid; grid-template-columns: repeat(6, var(--col, 100px)); gap: 16px; justify-content: center; }
-.vod-line::after { content: 'front \2192'; position: absolute; right: -6px; top: -26px; color: var(--them-ink); font-size: 20px; transform: rotate(-3deg); pointer-events: none; }
+/* Things that explain themselves on tap: buttons that look like the text they were. */
+.vod .stat, .vod .round, .vod .vod-classes .cls, .vod .vod-shopwrap .label, .vod .front-tag, .vod .help {
+  font-family: var(--hand); background: transparent; border: 0; box-shadow: none; padding: 0; min-height: 0; cursor: help; color: inherit;
+}
+.vod .vod-classes .cls { padding: 0 8px; border: 2px solid var(--ink); background: var(--card); font-size: inherit; }
+.vod .vod-classes .cls.none { border-style: dashed; }
+.vod .vod-classes .cls.on { background: var(--hi); }
+.vod .stat .label, .vod .round, .vod .vod-shopwrap .label, .vod .front-tag { text-decoration: underline dotted color-mix(in srgb, var(--ink) 45%, transparent); text-underline-offset: 4px; }
+.vod .front-tag { position: absolute; right: -6px; top: -28px; color: var(--them-ink); font-size: 20px; transform: rotate(-3deg); }
+.vod .help { width: 30px; height: 30px; border: 2.5px solid var(--ink); border-radius: 50%; background: var(--card); font-family: var(--num); font-weight: 800; font-size: 16px; display: inline-grid; place-items: center; }
+.vod .stat:active, .vod .round:active, .vod .front-tag:active, .vod .vod-shopwrap .label:active { transform: none; }
+.vod-tip {
+  position: fixed; z-index: 60; width: max-content; max-width: min(320px, calc(100vw - 12px)); margin: 0; padding: 8px 12px;
+  background: var(--note); color: var(--ink); font-family: var(--hand); font-size: 17px; line-height: 1.25;
+  box-shadow: 2px 3px 0 var(--shadow); transform: rotate(-0.6deg); pointer-events: none;
+}
 .vod-line .hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-1deg); width: min(90%, 440px); margin: 0; text-align: center; font-size: 19px; color: var(--soft); pointer-events: none; }
 .vod-shopwrap { position: relative; padding: 14px 12px 14px 48px; border-top: 2.5px dashed color-mix(in srgb, var(--ink) 25%, transparent); }
 .vod-shopwrap .label { position: absolute; left: 50px; top: 2px; font-size: 18px; color: var(--soft); }
@@ -422,7 +439,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
   display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 3px; box-sizing: border-box;
   font-family: var(--num); font-size: 17px; font-weight: 800; color: var(--num-ink); line-height: 1;
 }
-.badge.atk { background: var(--atk); border: 2.5px solid var(--ink); border-radius: 50%; }
+.badge.atk { width: 34px; height: 34px; background: var(--burst) center / 100% 100% no-repeat; }
 .badge.hp { width: 33px; height: 31px; padding-bottom: 3px; background: var(--heart) center / 100% 100% no-repeat; }
 .fig .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; line-height: 1.1; }
 .fig .lvl { position: absolute; top: 2px; left: 6px; right: 6px; display: flex; align-items: center; gap: 4px; font-size: 15px; }
@@ -432,7 +449,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .fig .xp i.full { background: var(--ink); }
 .fig .cost {
   position: absolute; top: -12px; left: -10px; min-width: 28px; height: 28px; border-radius: 50%;
-  background: var(--coin); border: 2.5px solid var(--ink); color: var(--num-ink);
+  background: var(--coin); border: 2.5px solid var(--ink); box-shadow: inset 0 0 0 2px var(--coin), inset 0 0 0 3.5px var(--coin-rim); color: var(--num-ink);
   font-family: var(--num); font-weight: 800; font-size: 15px; display: grid; place-items: center; box-sizing: border-box;
 }
 .fig.poor .cost { background: var(--coin-poor); }
@@ -489,7 +506,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 /* Actions along the bottom: Roll, the drop spot for Sell or Freeze, End turn. */
 .vod-bar { display: flex; align-items: center; gap: 12px; min-height: 58px; }
 .vod-bar .big { min-height: 48px; padding: 4px 20px; font-size: 22px; display: inline-flex; align-items: center; gap: 8px; }
-.vod-bar .coin { min-width: 26px; height: 26px; border-radius: 50%; background: var(--coin); border: 2px solid var(--ink); color: var(--num-ink); font-family: var(--num); font-weight: 800; font-size: 14px; display: inline-grid; place-items: center; padding: 0 3px; box-sizing: border-box; }
+.vod-bar .coin { min-width: 26px; height: 26px; border-radius: 50%; background: var(--coin); border: 2px solid var(--ink); box-shadow: inset 0 0 0 2px var(--coin), inset 0 0 0 3.5px var(--coin-rim); color: var(--num-ink); font-family: var(--num); font-weight: 800; font-size: 14px; display: inline-grid; place-items: center; padding: 0 3px; box-sizing: border-box; }
 .vod-bar .zone { min-width: 150px; justify-content: center; }
 .vod-bar .zone.idle { display: inline-block; }
 .vod-bar .zone.sell { background: var(--hi); }
@@ -510,6 +527,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
   .vod-shop { gap: 16px; }
   .fig .name { font-size: 14px; }
   .badge { min-width: 25px; height: 25px; font-size: 14px; }
+  .badge.atk { width: 29px; height: 29px; }
   .badge.hp { width: 28px; height: 26px; }
   .vod-bar { gap: 6px; }
   .vod-bar .big { padding: 4px 12px; font-size: 19px; }
@@ -528,7 +546,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
   .vod-shopwrap .label { display: none; }
   .vod-classes { top: 5px; left: 44px; gap: 6px; font-size: 14px; line-height: 1.15; }
   .vod-classes .cls { border-width: 1.5px; }
-  .vod-line::after { top: -22px; font-size: 17px; }
+  .vod .front-tag { top: -24px; font-size: 17px; }
   .cell .pos { display: none; }
   .cell { min-height: calc(var(--col, 100px) * 1.1); }
   .fig { padding-top: 15px; padding-bottom: 17px; margin-bottom: 12px; }

@@ -65,8 +65,10 @@ sell, Enter end turn, Space skip the battle.
 
 The look is an MS Paint meme on ruled paper (owner's pick of four drafts, 17 Dec):
 marker-outlined cards, a sticky-note shop, words in Patrick Hand. Numbers stay in heavy
-Rubik on solid stickers (attack on a yellow circle, health on a red heart, cost on a
-coin) so they read at a glance.
+Rubik on solid stickers that differ in shape and colour (attack on an orange
+starburst, health on a red heart, gold on a yellow coin with a rim) so they read at a
+glance. Round, lives, wins, gold, the class counts, the shop and "front" are buttons:
+tap (or hover) for a note on what they mean; "?" gives the basics.
 There is a dark version (gel pen on black paper): it follows the device unless the
 player picks light or dark with the button in the menu or the top bar (`aoe.theme`,
 `src/client/theme.ts`; colours are CSS variables that the battle canvas reads too).
