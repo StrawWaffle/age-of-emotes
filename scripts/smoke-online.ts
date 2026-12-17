@@ -20,6 +20,10 @@ const A = client(a, 'A'), B = client(b, 'B');
 await new Promise((r) => setTimeout(r, 500));
 A.send({ t: 'queue' }); B.send({ t: 'queue' });
 await new Promise((r) => setTimeout(r, 500));
+// The game opens on the pause between eras: pick and get ready first.
+A.send({ t: 'cmd', cmd: { t: 'loadout', kinds: [1, 4, 7] } }); A.send({ t: 'cmd', cmd: { t: 'ready' } });
+B.send({ t: 'cmd', cmd: { t: 'ready' } });
+await new Promise((r) => setTimeout(r, 200));
 A.send({ t: 'cmd', cmd: { t: 'train', unit: 0 } });
 A.send({ t: 'cmd', cmd: { t: 'train', unit: 9 } });
 B.send({ t: 'cmd', cmd: { t: 'train', unit: 1 } });

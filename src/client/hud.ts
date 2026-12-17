@@ -106,7 +106,7 @@ export class Hud {
   update(state: GameState) {
     this.state = state;
     const p = state.players[this.me];
-    const key = `${p.age}|${p.look}|${p.slots}|${p.turrets.map((t) => (t ? t.age : '-')).join('')}|${Object.values(p.upgrades).join('')}`;
+    const key = `${p.age}|${p.loadout.join(',')}|${p.look}|${p.slots}|${p.turrets.map((t) => (t ? t.age : '-')).join('')}|${Object.values(p.upgrades).join('')}`;
     if (key !== this.lastKey || !this.refs) { this.build(state); this.lastKey = key; }
     const r = this.refs!;
     r.gold.textContent = `${p.gold}`;
@@ -147,7 +147,7 @@ export class Hud {
     const ageUp = h('button', { type: 'button', className: 'act age-up', title: next ? `Reach the ${next.name} era when the goal is full` : '' },
       h('span', { className: 'key' }, 'R'), h('span', { className: 'big' }, next ? 'Age up' : 'Last era'), h('span', { className: 'sub' }, next ? `${next.name} era` : `${age.name}`));
     ageUp.addEventListener('click', () => this.send({ t: 'ageUp' }));
-    const units = UNITS[p.age]!.map((u, i) => {
+    const units = p.loadout.map((kind) => UNITS[p.age]![kind]!).map((u, i) => {
       const s = emoteStats(u.emote);
       const title = `${u.emote}, ${ROLE_LABEL[u.role].toLowerCase()}: ${ROLE_HELP[u.role]}. ${u.hp} HP, ${u.dmg} damage, reach ${u.range}` + (s.usage ? `. Chat used it ${s.usage.uses.toLocaleString()} times in 2025–26, ${s.usage.users.toLocaleString()} people.` : '');
       const b = h('button', { type: 'button', className: 'act', title },

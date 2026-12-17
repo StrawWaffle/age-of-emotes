@@ -1,4 +1,27 @@
 {
+ "Abathur": {
+  "1": {
+   "file": "66596c571d8e5.png",
+   "w": 82,
+   "h": 30,
+   "frameW": 82,
+   "frames": 1
+  },
+  "2": {
+   "file": "5de17d9f4ff8e.png",
+   "w": 82,
+   "h": 30,
+   "frameW": 82,
+   "frames": 1
+  },
+  "3": {
+   "file": "5d9bed67e4bd9.png",
+   "w": 53,
+   "h": 30,
+   "frameW": 53,
+   "frames": 1
+  }
+ },
  "AngelThump": {
   "1": {
    "file": "5c2bbb9fa8ab2.png",
@@ -50,6 +73,29 @@
    "h": 26,
    "frameW": 29,
    "frames": 1
+  }
+ },
+ "BINGQILIN": {
+  "1": {
+   "file": "691926a52c4e6.avif",
+   "w": 6390,
+   "h": 32,
+   "frameW": 32,
+   "frames": 200
+  },
+  "2": {
+   "file": "61b4e2366fee4.png",
+   "w": 2880,
+   "h": 32,
+   "frameW": 32,
+   "frames": 90
+  },
+  "3": {
+   "file": "651cee64e2d59.png",
+   "w": 2880,
+   "h": 32,
+   "frameW": 32,
+   "frames": 90
   }
  },
  "BOOMER": {
@@ -174,6 +220,29 @@
    "frames": 1
   }
  },
+ "GameOfThrows": {
+  "1": {
+   "file": "5c2bbc9fe6f55.png",
+   "w": 79,
+   "h": 30,
+   "frameW": 79,
+   "frames": 1
+  },
+  "2": {
+   "file": "5de1847201792.png",
+   "w": 79,
+   "h": 30,
+   "frameW": 79,
+   "frames": 1
+  },
+  "3": {
+   "file": "5f77e837dbf66.png",
+   "w": 2528,
+   "h": 30,
+   "frameW": 79,
+   "frames": 32
+  }
+ },
  "GIGACHAD": {
   "1": {
    "file": "624bb3cf81ae1.png",
@@ -202,6 +271,29 @@
    "h": 32,
    "frameW": 32,
    "frames": 1
+  }
+ },
+ "GODSTINY": {
+  "1": {
+   "file": "5c2bbca645afb.png",
+   "w": 23,
+   "h": 32,
+   "frameW": 23,
+   "frames": 1
+  },
+  "2": {
+   "file": "5de17f76088e7.png",
+   "w": 23,
+   "h": 32,
+   "frameW": 23,
+   "frames": 1
+  },
+  "3": {
+   "file": "61579e27c1220.png",
+   "w": 1664,
+   "h": 35,
+   "frameW": 52,
+   "frames": 32
   }
  },
  "GRUG": {
@@ -308,6 +400,29 @@
    "h": 30,
    "frameW": 51,
    "frames": 31
+  }
+ },
+ "MMMM": {
+  "1": {
+   "file": "69712a13c9aed.png",
+   "w": 56,
+   "h": 28,
+   "frameW": 28,
+   "frames": 2
+  },
+  "2": {
+   "file": "6b1604843094d.png",
+   "w": 384,
+   "h": 32,
+   "frameW": 48,
+   "frames": 8
+  },
+  "3": {
+   "file": "6156d74a61d0f.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
   }
  },
  "monkaS": {
@@ -600,6 +715,52 @@
    "frames": 1
   }
  },
+ "RapThis": {
+  "1": {
+   "file": "66937d4109172.png",
+   "w": 28,
+   "h": 28,
+   "frameW": 28,
+   "frames": 1
+  },
+  "3": {
+   "file": "66fb8f5caf707.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "4": {
+   "file": "6672a4bf7759b.gif",
+   "w": 28,
+   "h": 28,
+   "frameW": 28,
+   "frames": 1
+  }
+ },
+ "RaveDoge": {
+  "1": {
+   "file": "691ca3249d701.avif",
+   "w": 2700,
+   "h": 34,
+   "frameW": 50,
+   "frames": 54
+  },
+  "2": {
+   "file": "61a809939f9a0.png",
+   "w": 1350,
+   "h": 34,
+   "frameW": 50,
+   "frames": 27
+  },
+  "3": {
+   "file": "6527c72c12be4.png",
+   "w": 2340,
+   "h": 38,
+   "frameW": 45,
+   "frames": 52
+  }
+ },
  "Shrugstiny": {
   "1": {
    "file": "6918bfcae77cf.png",
@@ -653,6 +814,45 @@
    "frames": 1
   }
  },
+ "SMASHit": {
+  "1": {
+   "file": "604fa4fa5ca3d.png",
+   "w": 2856,
+   "h": 29,
+   "frameW": 42,
+   "frames": 68
+  },
+  "3": {
+   "file": "6160e4bfdc221.png",
+   "w": 2856,
+   "h": 29,
+   "frameW": 42,
+   "frames": 68
+  }
+ },
+ "SWEATSTINY": {
+  "1": {
+   "file": "66b43be52b983.png",
+   "w": 51,
+   "h": 32,
+   "frameW": 51,
+   "frames": 1
+  },
+  "2": {
+   "file": "5de182e3b4e7d.png",
+   "w": 32,
+   "h": 30,
+   "frameW": 32,
+   "frames": 1
+  },
+  "3": {
+   "file": "5d9f621e449b2.png",
+   "w": 34,
+   "h": 30,
+   "frameW": 34,
+   "frames": 1
+  }
+ },
  "YEE": {
   "1": {
    "file": "5c2bbe330b357.png",
@@ -673,6 +873,29 @@
    "w": 56,
    "h": 32,
    "frameW": 56,
+   "frames": 1
+  }
+ },
+ "NAHH": {
+  "1": {
+   "file": "653c2d4502fcb.png",
+   "w": 19,
+   "h": 32,
+   "frameW": 19,
+   "frames": 1
+  },
+  "2": {
+   "file": "656f9d313bd2f.png",
+   "w": 60,
+   "h": 32,
+   "frameW": 60,
+   "frames": 1
+  },
+  "3": {
+   "file": "651955aaea656.png",
+   "w": 24,
+   "h": 32,
+   "frameW": 24,
    "frames": 1
   }
  },
@@ -722,6 +945,70 @@
    "frames": 1
   }
  },
+ "CINEMA": {
+  "1": {
+   "file": "672494bab9694.png",
+   "w": 75,
+   "h": 32,
+   "frameW": 75,
+   "frames": 1
+  },
+  "3": {
+   "file": "66fb8c17404e7.png",
+   "w": 70,
+   "h": 35,
+   "frameW": 70,
+   "frames": 1
+  }
+ },
+ "CORNPOP": {
+  "1": {
+   "file": "667e121207a78.png",
+   "w": 33,
+   "h": 31,
+   "frameW": 33,
+   "frames": 1
+  }
+ },
+ "FISHIES": {
+  "1": {
+   "file": "660a76abae9df.gif",
+   "w": 64,
+   "h": 32,
+   "frameW": 64,
+   "frames": 1
+  },
+  "2": {
+   "file": "674bf348189e3.png",
+   "w": 64,
+   "h": 32,
+   "frameW": 64,
+   "frames": 1
+  }
+ },
+ "GAGAGA": {
+  "1": {
+   "file": "660a7b2d12665.png",
+   "w": 33,
+   "h": 32,
+   "frameW": 33,
+   "frames": 1
+  },
+  "2": {
+   "file": "692dacfe9c571.png",
+   "w": 29,
+   "h": 32,
+   "frameW": 29,
+   "frames": 1
+  },
+  "3": {
+   "file": "68cc66dcada78.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  }
+ },
  "LETHIMCOOK": {
   "1": {
    "file": "673dd146aa79c.png",
@@ -752,6 +1039,29 @@
    "h": 32,
    "frameW": 32,
    "frames": 1
+  }
+ },
+ "NAILS": {
+  "1": {
+   "file": "65922f4173450.png",
+   "w": 5152,
+   "h": 32,
+   "frameW": 32,
+   "frames": 161
+  },
+  "2": {
+   "file": "65698123f2f7c.png",
+   "w": 5152,
+   "h": 32,
+   "frameW": 32,
+   "frames": 161
+  },
+  "3": {
+   "file": "6519133039030.png",
+   "w": 5152,
+   "h": 32,
+   "frameW": 32,
+   "frames": 161
   }
  },
  "RIPBOZO": {
@@ -797,6 +1107,29 @@
    "w": 35,
    "h": 30,
    "frameW": 35,
+   "frames": 1
+  }
+ },
+ "temmieDank": {
+  "1": {
+   "file": "6611326d5a5a4.png",
+   "w": 30,
+   "h": 30,
+   "frameW": 30,
+   "frames": 1
+  },
+  "2": {
+   "file": "674bec114e53b.png",
+   "w": 34,
+   "h": 34,
+   "frameW": 34,
+   "frames": 1
+  },
+  "3": {
+   "file": "66fba9e5bf5c5.png",
+   "w": 42,
+   "h": 38,
+   "frameW": 42,
    "frames": 1
   }
  },
@@ -853,6 +1186,29 @@
    "frames": 1
   }
  },
+ "Cooked": {
+  "1": {
+   "file": "68486741d675f.png",
+   "w": 47,
+   "h": 32,
+   "frameW": 47,
+   "frames": 1
+  },
+  "2": {
+   "file": "6905945d426e2.gif",
+   "w": 57,
+   "h": 32,
+   "frameW": 57,
+   "frames": 1
+  },
+  "3": {
+   "file": "68dc80c9b5156.png",
+   "w": 57,
+   "h": 32,
+   "frameW": 57,
+   "frames": 1
+  }
+ },
  "glorp": {
   "1": {
    "file": "691a4c80becd1.png",
@@ -899,6 +1255,54 @@
    "frames": 1
   }
  },
+ "Skip": {
+  "1": {
+   "file": "69c09e738a64d.gif",
+   "w": 37,
+   "h": 32,
+   "frameW": 37,
+   "frames": 1
+  }
+ },
+ "SNIFFA": {
+  "1": {
+   "file": "68a0c94e9e7fe.gif",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "2": {
+   "file": "6b0e5fece7387.gif",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "3": {
+   "file": "68cc6644371b1.gif",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  }
+ },
+ "GLIZZY": {
+  "1": {
+   "file": "68da0dbb15152.gif",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "3": {
+   "file": "68dca75e55449.gif",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  }
+ },
  "BLICKY": {
   "1": {
    "file": "68e82c9f95436.png",
@@ -928,6 +1332,36 @@
    "w": 67,
    "h": 30,
    "frameW": 67,
+   "frames": 1
+  }
+ },
+ "omgBruh": {
+  "1": {
+   "file": "6a44adee34eae.gif",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "2": {
+   "file": "6b0e5563cc0ad.gif",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "3": {
+   "file": "6ac06456a91c2.gif",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "4": {
+   "file": "6a1d0d791a8cf.gif",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
    "frames": 1
   }
  },
@@ -978,6 +1412,29 @@
   },
   "3": {
    "file": "66fb78e1f0129.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  }
+ },
+ "wcat": {
+  "1": {
+   "file": "6a269b07ba1db.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "2": {
+   "file": "6b0e5390ee69f.png",
+   "w": 32,
+   "h": 32,
+   "frameW": 32,
+   "frames": 1
+  },
+  "3": {
+   "file": "6abf4ff78bcd7.png",
    "w": 32,
    "h": 32,
    "frameW": 32,

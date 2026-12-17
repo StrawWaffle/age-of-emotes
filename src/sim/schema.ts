@@ -8,7 +8,12 @@ export const HOLIDAY_THEME: Record<Holiday, 2 | 3 | 4> = { christmas: 2, hallowe
 
 /** Everything a player (human, CPU or remote) can do. The server parses these from the wire. */
 export const CommandSchema = z.discriminatedUnion('t', [
+  /** Train the emote in loadout slot `unit`. */
   z.object({ t: z.literal('train'), unit: z.number().int().min(0).max(2) }),
+  /** During the pause between eras: the era's emotes to bring, by kind, in slot order. */
+  z.object({ t: z.literal('loadout'), kinds: z.array(z.number().int().min(0).max(31)).length(3) }),
+  /** During the pause between eras: done picking. */
+  z.object({ t: z.literal('ready') }),
   z.object({ t: z.literal('cancel') }),
   z.object({ t: z.literal('ageUp') }),
   z.object({ t: z.literal('turret'), slot: z.number().int().min(0).max(2) }),
@@ -25,7 +30,7 @@ export type Unit = {
   id: number;
   owner: PlayerIndex;
   age: number;
-  /** 0 melee, 1 ranged, 2 heavy: index into the age's units. */
+  /** Index into the age's units (roster poolList order). */
   kind: number;
   x: number;
   hp: number;
@@ -43,6 +48,8 @@ export type Player = {
   age: number;
   baseHp: number;
   baseMaxHp: number;
+  /** The current age's emotes this player trains, as kinds, by slot (keys 1 2 3). */
+  loadout: number[];
   /** Queued unit kinds of the current age, front first, with ages so an age-up mid-queue is fine. */
   queue: { age: number; kind: number }[];
   trainLeft: number;
@@ -73,6 +80,15 @@ export type GameState = {
   units: Unit[];
   winner: PlayerIndex | null;
   fx: Fx[];
+  /**
+   * The pause between eras, or null while the game runs. It opens at the start and at
+   * every age-up, for both players: the one who aged up picks the new era's loadout,
+   * the other may rework theirs. It ends when both are ready or time runs out. The
+   * game clock (tick) stands still meanwhile.
+   */
+  draft: { left: number; waiting: PlayerIndex[]; cause: PlayerIndex | null } | null;
+  /** How long a pause between eras may last, in ticks. */
+  draftTicks: number;
 };
 
 // Wire protocol between the browser and the game server.

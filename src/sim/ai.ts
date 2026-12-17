@@ -1,6 +1,6 @@
-import { BASE_FRONT, HOLIDAYS, SLOT_COST, TURRETS, UNITS } from './roster';
+import { BASE_FRONT, HOLIDAYS, ROLES, SLOT_COST, TURRETS, UNITS, type Role } from './roster';
 import type { Command, GameState, PlayerIndex } from './schema';
-import { refusal } from './sim';
+import { refusal, unitDef } from './sim';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 
@@ -32,8 +32,18 @@ export function createCpu(who: PlayerIndex, difficulty: Difficulty, seed = 1) {
   const offset = Math.floor(r() * prof.every);
 
   return function think(state: GameState): Command[] {
-    if ((state.tick + offset) % prof.every !== 0) return [];
     const me = state.players[who];
+    // Between eras: one emote of each role, picked at random, then ready.
+    if (state.draft) {
+      if (!state.draft.waiting.includes(who)) return [];
+      const units = UNITS[me.age]!;
+      const kinds = ROLES.map((role) => {
+        const of = units.map((u, k) => ({ u, k })).filter((x) => x.u.role === role);
+        return of[Math.floor(r() * of.length)]!.k;
+      });
+      return [{ t: 'loadout', kinds }, { t: 'ready' }];
+    }
+    if ((state.tick + offset) % prof.every !== 0) return [];
     const out: Command[] = [];
     const ok = (c: Command) => {
       if (!refusal(state, who, c)) { out.push(c); return true; }
@@ -50,22 +60,30 @@ export function createCpu(who: PlayerIndex, difficulty: Difficulty, seed = 1) {
 
     // Keep the queue topped up. Under pressure: anything affordable. Otherwise a mix.
     // Rich CPUs queue more rather than sit on gold.
-    const queueGoal = me.gold > UNITS[me.age]![2]!.cost * 3 ? 5 : prof.queue;
+    // The loadout's slots by role (a person's loadout may lack a role; then the nearest).
+    const slots = me.loadout.map((kind) => UNITS[me.age]![kind]!);
+    const slotOf = (role: Role) => {
+      const i = slots.findIndex((u) => u.role === role);
+      return i >= 0 ? i : 0;
+    };
+    const dearest = Math.max(...slots.map((u) => u.cost));
+    const queueGoal = me.gold > dearest * 3 ? 5 : prof.queue;
     if (me.queue.length < queueGoal) {
-      const units = UNITS[me.age]!;
-      const front = state.units.filter((u) => u.owner === who && u.kind !== 1).length;
-      const ranged = state.units.filter((u) => u.owner === who && u.kind === 1).length;
-      let pick = 0;
+      const role = (u: { age: number; kind: number }) => unitDef(u).role;
+      const front = state.units.filter((u) => u.owner === who && role(u) !== 'ranged').length;
+      const ranged = state.units.filter((u) => u.owner === who && role(u) === 'ranged').length;
+      let pick = slotOf('melee');
       const roll = r();
-      if (me.gold >= units[2]!.cost * 1.4 && roll < 0.35) pick = 2;
-      else if (ranged < front && roll < 0.75) pick = 1;
-      const affordable = me.gold >= units[pick]!.cost;
-      if (!affordable && threat > mine) pick = 0;
+      const heavy = slotOf('heavy');
+      if (me.gold >= slots[heavy]!.cost * 1.4 && roll < 0.35) pick = heavy;
+      else if (ranged < front && roll < 0.75) pick = slotOf('ranged');
+      const affordable = me.gold >= slots[pick]!.cost;
+      if (!affordable && threat > mine) pick = slotOf('melee');
       ok({ t: 'train', unit: pick });
     }
 
     // Spare gold beyond a reserve goes into turrets, slots and holiday upgrades.
-    const reserve = UNITS[me.age]![2]!.cost * prof.reserve * 4;
+    const reserve = dearest * prof.reserve * 4;
     const spare = me.gold - reserve;
     const turret = TURRETS[me.age]!;
     for (let s = 0; s < me.slots; s++) {

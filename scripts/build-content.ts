@@ -31,7 +31,7 @@ const cssVersions = index.files['emotes/emotes.css'] ?? [];
 // The emote names the game uses, read straight from the roster source so there is one list.
 const rosterSrc = readFileSync(join(root, 'src/sim/roster.ts'), 'utf8');
 const names = new Set<string>();
-for (const m of rosterSrc.matchAll(/(?:units: \[([^\]]+)\]|turret: '([^']+)'|special: '([^']+)')/g)) {
+for (const m of rosterSrc.matchAll(/(?:(?:melee|ranged|heavy): \[([^\]]+)\]|turret: '([^']+)'|special: '([^']+)')/g)) {
   if (m[1]) for (const n of m[1].matchAll(/'([^']+)'/g)) names.add(n[1]!);
   if (m[2]) names.add(m[2]);
   if (m[3]) names.add(m[3]);

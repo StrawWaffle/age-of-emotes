@@ -8,10 +8,18 @@ import usage from './usage.generated.json';
  */
 export type Role = 'melee' | 'ranged' | 'heavy';
 
+/**
+ * The emotes an era offers. Between eras each player picks LOADOUT_SIZE of them to
+ * train; the first of each role is the default loadout. All are "neither" in the
+ * yee/pepe sort except the original roster's COPIUM and Stare (turrets), which the
+ * team packs will sort out.
+ */
+export type Pool = { melee: string[]; ranged: string[]; heavy: string[] };
+
 type AgeDef = {
   name: string;
   era: string;
-  units: [string, string, string];
+  pool: Pool;
   turret: string;
   special: string;
   /** XP needed to reach the next age; null for the last. */
@@ -20,11 +28,42 @@ type AgeDef = {
 };
 
 export const AGES: AgeDef[] = [
-  { name: 'Ancient', era: 'before 2020', units: ['GRUG', 'Klappa', 'BOOMER'], turret: 'OverRustle', special: 'AngelThump', xpToNext: 4000, baseHp: 1500 },
-  { name: 'Igor', era: '2020 to 2023', units: ['ApeHands', 'DCOLON', 'GIGACHAD'], turret: 'COPIUM', special: 'MALARKEY', xpToNext: 20000, baseHp: 3000 },
-  { name: 'cyver', era: '2023 to 2025', units: ['BONK', 'monkaGun', 'LETHIMCOOK'], turret: 'Stare', special: 'RIPBOZO', xpToNext: 80000, baseHp: 6000 },
-  { name: 'PRSEK', era: '2025 on', units: ['SCHIZO', 'BLICKY', 'JARVIS'], turret: 'glorp', special: 'ALARMA', xpToNext: null, baseHp: 12000 },
+  {
+    name: 'Ancient', era: 'before 2020',
+    pool: { melee: ['GRUG', 'DuckerZ', 'SWEATSTINY'], ranged: ['Klappa', 'GameOfThrows', 'Abathur'], heavy: ['BOOMER', 'OMEGALUL', 'GODSTINY'] },
+    turret: 'OverRustle', special: 'AngelThump', xpToNext: 4000, baseHp: 1500,
+  },
+  {
+    name: 'Igor', era: '2020 to 2023',
+    pool: { melee: ['ApeHands', 'NAHH', 'SMASHit'], ranged: ['DCOLON', 'RapThis', 'RaveDoge'], heavy: ['GIGACHAD', 'MMMM', 'BINGQILIN'] },
+    turret: 'COPIUM', special: 'MALARKEY', xpToNext: 20000, baseHp: 3000,
+  },
+  {
+    name: 'cyver', era: '2023 to 2025',
+    pool: { melee: ['BONK', 'NAILS', 'GAGAGA'], ranged: ['monkaGun', 'CINEMA', 'FISHIES'], heavy: ['LETHIMCOOK', 'CORNPOP', 'temmieDank'] },
+    turret: 'Stare', special: 'RIPBOZO', xpToNext: 80000, baseHp: 6000,
+  },
+  {
+    name: 'PRSEK', era: '2025 on',
+    pool: { melee: ['SCHIZO', 'SNIFFA', 'omgBruh'], ranged: ['BLICKY', 'GLIZZY', 'Skip'], heavy: ['JARVIS', 'Cooked', 'wcat'] },
+    turret: 'glorp', special: 'ALARMA', xpToNext: null, baseHp: 12000,
+  },
 ];
+
+/** How many of an era's emotes a player brings into it. */
+export const LOADOUT_SIZE = 3;
+
+/** An era's emotes in kind order: its melee, then ranged, then heavy. */
+export function poolList(age: number): { emote: string; role: Role }[] {
+  const p = AGES[age]!.pool;
+  return ROLES.flatMap((role) => p[role].map((emote) => ({ emote, role })));
+}
+
+/** One of each role: the first melee, ranged and heavy. */
+export function defaultLoadout(age: number): number[] {
+  const list = poolList(age);
+  return ROLES.map((role) => list.findIndex((u) => u.role === role));
+}
 
 export const ROLES: Role[] = ['melee', 'ranged', 'heavy'];
 
@@ -91,10 +130,8 @@ export type UnitDef = {
   bounty: number;
 };
 
-function makeUnit(age: number, kind: number): UnitDef {
-  const role = ROLES[kind]!;
+function makeUnit(age: number, emote: string, role: Role): UnitDef {
   const base = ROLE_BASE[role];
-  const emote = AGES[age]!.units[kind]!;
   const s = emoteStats(emote);
   const p = AGE_POWER[age]! / 100;
   const cost = Math.round(base.cost * p * s.costMul);
@@ -115,7 +152,8 @@ function makeUnit(age: number, kind: number): UnitDef {
   };
 }
 
-export const UNITS: UnitDef[][] = AGES.map((_, age) => [0, 1, 2].map((k) => makeUnit(age, k)));
+/** Every era's units, indexed by kind (poolList order). */
+export const UNITS: UnitDef[][] = AGES.map((_, age) => poolList(age).map((u) => makeUnit(age, u.emote, u.role)));
 
 export type TurretDef = { emote: string; age: number; cost: number; dmg: number; cd: number; range: number };
 
@@ -158,6 +196,9 @@ export const MAX_QUEUE = 5;
 /** Free gold every this many ticks, so a stalled game still moves. */
 export const TRICKLE_EVERY = 15;
 export const TICK_HZ = 30;
+/** How long the pause between eras lasts at most, online. CPU games give more time. */
+export const DRAFT_TICKS_ONLINE = TICK_HZ * 25;
+export const DRAFT_TICKS_LOCAL = TICK_HZ * 90;
 /**
  * Overtime: from this tick on, every unit hits a bit harder each minute, so two equal
  * sides can't hold a line forever.

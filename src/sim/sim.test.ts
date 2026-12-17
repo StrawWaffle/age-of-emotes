@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createCpu } from './ai';
-import { LANE, UNITS } from './roster';
-import { CommandSchema } from './schema';
-import { newGame, step } from './sim';
+import { LANE, UNITS, defaultLoadout } from './roster';
+import { CommandSchema, type GameState } from './schema';
+import { newGame, refusal, step } from './sim';
 
 function play(seed: number, maxTicks = 30 * 60 * 25) {
   const s = newGame();
@@ -46,7 +46,59 @@ describe('sim', () => {
 
   it('charges for units', () => {
     const s = newGame();
+    step(s, [{ who: 0, cmd: { t: 'ready' } }, { who: 1, cmd: { t: 'ready' } }]);
     step(s, [{ who: 0, cmd: { t: 'train', unit: 0 } }]);
     expect(s.players[0].gold).toBe(175 - UNITS[0]![0]!.cost);
+  });
+});
+
+describe('the pause between eras', () => {
+  const readyBoth = (s: GameState) => step(s, [{ who: 0, cmd: { t: 'ready' } }, { who: 1, cmd: { t: 'ready' } }]);
+
+  it('opens the game, holds the clock, and ends when both are ready', () => {
+    const s = newGame();
+    expect(s.draft?.waiting).toEqual([0, 1]);
+    expect(refusal(s, 0, { t: 'train', unit: 0 })).toBe('Paused between eras.');
+    step(s, [{ who: 0, cmd: { t: 'ready' } }]);
+    step(s);
+    expect(s.tick).toBe(0);
+    expect(s.draft?.waiting).toEqual([1]);
+    step(s, [{ who: 1, cmd: { t: 'ready' } }]);
+    expect(s.draft).toBeNull();
+    expect(refusal(s, 0, { t: 'loadout', kinds: [0, 1, 2] })).toBe('Loadouts are picked between eras.');
+  });
+
+  it('ends on its own when time runs out', () => {
+    const s = newGame({ draftTicks: 10 });
+    for (let i = 0; i < 10; i++) step(s);
+    expect(s.draft).toBeNull();
+  });
+
+  it('trains from the loadout', () => {
+    const s = newGame();
+    const heavy = UNITS[0]!.findIndex((u, k) => u.role === 'heavy' && k !== defaultLoadout(0)[2]);
+    step(s, [{ who: 0, cmd: { t: 'loadout', kinds: [heavy, 0, 3] } }]);
+    readyBoth(s);
+    s.players[0].gold = 1000;
+    step(s, [{ who: 0, cmd: { t: 'train', unit: 0 } }]);
+    expect(s.players[0].queue[0]).toEqual({ age: 0, kind: heavy });
+  });
+
+  it('checks loadouts', () => {
+    const s = newGame();
+    expect(refusal(s, 0, { t: 'loadout', kinds: [0, 0, 1] })).toBe('Pick different emotes.');
+    expect(refusal(s, 0, { t: 'loadout', kinds: [0, 1, 30] })).toBe('Not emotes of this era.');
+    step(s, [{ who: 0, cmd: { t: 'ready' } }]);
+    expect(refusal(s, 0, { t: 'loadout', kinds: [0, 1, 2] })).toBe('Already ready.');
+  });
+
+  it('opens again for both when either ages up', () => {
+    const s = newGame();
+    readyBoth(s);
+    s.players[1].xp = 999999;
+    step(s, [{ who: 1, cmd: { t: 'ageUp' } }]);
+    expect(s.draft).toEqual({ left: s.draftTicks, waiting: [0, 1], cause: 1 });
+    expect(s.players[1].loadout).toEqual(defaultLoadout(1));
+    expect(s.players[0].age).toBe(0);
   });
 });

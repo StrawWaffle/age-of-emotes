@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import { TICK_HZ } from '../src/sim/roster';
+import { DRAFT_TICKS_ONLINE, TICK_HZ } from '../src/sim/roster';
 import { ClientMessageSchema, type Command, type DggTeam, type Fx, type PlayerIndex, type PublicUser, type ServerMessage } from '../src/sim/schema';
 import { newGame, step } from '../src/sim/sim';
 import type { Db } from './db';
@@ -21,11 +21,16 @@ function send(ws: WebSocket | null | undefined, m: ServerMessage) {
 }
 
 class Room {
-  readonly state = newGame();
+  readonly state = newGame({ draftTicks: DRAFT_TICKS_ONLINE });
   private inputs: { who: PlayerIndex; cmd: Command }[] = [];
   private fx: Fx[] = [];
   private timer: NodeJS.Timeout;
   private started = Date.now();
+  /**
+   * Steps taken. Paced off this rather than state.tick, which stands still during the
+   * pause between eras.
+   */
+  private steps = 0;
   private budget: [number, number] = [CMDS_PER_SEC, CMDS_PER_SEC];
   private dropTimers: [NodeJS.Timeout | null, NodeJS.Timeout | null] = [null, null];
   private lastTaunt: [number, number] = [0, 0];
@@ -41,14 +46,15 @@ class Room {
   private catchUp() {
     const due = Math.floor(((Date.now() - this.started) / 1000) * TICK_HZ);
     let n = 0;
-    while (this.state.tick < due && n++ < 10 && !this.ended) this.tick();
+    while (this.steps < due && n++ < 10 && !this.ended) this.tick();
   }
 
   private tick() {
-    if (this.state.tick % TICK_HZ === 0) this.budget = [CMDS_PER_SEC, CMDS_PER_SEC];
+    if (this.steps % TICK_HZ === 0) this.budget = [CMDS_PER_SEC, CMDS_PER_SEC];
+    this.steps += 1;
     step(this.state, this.inputs.splice(0));
     this.fx.push(...this.state.fx);
-    if (this.state.tick % SEND_EVERY === 0 || this.state.winner !== null) {
+    if (this.steps % SEND_EVERY === 0 || this.state.winner !== null) {
       const msg: ServerMessage = { t: 'state', state: { ...this.state, fx: this.fx } };
       const json = JSON.stringify(msg);
       for (const p of this.players) if (p.ws.readyState === p.ws.OPEN) p.ws.send(json);

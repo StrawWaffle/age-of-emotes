@@ -29,6 +29,14 @@ export const SHOTS: Record<string, ShotLook> = {
   DCOLON: { kind: 'throw', emote: 'Cabge', size: 22, spin: true },
   monkaGun: { kind: 'bullet', color: '#f2d36b' },
   BLICKY: { kind: 'bullet', color: '#f2d36b' },
+  GameOfThrows: { kind: 'throw', emote: 'team', size: 22, spin: true },
+  Abathur: { kind: 'beam', color: '#9bd24a' },                          // zerg spit
+  RapThis: { kind: 'bullet', color: '#f0d36b' },
+  RaveDoge: { kind: 'beam', color: '#ff5fd2' },                         // rave laser
+  CINEMA: { kind: 'beam', color: '#fff3c0' },                           // the projector
+  FISHIES: { kind: 'throw', emote: 'FISHIES', size: 18, spin: true },
+  GLIZZY: { kind: 'throw', emote: 'GLIZZY', size: 20, spin: true },
+  Skip: { kind: 'bullet', color: '#7fc8f8' },
   // Turrets.
   OverRustle: { kind: 'throw', emote: 'NoTears', size: 24, spin: false }, // BasedGod OverRustle NoTears
   COPIUM: { kind: 'throw', emote: 'Sippy', size: 22, spin: true },

@@ -1,5 +1,5 @@
 import {
-  AGES, BASE_FRONT, CRUMBLE_AT, CRUMBLE_EVERY, HOLIDAYS, LANE, MAX_QUEUE, OVERTIME_AT, OVERTIME_STEP_PCT, TICK_HZ, SLOT_COST, SPECIALS, START_GOLD, TRICKLE_EVERY, TURRETS, UNITS,
+  AGES, BASE_FRONT, DRAFT_TICKS_LOCAL, LOADOUT_SIZE, defaultLoadout, CRUMBLE_AT, CRUMBLE_EVERY, HOLIDAYS, LANE, MAX_QUEUE, OVERTIME_AT, OVERTIME_STEP_PCT, TICK_HZ, SLOT_COST, SPECIALS, START_GOLD, TRICKLE_EVERY, TURRETS, UNITS,
   type UnitDef,
 } from './roster';
 import type { Command, GameState, Player, PlayerIndex, Unit } from './schema';
@@ -16,6 +16,7 @@ function newPlayer(): Player {
     age: 0,
     baseHp: AGES[0]!.baseHp,
     baseMaxHp: AGES[0]!.baseHp,
+    loadout: defaultLoadout(0),
     queue: [],
     trainLeft: 0,
     turrets: [null, null, null],
@@ -29,8 +30,13 @@ function newPlayer(): Player {
   };
 }
 
-export function newGame(): GameState {
-  return { tick: 0, nextId: 1, players: [newPlayer(), newPlayer()], units: [], winner: null, fx: [] };
+/** A new game, opening on the pause to pick the first era's loadouts. */
+export function newGame(opts: { draftTicks?: number } = {}): GameState {
+  const draftTicks = opts.draftTicks ?? DRAFT_TICKS_LOCAL;
+  return {
+    tick: 0, nextId: 1, players: [newPlayer(), newPlayer()], units: [], winner: null, fx: [],
+    draft: { left: draftTicks, waiting: [0, 1], cause: null }, draftTicks,
+  };
 }
 
 export const dirOf = (p: PlayerIndex) => (p === 0 ? 1 : -1);
@@ -59,9 +65,20 @@ export type Refusal = string;
 export function refusal(state: GameState, who: PlayerIndex, cmd: Command): Refusal | null {
   const p = state.players[who];
   if (state.winner !== null) return 'The game is over.';
+  const pausable = cmd.t === 'loadout' || cmd.t === 'ready';
+  if (state.draft && !pausable) return 'Paused between eras.';
+  if (!state.draft && pausable) return 'Loadouts are picked between eras.';
   switch (cmd.t) {
+    case 'loadout': {
+      const n = UNITS[p.age]!.length;
+      if (cmd.kinds.length !== LOADOUT_SIZE || cmd.kinds.some((k) => k < 0 || k >= n)) return 'Not emotes of this era.';
+      if (new Set(cmd.kinds).size !== cmd.kinds.length) return 'Pick different emotes.';
+      return state.draft!.waiting.includes(who) ? null : 'Already ready.';
+    }
+    case 'ready':
+      return state.draft!.waiting.includes(who) ? null : 'Already ready.';
     case 'train': {
-      const def = UNITS[p.age]![cmd.unit]!;
+      const def = UNITS[p.age]![p.loadout[cmd.unit]!]!;
       if (p.queue.length >= MAX_QUEUE) return 'The queue is full.';
       if (p.gold < def.cost) return `${def.emote} costs ${def.cost} gold.`;
       return null;
@@ -107,11 +124,18 @@ export function apply(state: GameState, who: PlayerIndex, cmd: Command): Refusal
   const p = state.players[who];
   const spend = (n: number) => { p.gold -= n; p.stats.spent += n; };
   switch (cmd.t) {
+    case 'loadout':
+      p.loadout = [...cmd.kinds];
+      break;
+    case 'ready':
+      state.draft!.waiting = state.draft!.waiting.filter((w) => w !== who);
+      break;
     case 'train': {
-      const def = UNITS[p.age]![cmd.unit]!;
+      const kind = p.loadout[cmd.unit]!;
+      const def = UNITS[p.age]![kind]!;
       spend(def.cost);
       if (p.queue.length === 0) p.trainLeft = def.train;
-      p.queue.push({ age: p.age, kind: cmd.unit });
+      p.queue.push({ age: p.age, kind });
       break;
     }
     case 'cancel': {
@@ -126,6 +150,8 @@ export function apply(state: GameState, who: PlayerIndex, cmd: Command): Refusal
       const max = AGES[p.age]!.baseHp;
       p.baseHp += max - p.baseMaxHp;
       p.baseMaxHp = max;
+      p.loadout = defaultLoadout(p.age);
+      // step() opens the pause between eras once the tick's commands are all in.
       state.fx.push({ k: 'ageUp', owner: who, age: p.age });
       break;
     }
@@ -206,7 +232,21 @@ function spawnClear(state: GameState, who: PlayerIndex, def: UnitDef) {
 export function step(state: GameState, inputs: { who: PlayerIndex; cmd: Command }[] = []): GameState {
   state.fx = [];
   if (state.winner !== null) return state;
+  if (state.draft) {
+    // Between eras only loadout commands count, and the game clock stands still.
+    for (const { who, cmd } of inputs) apply(state, who, cmd);
+    if (state.draft) {
+      state.draft.left -= 1;
+      if (state.draft.left <= 0 || state.draft.waiting.length === 0) state.draft = null;
+    }
+    return state;
+  }
   for (const { who, cmd } of inputs) apply(state, who, cmd);
+  // An age-up pauses for both: that player picks the new era's emotes, the other may
+  // rework theirs. Opened after all of the tick's commands, so two age-ups on the same
+  // tick both count, whichever came first.
+  const agers = state.fx.filter((f) => f.k === 'ageUp').map((f) => f.owner);
+  if (agers.length) state.draft = { left: state.draftTicks, waiting: [0, 1], cause: agers.length === 1 ? agers[0]! : null };
   state.tick += 1;
 
   for (const who of [0, 1] as const) {

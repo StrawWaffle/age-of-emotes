@@ -4,9 +4,10 @@ import '@fontsource/rubik/latin-600.css';
 import '@fontsource/rubik/latin-800.css';
 import './style.css';
 import { createCpu, type Difficulty } from '../sim/ai';
-import { AGES, SPECIALS, TICK_HZ, TURRETS } from '../sim/roster';
+import { AGES, SPECIALS, TICK_HZ, TURRETS, poolList } from '../sim/roster';
 import type { Command, DggTeam, GameState, PlayerIndex } from '../sim/schema';
 import { newGame, step } from '../sim/sim';
+import { DraftPanel } from './draft';
 import { Hud, emoteIcon } from './hud';
 import { Online, fetchMe, fetchWar, loginUrl } from './online';
 import { Renderer } from './render';
@@ -95,11 +96,11 @@ const SLOWMO_RATE = 0.3;
 
 function preloadAge(age: number) {
   const a = AGES[age];
-  if (a) preload([...a.units, TURRETS[age]!.emote, SPECIALS[age]!.emote]);
+  if (a) preload([...poolList(age).map((u) => u.emote), TURRETS[age]!.emote, SPECIALS[age]!.emote]);
 }
 
 /** Single player: you on the left, the CPU on the right, the sim running in the page. */
-function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: number; team?: Team } = {}) {
+function playCpu(difficulty: Difficulty, opts: { auto?: boolean; pick?: boolean; skipSeconds?: number; team?: Team } = {}) {
   showGame();
   const me: PlayerIndex = 0;
   const state = newGame();
@@ -110,14 +111,17 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
   const team: Team = opts.team ?? 'PEPE';
   const renderer = new Renderer($<HTMLCanvasElement>('field'), me, [team, team === 'PEPE' ? 'YEE' : 'PEPE']);
   const hud = new Hud($('hud'), me, (c) => pending.push(c), toast);
+  const draft = new DraftPanel($('draft'), me, (c) => pending.push(c), ['you', 'CPU']);
   const other: Team = team === 'PEPE' ? 'YEE' : 'PEPE';
   $('names').textContent = `${team} vs ${other} · CPU (${difficulty})`;
   preload(EXTRA_EMOTES);
   preloadAge(0);
   preloadAge(1);
-  for (let t = 0; t < (opts.skipSeconds ?? 0) * TICK_HZ && state.winner === null; t++) {
+  // Skipping ahead counts game time, so pauses between eras are passed at once
+  // (your side keeps its default emotes unless the autopilot plays it).
+  for (let t = 0; t < (opts.skipSeconds ?? 0) * TICK_HZ && state.winner === null; state.draft ? 0 : t++) {
     step(state, [
-      ...(autopilot ? autopilot(state).map((cmd) => ({ who: me, cmd })) : []),
+      ...(autopilot ? autopilot(state).map((cmd) => ({ who: me, cmd })) : state.draft?.waiting.includes(me) ? [{ who: me, cmd: { t: 'ready' } as const }] : []),
       ...cpu(state).map((cmd) => ({ who: 1 as const, cmd })),
     ]);
   }
@@ -162,10 +166,14 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
         acc -= tickMs;
         const inputs = [
           ...pending.splice(0).map((cmd) => ({ who: me, cmd })),
-          ...(autopilot ? autopilot(state).map((cmd) => ({ who: me, cmd })) : []),
+          // With pick, the autopilot leaves the pauses between eras to you.
+          ...(autopilot && !(opts.pick && state.draft) ? autopilot(state).map((cmd) => ({ who: me, cmd })) : []),
           ...cpu(state).map((cmd) => ({ who: 1 as const, cmd })),
         ];
+        const wasPaused = state.draft !== null;
         step(state, inputs);
+        // Coming out of the pause between eras, the field picks up in slow motion.
+        if (wasPaused && !state.draft && state.tick > 0) { slowUntil = now + SLOWMO_MS; acc = 0; }
         renderer.ingest(state.fx, state);
         stream.ingest(state.fx, state);
         cues.ingest(state.fx, state);
@@ -183,6 +191,7 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
     }
     renderer.draw(state, now, dt);
     hud.update(state);
+    draft.update(state);
     stream.update(state, now);
     if (!ended) cues.update(state);
     $('clock').textContent = clock(state.tick);
@@ -197,6 +206,7 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; skipSeconds?: n
       stream.dispose();
       renderer.dispose();
       hud.dispose();
+      draft.dispose();
     },
   };
 }
@@ -218,6 +228,7 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string], d
   const renderer = new Renderer($<HTMLCanvasElement>('field'), you, sides);
   preload(EXTRA_EMOTES);
   const hud = new Hud($('hud'), you, (cmd) => online.send({ t: 'cmd', cmd }), toast);
+  const draft = new DraftPanel($('draft'), you, (cmd) => online.send({ t: 'cmd', cmd }), names);
   $('names').textContent = `${names[you]} vs ${names[you === 0 ? 1 : 0]}`;
   const stream = new Stream(streamEls(), you, sides, names);
   const cues = new Cues(you);
@@ -251,6 +262,7 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string], d
     if (state) {
       renderer.draw(state, now, dt);
       hud.update(state);
+      draft.update(state);
       stream.update(state, now);
       if (!ended) cues.update(state);
       $('clock').textContent = clock(state.tick);
@@ -263,6 +275,7 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string], d
       cancelAnimationFrame(raf);
       renderer.dispose();
       hud.dispose();
+      draft.dispose();
       stream.dispose();
       online.send({ t: 'surrender' });
       online.onState = null;
@@ -318,9 +331,9 @@ void setupOnline();
 void showWar();
 
 // ?cpu=easy|normal|hard starts a CPU game straight away (handy for testing).
-// &auto=1 lets a CPU play your side, &ff=<seconds> skips ahead.
+// &auto=1 lets a CPU play your side (&pick=1: but not the pauses between eras), &ff=<seconds> skips ahead.
 const params = new URLSearchParams(location.search);
 const quick = params.get('cpu');
 if (quick === 'easy' || quick === 'normal' || quick === 'hard') {
-  playCpu(quick, { auto: params.get('auto') === '1', skipSeconds: Math.min(3600, Number(params.get('ff')) || 0) });
+  playCpu(quick, { auto: params.get('auto') === '1', pick: params.get('pick') === '1', skipSeconds: Math.min(3600, Number(params.get('ff')) || 0) });
 }

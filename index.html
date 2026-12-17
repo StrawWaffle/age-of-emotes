@@ -69,6 +69,7 @@
         <div class="panel">
           <h2>How it plays</h2>
           <ul class="how">
+            <li>Every era opens with a pause: pick 3 of its 9 emotes to bring. When anyone ages up, the game pauses for both.</li>
             <li>Spend gold on emotes. They walk the lane and fight whatever they meet.</li>
             <li>Kills give gold and XP. XP is the donation goal: fill it to reach the next era. Ancient (before 2020), Igor, cyver, PRSEK.</li>
             <li>Turrets guard your base. The special hits every enemy on the field.</li>
@@ -105,6 +106,7 @@
         <div class="stage">
           <canvas id="field" aria-label="The battlefield"></canvas>
           <div id="alert" class="alert" role="status" aria-live="polite" hidden></div>
+          <div id="draft" class="draft" role="dialog" aria-label="Pick your emotes for this era" hidden></div>
           <div id="cam" class="cam" aria-hidden="true"><div class="face"></div><span>facecam</span></div>
           <div id="goal" class="goal"><span class="label"></span><div class="track"><div class="fill"></div></div><span class="nums"></span></div>
         </div>
