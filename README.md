@@ -89,8 +89,8 @@ and mutated, 30 generations. Then paired tests over the last generation's lines
 place, an item given or not, a duo side by side or one slot apart, each fought against the
 same opponents with the same seeds, 2000 battles a test. The report goes to
 `content/balance/lab-rules-<VOD_RULES>.md` (and `.json`): each emote's worth against the
-average of its era and role, how often the bots pick it, items and duos. About a minute on
-the 32-thread dev machine (`--workers`, `--pop`, `--gens`, `--runs`, `--samples`, `--seed`).
+average of its era and role, how often the bots pick it, items and duos (`--workers`,
+`--scale`, `--pop`, `--gens`, `--runs`, `--samples`, `--seed`).
 To try a balance change: change the rules, run it again and compare. Each emote swap gets
 one end of shop turn on both lines, so emotes that grow in the shop (Abathur, YAM,
 LETHIMCOOK, FISHIES) aren't measured as if they never had a turn. **The CPU plays the best
@@ -99,6 +99,17 @@ bot** (`botShop` and `arrangeBy` in `src/sim/vod.ts` with `src/sim/cpu-genome.js
 with a rules bump. Rules 3 was tuned this way, four rounds of changes (17 Dec). Two seeds agree
 closely on emote worth (correlation 0.93 on 17 Dec); which emotes the bots pick varies
 more from seed to seed. `runBattle(a, b, seed, false)` skips the frames for this.
+
+**Strategies in the lab** (`scripts/lab/plans.ts`): besides the free "meta" bots, seven
+fixed plans each evolve as their own population of 16 (Yee stack, Pepe stack, holiday
+classes, item-heavy, roll and merge, economy and freeze, tall front), all against one
+shared pool, and the whole evolution runs twice from different seeds. Plan bots can also
+freeze. The report adds each plan's wins and how often its lines fit the plan, a matchup
+matrix, and game health: how much of a run is luck, whether early losses decide it,
+battle length and draws, seat bias and dead shops. About 4 minutes with defaults;
+`--scale 0.3 --repeats 1` takes ~20 s for a quick look. `npx tsx scripts/lab-diff.ts
+old.json new.json` lists what moved between two reports (compare reports made with the
+same seed and options; the ± covers run and battle sampling, not how evolution went).
 
 **First-run tips** (`COACH` in `src/client/vod.ts`, `aoe.coach`): five notes, each next
 to what it's about (buy, the front, roll/freeze/sell, End turn, then merging in round 2).

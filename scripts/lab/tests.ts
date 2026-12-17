@@ -101,3 +101,38 @@ export function duoWorth(lines: Line[], pool: Pool, A: string, B: string, n: num
     return { base: pad(apart), mod: pad(side), opp };
   }, seed);
 }
+
+/** side0 and side1: the share of battles won from each seat, whoever sat there. */
+export type Versus = { n: number; share: number; se: number; aWin: number; draw: number; bWin: number; side0: number; side1: number };
+
+/**
+ * Lines of set A against lines of set B from the same round, both seats (versus): A's share
+ * of the points, ± from the pairs, and single-battle win, draw and loss rates. Rounds are
+ * drawn by how many lines both sets have there, so A against B mirrors B against A.
+ */
+export function versusSets(A: Line[], B: Line[], n: number, seed: number): Versus {
+  const r = rng(seed);
+  const byRound = (ls: Line[]) => { const m = new Map<number, Line[]>(); for (const l of ls) (m.get(l.round) ?? m.set(l.round, []).get(l.round)!).push(l); return m; };
+  const a = byRound(A), b = byRound(B);
+  const rounds: number[] = [];
+  const weights: number[] = [];
+  for (const [round, la] of a) { const lb = b.get(round); if (lb) { rounds.push(round); weights.push(la.length + lb.length); } }
+  const total = weights.reduce((x, y) => x + y, 0);
+  let sum = 0, sum2 = 0, k = 0, aWin = 0, draw = 0, bWin = 0, side0 = 0, side1 = 0;
+  for (let i = 0; i < n && total > 0; i++) {
+    let x = r() * total, j = 0;
+    while (x >= weights[j]! && j < weights.length - 1) x -= weights[j++]!;
+    const la = pickIn(r, a.get(rounds[j]!)!).team, lb = pickIn(r, b.get(rounds[j]!)!).team;
+    const s = Math.floor(r() * 1e9);
+    const w1 = runBattle(la, lb, s, false).winner;
+    const w2 = runBattle(lb, la, s + 1, false).winner;
+    for (const w of [w1, w2]) { if (w === 0) side0++; else if (w === 1) side1++; }
+    for (const w of [w1 === 0 ? 'a' : w1 === 1 ? 'b' : 'd', w2 === 1 ? 'a' : w2 === 0 ? 'b' : 'd']) { if (w === 'a') aWin++; else if (w === 'b') bWin++; else draw++; }
+    const p = ((w1 === 0 ? 1 : w1 === null ? 0.5 : 0) + (w2 === 1 ? 1 : w2 === null ? 0.5 : 0)) / 2;
+    sum += p; sum2 += p * p; k++;
+  }
+  const mean = k ? sum / k : 0.5;
+  const se = k > 1 ? Math.sqrt(Math.max(0, sum2 / k - mean * mean) / (k - 1)) : 1;
+  const nb = Math.max(1, 2 * k);
+  return { n: k, share: mean, se, aWin: aWin / nb, draw: draw / nb, bWin: bWin / nb, side0: side0 / nb, side1: side1 / nb };
+}
