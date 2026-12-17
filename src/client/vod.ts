@@ -382,17 +382,120 @@ export class VodScreen {
     return src.i === dest.i ? null : { t: 'move', from: src.i, to: dest.i };
   }
 
+  /**
+   * What dropping `src` on `dest` does, as shop actions. Onto a different emote in the line
+   * it goes in at that spot and the ones between shift toward where it came from (a bought
+   * emote comes from the nearest free spot); onto the same emote it merges.
+   */
+  private planFor(src: Src, dest: Dest): VodAction[] | null {
+    const a = this.actionFor(src, dest);
+    if (!a || dest.k !== 'slot' || src.k === 'item') return a ? [a] : null;
+    const run = this.run;
+    const at = run.team[dest.i];
+    const mover = src.k === 'slot' ? run.team[src.i] : run.shop[src.i];
+    if (!at || !mover || at.emote === mover.emote) return [a];
+    if (src.k === 'slot') return [{ t: 'insert', from: src.i, to: dest.i }];
+    const free = nearestFree(run.team, dest.i);
+    return free < 0 ? [a] : [{ t: 'buy', offer: src.i, slot: free }, { t: 'insert', from: free, to: dest.i }];
+  }
+
   /** Whether `src` can go to slot i right now (lights the slot up). */
   private fits(src: Src, i: number) {
-    const a = this.actionFor(src, { k: 'slot', i });
-    return !!a && !vodRefusal(this.run, a);
+    const plan = this.planFor(src, { k: 'slot', i });
+    if (!plan) return false;
+    const run = structuredClone(this.run);
+    return plan.every((a) => !vodApply(run, a));
   }
 
   private drop(src: Src, dest: Dest) {
-    const a = this.actionFor(src, dest);
+    const plan = this.planFor(src, dest);
     this.pick = null;
-    if (a) this.act(a, this.els.stage.querySelector<HTMLElement>(`[data-src="${srcKey(src)}"]`));
-    else this.draw();
+    const at = this.els.stage.querySelector<HTMLElement>(`[data-src="${srcKey(src)}"]`);
+    if (!plan) this.draw();
+    else if (plan.length === 1 && plan[0]!.t !== 'insert') this.act(plan[0]!, at);
+    else this.actPlan(plan, at);
+  }
+
+  /**
+   * Several actions as one move (an insert, or a buy and an insert): all or none, then the
+   * cards that changed place slide there from where they were.
+   */
+  private actPlan(plan: VodAction[], at: HTMLElement | null) {
+    const trial = structuredClone(this.run);
+    for (const a of plan) {
+      const why = vodApply(trial, a);
+      if (why) { this.refuse(why, at); this.draw(); return false; }
+    }
+    const rects = this.rects();
+    const before = snapshot(this.run);
+    const was = [...this.run.team];
+    const buy = plan.find((a): a is Extract<VodAction, { t: 'buy' }> => a.t === 'buy');
+    if (buy) this.holes.push(this.placeOf(buy.offer));
+    for (const a of plan) vodApply(this.run, a);
+    audio.sfx('train');
+    if (COACH[this.coach]?.done?.(plan.at(-1)!)) this.nextCoach();
+    this.online?.log.push(...plan);
+    this.persist();
+    this.draw();
+    const calm = reducedMotion();
+    this.run.team.forEach((u, i) => {
+      const el = this.els.line.querySelector<HTMLElement>(`[data-src="slot:${i}"]`);
+      if (!u || !el) return;
+      const j = was.indexOf(u);
+      const from = j >= 0 ? rects.get(`slot:${j}`) : buy ? rects.get(`offer:${buy.offer}`) : undefined;
+      if (j === i) return;
+      if (from && !calm) fly(el, from);
+      if (j < 0) playIcons(el);
+    });
+    if (this.run.gold !== before.gold) {
+      const g = this.els.top.querySelector<HTMLElement>('.stat.gold');
+      if (g) replay(g, 'down');
+    }
+    return true;
+  }
+
+  /**
+   * The line slot a drag at (x, y) means: the cell under it, or in the gap between two
+   * cells, the one that puts the card between them.
+   */
+  private slotAt(x: number, y: number, src: Src): HTMLElement | null {
+    const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-drop]') ?? null;
+    if (hit) return hit;
+    const line = this.els.line.getBoundingClientRect();
+    if (y < line.top - 10 || y > line.bottom + 10 || x < line.left || x > line.right) return null;
+    const cells = [...this.els.line.querySelectorAll<HTMLElement>('.cell')];
+    const left = cells.filter((c) => c.getBoundingClientRect().right <= x).at(-1);
+    const right = cells.find((c) => c.getBoundingClientRect().left >= x);
+    if (!left || !right) return left ?? right ?? null;
+    const idx = (c: HTMLElement) => Number(c.dataset.drop!.split(':')[1]);
+    // An empty spot beside the gap: just put it there.
+    if (!this.run.team[idx(left)]) return left;
+    if (!this.run.team[idx(right)]) return right;
+    // Slots count up from the front (right): coming from the left, it takes the left card's
+    // index and that card shifts left; coming from the right, the right card's.
+    const origin = src.k === 'slot' ? src.i : nearestFree(this.run.team, idx(right));
+    return origin > idx(left) ? left : right;
+  }
+
+  /** While dragging over the line: the cards an insert would move slide toward where they'd go. */
+  private previewShift(src: Src, cell: HTMLElement | null) {
+    const figs = [...this.els.line.querySelectorAll<HTMLElement>('[data-src^="slot:"]')];
+    for (const f of figs) f.style.translate = '';
+    if (!cell?.dataset.drop?.startsWith('slot:')) return;
+    const plan = this.planFor(src, { k: 'slot', i: Number(cell.dataset.drop.split(':')[1]) });
+    if (!plan?.some((a) => a.t === 'insert')) return;
+    const trial = structuredClone(this.run);
+    const was = [...trial.team];
+    if (plan.some((a) => vodApply(trial, a))) return;
+    const cells = [...this.els.line.querySelectorAll<HTMLElement>('.cell')];
+    const pitch = cells.length > 1 ? Math.abs(cells[0]!.getBoundingClientRect().left - cells[1]!.getBoundingClientRect().left) : 0;
+    trial.team.forEach((u, k) => {
+      const j = u ? was.indexOf(u) : -1;
+      if (j < 0 || j === k || (src.k === 'slot' && j === src.i)) return;
+      const f = this.els.line.querySelector<HTMLElement>(`[data-src="slot:${j}"]`);
+      // Higher slots are further left.
+      if (f) f.style.translate = `${(j - k) * pitch}px 0`;
+    });
   }
 
   private select(src: Src | null) {
@@ -819,7 +922,7 @@ export class VodScreen {
       this.pick = null;
       this.draw();
     }
-    const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop]') ?? null;
+    const under = this.slotAt(e.clientX, e.clientY, p.src);
     // Over Sell or Freeze the ghost shrinks so the button shows; on touch it rides above the finger.
     const onBar = !!under && !under.dataset.drop!.startsWith('slot');
     const k = onBar ? 0.55 : 1;
@@ -838,6 +941,7 @@ export class VodScreen {
       under?.classList.add('hover');
       if (under?.classList.contains('merge')) under.dataset.preview = this.mergePreview(p.src, Number(under.dataset.drop!.split(':')[1]));
       p.over = under;
+      this.previewShift(p.src, under);
     }
   };
 
@@ -847,7 +951,7 @@ export class VodScreen {
     // Where the finger or mouse lets go decides, not only the last move (some moves never arrive).
     const dragged = !!p.ghost;
     if (p.ghost) p.ghost.hidden = true;
-    const over = (dragged ? document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop]') : null) ?? p.over;
+    const over = (dragged ? this.slotAt(e.clientX, e.clientY, p.src) : null) ?? p.over;
     this.endPress();
     if (dragged) {
       const d = over?.dataset.drop;
@@ -2175,6 +2279,15 @@ function replay(el: HTMLElement, cls: string) {
 }
 
 type Snap = { gold: number; team: ({ emote: string; copies: number; atk: number; hp: number } | null)[] };
+/** The free slot nearest to i (either side, the front side first on a tie), or -1 when the line is full. */
+function nearestFree(team: VodRun['team'], i: number) {
+  for (let d = 0; d < team.length; d++) {
+    if (i - d >= 0 && !team[i - d]) return i - d;
+    if (i + d < team.length && !team[i + d]) return i + d;
+  }
+  return -1;
+}
+
 function snapshot(run: VodRun): Snap {
   return { gold: run.gold, team: run.team.map((u) => (u ? { emote: u.emote, copies: u.copies, ...unitStats(u) } : null)) };
 }
@@ -2276,7 +2389,7 @@ const COACH_KEY = 'aoe.coach';
  */
 const COACH: { round: number; target: keyof typeof COACH_TARGET; text: string; done?: (a: VodAction) => boolean }[] = [
   { round: 1, target: 'shop', text: `Drag an emote from the shop onto your line, or tap it and then a spot. Each costs ${BUY_COST} gold.`, done: (a) => a.t === 'buy' },
-  { round: 1, target: 'front', text: 'The emote on the right is your front: it fights first. Drag emotes along the line to change the order.', done: (a) => a.t === 'move' },
+  { round: 1, target: 'front', text: 'The emote on the right is your front: it fights first. Drag emotes along the line to change the order.', done: (a) => a.t === 'move' || a.t === 'insert' },
   { round: 1, target: 'roll', text: `Roll for a new shop (${ROLL_COST} gold). Freeze an offer to keep it for next round, or drag one of yours to Sell.`, done: (a) => a.t === 'roll' || a.t === 'freeze' || a.t === 'sell' },
   { round: 1, target: 'end', text: `End turn when you're ready: your line fights another one from the same round. ${VOD_WINS} wins finish the run; ${VOD_LIVES} losses end it.` },
   { round: 2, target: 'line', text: 'Three copies of an emote make level 2, six make level 3. Drop a copy from the shop onto it. Tap anything to see what it does.', done: (a) => a.t === 'buy' },

@@ -1060,3 +1060,6 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .credits .credit-list li { break-inside: avoid; }
 .credits .credit-list b { font-weight: 400; }
 .credits a { color: inherit; }
+/* While dragging, cards an insert would move slide toward their new spot (previewShift in vod.ts). */
+.vod-line .fig { transition: translate 140ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .vod-line .fig { transition: none; } }

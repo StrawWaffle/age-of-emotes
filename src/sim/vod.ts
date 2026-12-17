@@ -64,6 +64,8 @@ export const VodActionSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('sell'), slot }),
   /** Move a slot onto another: swaps them, or merges two of the same emote. */
   z.object({ t: z.literal('move'), from: slot, to: slot }),
+  /** Take a slot's emote out and put it in at another slot, the ones between shifting one place toward where it was. Never merges. */
+  z.object({ t: z.literal('insert'), from: slot, to: slot }),
   z.object({ t: z.literal('freeze'), offer }),
   z.object({ t: z.literal('freezeItem') }),
 ]);
@@ -175,6 +177,8 @@ export function vodRefusal(run: VodRun, a: VodAction): string | null {
       if (to && to.emote === from.emote && from.copies + to.copies > MAX_COPIES) return 'Too many copies to merge.';
       return null;
     }
+    case 'insert':
+      return run.team[a.from] && a.from !== a.to ? null : 'Nothing to move.';
     case 'freeze':
       return run.shop[a.offer] ? null : 'Nothing there.';
     case 'freezeItem':
@@ -232,6 +236,11 @@ export function vodApply(run: VodRun, a: VodAction): string | null {
         run.team[a.to] = from;
         run.team[a.from] = to ?? null;
       }
+      break;
+    }
+    case 'insert': {
+      const u = run.team.splice(a.from, 1)[0]!;
+      run.team.splice(a.to, 0, u);
       break;
     }
     case 'freeze':

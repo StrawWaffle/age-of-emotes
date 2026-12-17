@@ -30,7 +30,7 @@ export function openCredits() {
   const list = h('ul', { className: 'credit-list' }, ...credited.map(([n, line]) => h('li', {}, h('b', {}, `${n}:`), ' ', line.replace(/^Credited on destiny\.gg: /, ''))));
   const body = h('div', { className: 'credits' },
     h('h3', {}, 'Emotes'),
-    h('p', {}, 'Every emote picture is destiny.gg\u2019s, made by its community. The game shows them as destiny.gg does and doesn\u2019t change the art. Below is who destiny.gg credits for each picture (its right-click menu shows the same); that can mean who drew it or who added it, and ',
+    h('p', {}, 'Every emote picture is destiny.gg\u2019s, made by its community. The game shows them as destiny.gg does; it only mirrors some to face the fight and turns GIFs into frame strips. Below is who destiny.gg credits for each picture (its right-click menu shows the same); that can mean who drew it or who added it, and ',
       `${names.length - credited.length} of the ${names.length} emotes and items here have no credit there yet. If you made one, tell me with Feedback and I\u2019ll add you.`),
     list,
     h('h3', {}, 'Music'),

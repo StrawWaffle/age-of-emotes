@@ -86,6 +86,27 @@ describe('VOD shop', () => {
   });
 });
 
+describe('VOD insert', () => {
+  const names = (run: { team: Team }) => run.team.map((u) => u?.emote ?? '-').join(' ');
+  it('puts an emote in at another slot and shifts the ones between toward where it was', () => {
+    const run = newRun(1);
+    run.team = team(unit('YEE'), unit('REE'), unit('GRUG'), unit('YAM'));
+    expect(vodApply(run, { t: 'insert', from: 3, to: 1 })).toBeNull();
+    expect(names(run)).toBe('YEE YAM REE GRUG - -');
+    expect(vodApply(run, { t: 'insert', from: 0, to: 2 })).toBeNull();
+    expect(names(run)).toBe('YAM REE YEE GRUG - -');
+    expect(run.team.length).toBe(VOD_SLOTS);
+  });
+  it('never merges, and refuses an empty slot or a move onto itself', () => {
+    const run = newRun(1);
+    run.team = team(unit('YEE'), unit('YEE'), unit('REE'));
+    expect(vodApply(run, { t: 'insert', from: 0, to: 2 })).toBeNull();
+    expect(names(run)).toBe('YEE REE YEE - - -');
+    expect(vodApply(run, { t: 'insert', from: 4, to: 0 })).not.toBeNull();
+    expect(vodApply(run, { t: 'insert', from: 1, to: 1 })).not.toBeNull();
+  });
+});
+
 describe('VOD battle', () => {
   it('is the same for the same teams and seed', () => {
     const a = cpuTeam(1, 7).team;
