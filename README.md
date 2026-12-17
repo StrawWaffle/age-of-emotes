@@ -69,6 +69,8 @@ Rubik on solid stickers that differ in shape and colour (attack on an orange
 starburst, health on a red heart, gold on a yellow coin with a rim) so they read at a
 glance. Round, lives, wins, gold, the class counts, the shop and "front" are buttons:
 tap (or hover) for a note on what they mean; "?" gives the basics.
+Each emote's era is a die in its card's top-right corner, like Super Auto Pets' tiers:
+one pip for Ancient up to four for PRSEK, the face darker for later eras.
 There is a dark version (gel pen on black paper): it follows the device unless the
 player picks light or dark with the button in the menu or the top bar (`aoe.theme`,
 `src/client/theme.ts`; colours are CSS variables that the battle canvas reads too).

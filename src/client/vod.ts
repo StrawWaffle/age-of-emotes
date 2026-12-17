@@ -641,7 +641,7 @@ export class VodScreen {
     f.dataset.src = srcKey(src);
     f.tabIndex = 0;
     f.setAttribute('role', 'button');
-    f.setAttribute('aria-label', `${u.look ? `${lookDef(u.look).name} ` : ''}${u.emote}, ${st.atk} attack, ${st.hp} health${src.k === 'slot' ? `, level ${level}` : `, ${BUY_COST} gold`}`);
+    f.setAttribute('aria-label', `${u.look ? `${lookDef(u.look).name} ` : ''}${u.emote}, ${AGES[vodDef(u.emote).era]!.name} era, ${st.atk} attack, ${st.hp} health${src.k === 'slot' ? `, level ${level}` : `, ${BUY_COST} gold`}`);
     f.classList.toggle('on', sameSrc(this.pick, src));
     f.classList.toggle('lifted', sameSrc(this.dragging, src));
     if (src.k === 'slot') {
@@ -654,7 +654,7 @@ export class VodScreen {
     const picH = Math.round(Math.min(80, this.col * 0.56));
     const pic = h('span', { className: 'pic' }, fitIcon(u.emote, u.look, picH, this.col - 10));
     if (u.item) pic.append(Object.assign(faceRight(emoteIcon(u.item, null, Math.round(picH * 0.42)), u.item, sprite(u.item)), { className: 'held' }));
-    f.append(pic,
+    f.append(pic, eraDie(vodDef(u.emote).era),
       h('span', { className: 'stats' }, h('span', { className: 'badge atk' }, String(st.atk)), h('span', { className: 'badge hp' }, String(st.hp))),
       h('span', { className: 'name' }, u.emote));
     this.bindPress(f, src);
@@ -1178,6 +1178,19 @@ function stat(cls: string, label: string, value: string, aria: string, tip: stri
   return el;
 }
 
+/** The emote's era as a die in the card's corner, like Super Auto Pets' tiers: one pip for Ancient, four for PRSEK. */
+const DIE_PIPS = [[[2, 2]], [[1, 1], [3, 3]], [[1, 1], [2, 2], [3, 3]], [[1, 1], [1, 3], [3, 1], [3, 3]]];
+function eraDie(era: number) {
+  const die = h('span', { className: `die era-${era}` });
+  die.title = `Era ${era + 1} of ${AGES.length}: ${AGES[era]!.name}`;
+  for (const [r, c] of DIE_PIPS[era] ?? []) {
+    const pip = h('i', {});
+    pip.style.gridArea = `${r} / ${c}`;
+    die.append(pip);
+  }
+  return die;
+}
+
 /** Marks an element as explained by a note on tap or hover. */
 function tipped<T extends HTMLElement>(el: T, tip: string, label?: string) {
   el.dataset.tip = tip;
@@ -1193,7 +1206,7 @@ const TIPS = {
   gold: `You get ${VOD_GOLD} gold every round, and what you don't spend is gone. An emote or item costs ${BUY_COST}, a roll ${ROLL_COST}. Selling an emote gives back 1 gold per level.`,
   front: 'The emote on the right fights first, against the enemy front. When it falls, the next one steps up. Drag emotes to change the order.',
   shop: `Emotes and an item for sale this round. Drag one onto your line to buy it, or onto the same emote to merge. Freeze one to keep it for next round.`,
-  help: `Buy emotes from the shop (${BUY_COST} gold), put them in your line, then End turn to fight. Three copies of an emote make level 2, six make level 3. Tap or hover anything to see what it does.`,
+  help: `Buy emotes from the shop (${BUY_COST} gold), put them in your line, then End turn to fight. Three copies of an emote make level 2, six make level 3. The die in a card's corner is its era, 1 to ${AGES.length} (${AGES.map((a) => a.name).join(', ')}): later eras open in later rounds and hit harder. Tap or hover anything to see what it does.`,
 };
 
 /** Restart a one-shot CSS animation. */
