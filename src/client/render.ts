@@ -1,5 +1,5 @@
 import { BASE_FRONT, LANE, SPECIALS, TURRETS } from '../sim/roster';
-import type { Fx, GameState, PlayerIndex } from '../sim/schema';
+import type { Fx, GameState, Holiday, PlayerIndex } from '../sim/schema';
 import { unitDef } from '../sim/sim';
 import { frameMs, loopFrame, sprite, type Sprite } from './sprites';
 import { audio } from './audio';
@@ -23,7 +23,7 @@ const UNIT_PX = { melee: 50, ranged: 46, heavy: 78 } as const;
 type Anim =
   | { k: 'shot'; owner: PlayerIndex; from: number; to: number; t: number; life: number; slot: number | null; look: ShotLook | null; seed: number }
   | { k: 'float'; x: number; text: string; color: string; t: number; life: number }
-  | { k: 'ghost'; x: number; owner: PlayerIndex; emote: string; look: GameState['players'][0]['look']; h: number; t: number; life: number; spin: number }
+  | { k: 'ghost'; x: number; owner: PlayerIndex; emote: string; look: Holiday | null; h: number; t: number; life: number; spin: number }
   | { k: 'special'; owner: PlayerIndex; age: number; emote: string; t: number; life: number; drops: { x: number; delay: number }[] }
   | { k: 'specialHit'; owner: PlayerIndex; age: number; x: number; t: number; life: number }
   | { k: 'ageUp'; owner: PlayerIndex; age: number; t: number; life: number }
@@ -154,7 +154,7 @@ export class Renderer {
   private slotY(slot: number) { return this.groundY() - this.baseHeight() * (0.28 + 0.27 * slot); }
   private side(owner: PlayerIndex) { return owner === this.me ? COLORS.me : COLORS.them; }
 
-  ingest(fx: Fx[], state: GameState) {
+  ingest(fx: Fx[], _state: GameState) {
     for (const f of fx) {
       switch (f.k) {
         case 'shot': {
@@ -170,7 +170,7 @@ export class Renderer {
         case 'death': {
           audio.sfx('death', { pan: this.pan(f.x) });
           const def = unitDef(f);
-          this.anims.push({ k: 'ghost', x: f.x, owner: f.owner, emote: def.emote, look: state.players[f.owner].look, h: UNIT_PX[def.role], t: 0, life: 30, spin: (f.x % 7) - 3 });
+          this.anims.push({ k: 'ghost', x: f.x, owner: f.owner, emote: def.emote, look: f.look, h: UNIT_PX[def.role], t: 0, life: 30, spin: (f.x % 7) - 3 });
           if (f.owner !== this.me) this.anims.push({ k: 'float', x: f.x, text: `+${f.gold}`, color: COLORS.gold, t: 0, life: 40 });
           break;
         }
@@ -243,7 +243,7 @@ export class Renderer {
     for (const u of units) {
       alive.add(u.id);
       const def = unitDef(u);
-      const look = state.players[u.owner].look;
+      const look = u.look;
       const s = sprite(def.emote, look);
       const h = UNIT_PX[def.role];
       const facing = (u.owner === this.me) ? 1 : -1;
@@ -405,7 +405,7 @@ export class Renderer {
         continue;
       }
       const td = TURRETS[t.age]!;
-      const ts = sprite(td.emote, p.look);
+      const ts = sprite(td.emote);
       // A turret's cd counts down from td.cd right after it fires.
       const since = td.cd - t.cd;
       const recoil = since < 6 ? Math.sin((since / 6) * Math.PI) : 0;
@@ -597,7 +597,7 @@ export class Renderer {
     c.fillRect(x, y, Math.max(0, w * frac), h);
   }
 
-  private drawAnims(state: GameState, now: number) {
+  private drawAnims(_state: GameState, now: number) {
     const c = this.ctx;
     const g = this.groundY();
     for (const a of this.anims) {
@@ -660,7 +660,7 @@ export class Renderer {
           c.fill();
           c.globalAlpha = 1;
           break;
-        case 'special': this.drawSpecial(a, state, now); break;
+        case 'special': this.drawSpecial(a, now); break;
         case 'specialHit': this.drawSpecialHit(a); break;
         case 'ageUp': {
           // A ring of light out of the base that reached the new era, and sparks.
@@ -698,10 +698,10 @@ export class Renderer {
    * MALARKEY stampedes across the lane, RIPBOZO rises from graves in the dark, and ALARMA
    * swoops in from both sides under red sirens.
    */
-  private drawSpecial(a: Extract<Anim, { k: 'special' }>, state: GameState, now: number) {
+  private drawSpecial(a: Extract<Anim, { k: 'special' }>, now: number) {
     const c = this.ctx;
     const g = this.groundY();
-    const s = sprite(a.emote, state.players[a.owner].look);
+    const s = sprite(a.emote);
     const toward = a.owner === this.me ? 1 : -1;
     switch (Math.min(3, a.age)) {
       case 0:

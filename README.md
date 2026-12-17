@@ -18,9 +18,13 @@ in the page, or against another chatter online with a destiny.gg sign-in.
   | cyver | BONK | monkaGun | LETHIMCOOK | Stare | RIPBOZO |
   | PRSEK | SCHIZO | BLICKY | JARVIS | glorp | ALARMA |
 
-- **Holiday upgrades** (Christmas: HP and healing, Halloween: damage, Pride: speed)
-  have three levels each and dress your emotes in their holiday versions
-  (destiny.gg's `theme` 2, 3, 4) where one exists.
+- **Holiday variants**: an emote's Christmas, Halloween or Pride picture (destiny.gg's
+  `theme` 2, 3, 4) is a sidegrade of that unit at the same cost. Christmas: +30% HP,
+  −15% damage, slower. Halloween: +30% damage, −20% HP. Pride: faster walk and attacks,
+  less HP and damage. Live, you pick a variant per emote between eras; in VOD mode some
+  shop offers come as variants. Only pictures sorted as the same character count
+  (`content/emote-versions.json`, made with the dev versions tool at `/versions.html`);
+  a holiday picture of a different character with the same name is never used.
 - **Stats come from chat** (`emoteStats` in `src/sim/roster.ts`): every emote is
   ranked against all current emotes by its 2025–26 use in chat. More uses means
   more HP, more distinct users means more damage, more uses per user (a few people

@@ -4,7 +4,7 @@
  * style popups for age-ups, a facecam that reacts, and the XP bar as a donation goal.
  * Purely cosmetic: it only reads states and fx.
  */
-import { AGES, CRUMBLE_AT, HOLIDAYS, OVERTIME_AT, SPECIALS, TURRETS } from '../sim/roster';
+import { AGES, CRUMBLE_AT, OVERTIME_AT, SPECIALS, TURRETS, lookDef } from '../sim/roster';
 import type { Fx, GameState, Holiday, PlayerIndex } from '../sim/schema';
 import { refusal, unitDef } from '../sim/sim';
 import { emoteIcon } from './hud';
@@ -27,7 +27,7 @@ const CHATTER = {
   any: [
     ['turret diff'], ['who wins this', { e: 'monkaS' }], [{ e: 'NODDERS' }, ' good macro'], ['day 1 viewer ', { e: 'FeelsStrongMan' }],
     ['just tuned in, who is winning'], [{ e: 'Shrugstiny' }], ['spam the tanks ', { e: 'BOOMER' }], ['save for the next era'],
-    ['this lane is cooking ', { e: 'LETHIMCOOK' }], [{ e: 'GRUG' }, ' GRUG ', { e: 'GRUG' }], ['holiday upgrades are slept on'],
+    ['this lane is cooking ', { e: 'LETHIMCOOK' }], [{ e: 'GRUG' }, ' GRUG ', { e: 'GRUG' }], ['holiday variants are slept on'],
   ],
   ahead: [['ez ', { e: 'Clap' }], [{ e: 'POGGERS' }], ['its over for them'], [{ e: 'OMEGALUL' }, ' they are getting farmed']],
   behind: [['its so over ', { e: 'PepeHands' }], [{ e: 'WEEWOO' }, ' base under attack'], ['copium ', { e: 'COPIUM' }], ['we need turrets NOW']],
@@ -39,7 +39,6 @@ export class Stream {
   private known = new Set<number>();
   private seenEmotes = new Set<string>();
   private turrets: string[] = ['', ''];
-  private upgrades: string[] = ['', ''];
   private hpMarks: number[] = [1, 1];
   private combo: { n: number; at: number; el: HTMLElement | null }[] = [{ n: 0, at: 0, el: null }, { n: 0, at: 0, el: null }];
   private nextChatter = 0;
@@ -195,11 +194,12 @@ export class Stream {
       this.known.add(u.id);
       if (this.first) continue;
       const def = unitDef(u);
-      if (!this.seenEmotes.has(def.emote)) {
-        this.seenEmotes.add(def.emote);
-        this.line(this.who(u.owner), ['sent their first ', { e: def.emote, look: state.players[u.owner].look }, ` ${def.emote}`]);
+      const seenKey = `${def.emote}|${u.look}`;
+      if (!this.seenEmotes.has(seenKey)) {
+        this.seenEmotes.add(seenKey);
+        this.line(this.who(u.owner), ['sent their first ', { e: def.emote, look: u.look }, ` ${u.look ? `${lookDef(u.look).name} ` : ''}${def.emote}`]);
       } else if (u.owner !== this.me && def.role === 'heavy') {
-        this.line(this.who(u.owner), ['sent a ', { e: def.emote, look: state.players[u.owner].look }]);
+        this.line(this.who(u.owner), ['sent a ', { e: def.emote, look: u.look }]);
       }
     }
     if (this.known.size > 400) {
@@ -214,17 +214,11 @@ export class Stream {
         for (let s = 0; s < tk.length; s++) {
           if (tk[s] !== '-' && before[s] !== tk[s]) {
             const d = TURRETS[Number(tk[s])]!;
-            this.line(this.who(who), ['built a turret ', { e: d.emote, look: p.look }]);
+            this.line(this.who(who), ['built a turret ', { e: d.emote }]);
           }
         }
       }
       this.turrets[who] = tk;
-      const uk = HOLIDAYS.map((h) => p.upgrades[h.id]).join('');
-      if (!this.first && uk !== this.upgrades[who]) {
-        const hol = HOLIDAYS.find((h, i) => String(p.upgrades[h.id]) !== this.upgrades[who]![i]);
-        if (hol) this.line(this.who(who), [`went ${hol.name} ${p.upgrades[hol.id]}/3 `, { e: unitDef({ age: p.age, kind: 0 }).emote, look: hol.id }]);
-      }
-      this.upgrades[who] = uk;
       // Base HP crossing 75, 50, 25%.
       const frac = p.baseHp / p.baseMaxHp;
       for (const mark of [0.75, 0.5, 0.25]) {

@@ -13,13 +13,6 @@
    "h": 30,
    "frameW": 82,
    "frames": 1
-  },
-  "3": {
-   "file": "5d9bed67e4bd9.png",
-   "w": 53,
-   "h": 30,
-   "frameW": 53,
-   "frames": 1
   }
  },
  "AngelThump": {
@@ -38,20 +31,11 @@
    "frames": 1
   },
   "3": {
-   "file": "6519114b8b7a8.png",
-   "w": 12600,
-   "h": 32,
-   "frameW": 105,
-   "frames": 120,
-   "ms": 30
-  },
-  "4": {
-   "file": "6478bbb1eb8f3.png",
-   "w": 7560,
-   "h": 32,
-   "frameW": 84,
-   "frames": 90,
-   "ms": 30
+   "file": "5d9f5ec6c8dd3.png",
+   "w": 95,
+   "h": 30,
+   "frameW": 95,
+   "frames": 1
   }
  },
  "BINGQILIN": {
@@ -602,11 +586,12 @@
    "frames": 1
   },
   "3": {
-   "file": "6521ec5cd2078.png",
-   "w": 45,
+   "file": "5f7ca2392c7e4.png",
+   "w": 2448,
    "h": 32,
-   "frameW": 45,
-   "frames": 1
+   "frameW": 36,
+   "frames": 68,
+   "ms": 30
   }
  },
  "PEPE": {
@@ -694,7 +679,7 @@
    "frames": 1
   },
   "3": {
-   "file": "6519149601ad4.png",
+   "file": "5d954d9c1989c.png",
    "w": 32,
    "h": 32,
    "frameW": 32,
@@ -717,10 +702,10 @@
    "frames": 1
   },
   "3": {
-   "file": "6520c628901b3.png",
-   "w": 37,
+   "file": "5d99288b765d4.png",
+   "w": 32,
    "h": 32,
-   "frameW": 37,
+   "frameW": 32,
    "frames": 1
   },
   "4": {
@@ -747,14 +732,6 @@
    "frameW": 50,
    "frames": 27,
    "ms": 60
-  },
-  "3": {
-   "file": "6527c72c12be4.png",
-   "w": 2340,
-   "h": 38,
-   "frameW": 45,
-   "frames": 52,
-   "ms": 67
   }
  },
  "Shrugstiny": {
@@ -787,29 +764,6 @@
    "w": 22,
    "h": 30,
    "frameW": 22,
-   "frames": 1
-  },
-  "2": {
-   "file": "5fc85dcdd13ff.png",
-   "w": 620,
-   "h": 30,
-   "frameW": 20,
-   "frames": 31,
-   "ms": 50
-  },
-  "3": {
-   "file": "616d579c09219.png",
-   "w": 4784,
-   "h": 36,
-   "frameW": 30,
-   "frames": 159,
-   "ms": 33
-  },
-  "4": {
-   "file": "665a5ae4dc0dd.png",
-   "w": 21,
-   "h": 31,
-   "frameW": 21,
    "frames": 1
   }
  },
@@ -845,13 +799,6 @@
    "h": 30,
    "frameW": 32,
    "frames": 1
-  },
-  "3": {
-   "file": "5d9f621e449b2.png",
-   "w": 34,
-   "h": 30,
-   "frameW": 34,
-   "frames": 1
   }
  },
  "YEE": {
@@ -867,13 +814,6 @@
    "w": 29,
    "h": 32,
    "frameW": 29,
-   "frames": 1
-  },
-  "3": {
-   "file": "615784077cab6.png",
-   "w": 56,
-   "h": 32,
-   "frameW": 56,
    "frames": 1
   }
  },
@@ -908,14 +848,6 @@
    "frameW": 55,
    "frames": 2,
    "ms": 75
-  },
-  "3": {
-   "file": "68dc7fc075a2d.png",
-   "w": 416,
-   "h": 32,
-   "frameW": 32,
-   "frames": 13,
-   "ms": 131
   }
  },
  "Cabge": {
@@ -932,13 +864,6 @@
    "h": 30,
    "frameW": 36,
    "frames": 1
-  },
-  "3": {
-   "file": "68dd4864b5e7a.png",
-   "w": 84,
-   "h": 30,
-   "frameW": 42,
-   "frames": 2
   },
   "4": {
    "file": "683fb42275520.png",
@@ -1036,13 +961,6 @@
    "h": 32,
    "frameW": 32,
    "frames": 1
-  },
-  "3": {
-   "file": "66fbcb4222697.png",
-   "w": 32,
-   "h": 32,
-   "frameW": 32,
-   "frames": 1
   }
  },
  "NAILS": {
@@ -1106,36 +1024,6 @@
    "ms": 50
   }
  },
- "Stare": {
-  "1": {
-   "file": "68da0d246cbe9.png",
-   "w": 37,
-   "h": 32,
-   "frameW": 37,
-   "frames": 1
-  },
-  "2": {
-   "file": "674bf49dc8f25.png",
-   "w": 36,
-   "h": 32,
-   "frameW": 36,
-   "frames": 1
-  },
-  "3": {
-   "file": "653c8f826375d.png",
-   "w": 35,
-   "h": 30,
-   "frameW": 35,
-   "frames": 1
-  },
-  "4": {
-   "file": "665ad1e2d564b.png",
-   "w": 35,
-   "h": 30,
-   "frameW": 35,
-   "frames": 1
-  }
- },
  "temmieDank": {
   "1": {
    "file": "6611326d5a5a4.png",
@@ -1173,12 +1061,35 @@
    "h": 30,
    "frameW": 46,
    "frames": 1
+  }
+ },
+ "Stare": {
+  "1": {
+   "file": "68da0d246cbe9.png",
+   "w": 37,
+   "h": 32,
+   "frameW": 37,
+   "frames": 1
+  },
+  "2": {
+   "file": "674bf49dc8f25.png",
+   "w": 36,
+   "h": 32,
+   "frameW": 36,
+   "frames": 1
   },
   "3": {
-   "file": "66fbcb976759d.png",
-   "w": 32,
-   "h": 32,
-   "frameW": 32,
+   "file": "653c8f826375d.png",
+   "w": 35,
+   "h": 30,
+   "frameW": 35,
+   "frames": 1
+  },
+  "4": {
+   "file": "665ad1e2d564b.png",
+   "w": 35,
+   "h": 30,
+   "frameW": 35,
    "frames": 1
   }
  },
@@ -1198,14 +1109,6 @@
    "frameW": 32,
    "frames": 44,
    "ms": 41
-  },
-  "3": {
-   "file": "68cc58dfca3bf.png",
-   "w": 2400,
-   "h": 32,
-   "frameW": 32,
-   "frames": 75,
-   "ms": 59
   },
   "4": {
    "file": "6840e30844802.png",

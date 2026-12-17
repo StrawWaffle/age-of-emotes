@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createCpu } from './ai';
-import { LANE, UNITS, defaultLoadout } from './roster';
+import { LANE, UNITS, defaultLoadout, variantsOf } from './roster';
 import { CommandSchema, type GameState } from './schema';
 import { newGame, refusal, step } from './sim';
 
@@ -81,7 +81,7 @@ describe('the pause between eras', () => {
     readyBoth(s);
     s.players[0].gold = 1000;
     step(s, [{ who: 0, cmd: { t: 'train', unit: 0 } }]);
-    expect(s.players[0].queue[0]).toEqual({ age: 0, kind: heavy });
+    expect(s.players[0].queue[0]).toEqual({ age: 0, kind: heavy, look: null });
   });
 
   it('checks loadouts', () => {
@@ -90,6 +90,35 @@ describe('the pause between eras', () => {
     expect(refusal(s, 0, { t: 'loadout', kinds: [0, 1, 30] })).toBe('Not emotes of this era.');
     step(s, [{ who: 0, cmd: { t: 'ready' } }]);
     expect(refusal(s, 0, { t: 'loadout', kinds: [0, 1, 2] })).toBe('Already ready.');
+  });
+
+  it('trains holiday variants as sidegrades', () => {
+    const s = newGame();
+    const kind = UNITS[0]!.findIndex((u) => variantsOf(u.emote).length > 0);
+    const def = UNITS[0]![kind]!;
+    const look = variantsOf(def.emote)[0]!;
+    const others = [0, 1, 2, 3].filter((k) => k !== kind).slice(0, 2);
+    step(s, [{ who: 0, cmd: { t: 'loadout', kinds: [kind, ...others], looks: [look, null, null] } }]);
+    readyBoth(s);
+    s.players[0].gold = 1000;
+    step(s, [{ who: 0, cmd: { t: 'train', unit: 0 } }]);
+    expect(s.players[0].queue[0]).toEqual({ age: 0, kind, look });
+    for (let i = 0; i < 200 && !s.units.length; i++) step(s);
+    const u = s.units[0]!;
+    expect(u.look).toBe(look);
+    expect(u.maxHp).not.toBe(def.hp);
+    // Ageing up resets the looks with the loadout.
+    s.players[0].xp = 999999;
+    step(s, [{ who: 0, cmd: { t: 'ageUp' } }]);
+    expect(s.players[0].looks).toEqual([null, null, null]);
+  });
+
+  it('refuses a variant an emote does not have', () => {
+    const s = newGame();
+    const kind = UNITS[0]!.findIndex((u) => variantsOf(u.emote).length < 3);
+    const missing = (['christmas', 'halloween', 'pride'] as const).find((l) => !variantsOf(UNITS[0]![kind]!.emote).includes(l))!;
+    const others = [0, 1, 2, 3].filter((k) => k !== kind).slice(0, 2);
+    expect(refusal(s, 0, { t: 'loadout', kinds: [kind, ...others], looks: [missing, null, null] })).toBe('That emote has no such variant.');
   });
 
   it('opens again for both when either ages up', () => {

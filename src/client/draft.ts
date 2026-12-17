@@ -2,10 +2,12 @@
  * The pause between eras: pick LOADOUT_SIZE of the era's emotes to bring. Shown over
  * the field while state.draft is open. Clicking a card adds it to the next free slot
  * (keys 1 2 3 in that order) or takes it out again; every complete pick is sent, so
- * if time runs out the last one counts.
+ * if time runs out the last one counts. Emotes with holiday variants get a row of
+ * looks under the card; choosing one also picks the emote.
  */
-import { AGES, LOADOUT_SIZE, ROLES, TICK_HZ, UNITS, emoteStats, type Role } from '../sim/roster';
-import type { Command, GameState, PlayerIndex } from '../sim/schema';
+import { AGES, LOADOUT_SIZE, ROLES, TICK_HZ, UNITS, emoteStats, lookDef, variantsOf, type Role } from '../sim/roster';
+import type { Command, GameState, Holiday, PlayerIndex } from '../sim/schema';
+import { dmgOf, maxHpOf } from '../sim/sim';
 import { emoteIcon } from './hud';
 
 const ROLE_NAME: Record<Role, string> = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' };
@@ -19,6 +21,9 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Partial<HTMLEle
 export class DraftPanel {
   private open = false;
   private picks: number[] = [];
+  /** The look chosen for each kind, when not the normal one. */
+  private looks = new Map<number, Holiday>();
+  private lookBtns = new Map<number, HTMLButtonElement[]>();
   private age = -1;
   private cards = new Map<number, HTMLButtonElement>();
   private els!: { title: HTMLElement; sub: HTMLElement; clock: HTMLElement; slots: HTMLElement; ready: HTMLButtonElement; them: HTMLElement };
@@ -48,6 +53,8 @@ export class DraftPanel {
       this.open = true;
       this.age = p.age;
       this.picks = [...p.loadout];
+      this.looks.clear();
+      p.loadout.forEach((k, i) => { const l = p.looks[i]; if (l) this.looks.set(k, l); });
       this.build(state);
       this.root.hidden = false;
     }
@@ -77,25 +84,32 @@ export class DraftPanel {
     const slots = h('div', { className: 'draft-slots' });
     const ready = h('button', { type: 'button', className: 'primary' }, 'Ready');
     ready.addEventListener('click', () => {
-      this.send({ t: 'loadout', kinds: [...this.picks] });
+      this.sendLoadout();
       this.send({ t: 'ready' });
     });
 
     this.cards.clear();
+    this.lookBtns.clear();
     const cols = ROLES.map((role) => {
       const col = h('div', { className: 'draft-col' }, h('h3', { className: `role role-${role}` }, ROLE_NAME[role]));
       UNITS[p.age]!.forEach((u, kind) => {
         if (u.role !== role) return;
         const s = emoteStats(u.emote);
         const card = h('button', { type: 'button', className: 'draft-card', title: s.usage ? `Chat used ${u.emote} ${s.usage.uses.toLocaleString()} times in 2025–26 (${s.usage.users.toLocaleString()} people).` : u.emote },
-          h('span', { className: 'badge' }),
-          emoteIcon(u.emote, p.look, 34),
-          h('b', {}, u.emote),
-          h('span', { className: 'stats' }, h('span', { className: 'cost' }, `${u.cost}g`), ` ${u.hp} HP · ${u.dmg} dmg`),
-        );
+          h('span', { className: 'badge' }), h('span', { className: 'pic' }), h('b', {}), h('span', { className: 'stats' }));
         card.addEventListener('click', () => this.toggle(kind));
         this.cards.set(kind, card);
-        col.append(card);
+        const variants = variantsOf(u.emote);
+        if (!variants.length) { col.append(card); return; }
+        const btns = ([null, ...variants] as (Holiday | null)[]).map((look) => {
+          const b = h('button', { type: 'button', className: 'look', title: look ? `${lookDef(look).name} ${u.emote}: ${lookDef(look).effect}` : `Normal ${u.emote}` },
+            emoteIcon(u.emote, look, 20));
+          b.dataset.look = look ?? '';
+          b.addEventListener('click', () => this.setLook(kind, look));
+          return b;
+        });
+        this.lookBtns.set(kind, btns);
+        col.append(h('div', { className: 'draft-pick' }, card, h('div', { className: 'draft-looks', ariaLabel: `${u.emote} variants` }, ...btns)));
       });
       return col;
     });
@@ -109,12 +123,25 @@ export class DraftPanel {
     this.render(state);
   }
 
+  private sendLoadout() {
+    this.send({ t: 'loadout', kinds: [...this.picks], looks: this.picks.map((k) => this.looks.get(k) ?? null) });
+  }
+
   private toggle(kind: number) {
     const at = this.picks.indexOf(kind);
     if (at >= 0) this.picks.splice(at, 1);
     else if (this.picks.length < LOADOUT_SIZE) this.picks.push(kind);
     else return;
-    if (this.picks.length === LOADOUT_SIZE) this.send({ t: 'loadout', kinds: [...this.picks] });
+    if (this.picks.length === LOADOUT_SIZE) this.sendLoadout();
+    this.render(null);
+  }
+
+  /** Choosing a look also brings the emote, if there's room. */
+  private setLook(kind: number, look: Holiday | null) {
+    if (look) this.looks.set(kind, look);
+    else this.looks.delete(kind);
+    if (!this.picks.includes(kind) && this.picks.length < LOADOUT_SIZE) this.picks.push(kind);
+    if (this.picks.length === LOADOUT_SIZE) this.sendLoadout();
     this.render(null);
   }
 
@@ -122,13 +149,19 @@ export class DraftPanel {
     const units = UNITS[this.age]!;
     for (const [kind, card] of this.cards) {
       const at = this.picks.indexOf(kind);
+      const u = units[kind]!;
+      const look = this.looks.get(kind) ?? null;
       card.classList.toggle('on', at >= 0);
       card.querySelector('.badge')!.textContent = at >= 0 ? String(at + 1) : '';
+      card.querySelector('.pic')!.replaceChildren(emoteIcon(u.emote, look, 34));
+      card.querySelector('b')!.textContent = look ? `${lookDef(look).name} ${u.emote}` : u.emote;
+      card.querySelector('.stats')!.replaceChildren(h('span', { className: 'cost' }, `${u.cost}g`), ` ${maxHpOf(u, look)} HP · ${dmgOf({ look }, u, 0)} dmg`);
+      for (const b of this.lookBtns.get(kind) ?? []) b.classList.toggle('on', (b.dataset.look || null) === look);
     }
     this.els.slots.replaceChildren(...Array.from({ length: LOADOUT_SIZE }, (_, i) => {
       const k = this.picks[i];
       return h('span', { className: `draft-slot${k === undefined ? '' : ' full'}` }, h('i', {}, String(i + 1)),
-        ...(k === undefined ? [] : [emoteIcon(units[k]!.emote, null, 24)]));
+        ...(k === undefined ? [] : [emoteIcon(units[k]!.emote, this.looks.get(k) ?? null, 24)]));
     }));
     if (state) this.update(state);
     else this.els.ready.disabled = this.picks.length !== LOADOUT_SIZE || this.root.classList.contains('done');

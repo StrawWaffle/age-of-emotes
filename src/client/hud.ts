@@ -1,6 +1,6 @@
-import { AGES, HOLIDAYS, MAX_QUEUE, SLOT_COST, SPECIALS, TICK_HZ, TURRETS, UNITS, emoteStats } from '../sim/roster';
+import { AGES, MAX_QUEUE, SLOT_COST, SPECIALS, TICK_HZ, TURRETS, UNITS, emoteStats, lookDef } from '../sim/roster';
 import type { Command, GameState, Holiday, PlayerIndex } from '../sim/schema';
-import { refusal, trainTicks, unitDef } from '../sim/sim';
+import { dmgOf, maxHpOf, refusal, trainTicks, unitDef } from '../sim/sim';
 import { sprite, spriteUrl } from './sprites';
 
 /** A still of an emote's first frame at a given height, as an element (strips are cropped). */
@@ -28,7 +28,6 @@ const ROLE_HELP = {
   ranged: 'shoots from behind your front line',
   heavy: 'slow, tough, hits hard up close',
 } as const;
-const HOLIDAY_KEYS: Record<Holiday, string> = { christmas: 'z', halloween: 'x', pride: 'c' };
 
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) {
   const el = Object.assign(document.createElement(tag), attrs);
@@ -38,7 +37,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Partial<HTMLEle
 
 /**
  * The controls under the field. It rebuilds a group only when what it shows changes
- * (age, look, slots), and otherwise just updates numbers and disabled states.
+ * (age, loadout, slots), and otherwise just updates numbers and disabled states.
  */
 export class Hud {
   private sendCmd: (c: Command) => void;
@@ -48,7 +47,7 @@ export class Hud {
   private state: GameState | null = null;
   private refs: {
     gold: HTMLElement; units: HTMLButtonElement[]; ageUp: HTMLButtonElement; special: HTMLButtonElement; specialSub: HTMLElement;
-    queue: HTMLElement; slots: HTMLElement; holidays: HTMLButtonElement[];
+    queue: HTMLElement; slots: HTMLElement;
   } | null = null;
 
   /** T arms a taunt; a digit 1–8 within this time sends it instead of training. */
@@ -95,18 +94,14 @@ export class Hud {
     } else if (k === 'w') this.send({ t: 'slot' });
     else if (k === 'e') this.send({ t: 'special' });
     else if (k === 'r') this.send({ t: 'ageUp' });
-    else {
-      const hol = (Object.keys(HOLIDAY_KEYS) as Holiday[]).find((x) => HOLIDAY_KEYS[x] === k);
-      if (hol) this.send({ t: 'upgrade', holiday: hol });
-      else return;
-    }
+    else return;
     e.preventDefault();
   }
 
   update(state: GameState) {
     this.state = state;
     const p = state.players[this.me];
-    const key = `${p.age}|${p.loadout.join(',')}|${p.look}|${p.slots}|${p.turrets.map((t) => (t ? t.age : '-')).join('')}|${Object.values(p.upgrades).join('')}`;
+    const key = `${p.age}|${p.loadout.join(',')}|${p.looks.join(',')}|${p.slots}|${p.turrets.map((t) => (t ? t.age : '-')).join('')}`;
     if (key !== this.lastKey || !this.refs) { this.build(state); this.lastKey = key; }
     const r = this.refs!;
     r.gold.textContent = `${p.gold}`;
@@ -116,17 +111,16 @@ export class Hud {
     r.special.disabled = p.specialCd > 0;
     r.special.classList.toggle('ready', p.specialCd <= 0);
     r.specialSub.textContent = p.specialCd > 0 ? `${Math.ceil(p.specialCd / TICK_HZ)}s` : 'ready';
-    r.holidays.forEach((b, i) => { b.disabled = refusal(state, this.me, { t: 'upgrade', holiday: HOLIDAYS[i]!.id }) !== null; });
 
     // Queue: MAX_QUEUE fixed slots, so nothing around it moves as it fills and empties.
     // The first slot shows its training progress.
-    const q = p.queue.map((item) => unitDef(item).emote).join(',') + p.look;
+    const q = p.queue.map((item) => `${unitDef(item).emote}|${item.look}`).join(',');
     const cells = r.queue.children as HTMLCollectionOf<HTMLElement>;
     if (r.queue.dataset.key !== q) {
       r.queue.dataset.key = q;
       for (let i = 0; i < MAX_QUEUE; i++) {
         const item = p.queue[i];
-        cells[i]!.replaceChildren(...(item ? [emoteIcon(unitDef(item).emote, p.look, 22)] : []));
+        cells[i]!.replaceChildren(...(item ? [emoteIcon(unitDef(item).emote, item.look, 22)] : []));
         cells[i]!.classList.toggle('full', !!item);
       }
     }
@@ -149,9 +143,13 @@ export class Hud {
     ageUp.addEventListener('click', () => this.send({ t: 'ageUp' }));
     const units = p.loadout.map((kind) => UNITS[p.age]![kind]!).map((u, i) => {
       const s = emoteStats(u.emote);
-      const title = `${u.emote}, ${ROLE_LABEL[u.role].toLowerCase()}: ${ROLE_HELP[u.role]}. ${u.hp} HP, ${u.dmg} damage, reach ${u.range}` + (s.usage ? `. Chat used it ${s.usage.uses.toLocaleString()} times in 2025–26, ${s.usage.users.toLocaleString()} people.` : '');
+      const look = p.looks[i] ?? null;
+      const name = look ? `${lookDef(look).name} ${u.emote}` : u.emote;
+      const title = `${name}, ${ROLE_LABEL[u.role].toLowerCase()}: ${ROLE_HELP[u.role]}. ${maxHpOf(u, look)} HP, ${dmgOf({ look }, u, 0)} damage, reach ${u.range}`
+        + (look ? ` (${lookDef(look).effect})` : '')
+        + (s.usage ? `. Chat used it ${s.usage.uses.toLocaleString()} times in 2025–26, ${s.usage.users.toLocaleString()} people.` : '');
       const b = h('button', { type: 'button', className: 'act', title },
-        h('span', { className: 'key' }, UNIT_KEYS[i]!), emoteIcon(u.emote, p.look, 28),
+        h('span', { className: 'key' }, UNIT_KEYS[i]!), emoteIcon(u.emote, look, 28),
         h('span', { className: 'name' }, u.emote), h('span', { className: `role role-${u.role}` }, ROLE_LABEL[u.role]), h('span', { className: 'cost' }, `${u.cost}`));
       b.addEventListener('click', () => this.send({ t: 'train', unit: i }));
       return b;
@@ -173,11 +171,11 @@ export class Hud {
         b.dataset.mode = s === p.slots ? 'unlock' : 'locked';
       } else if (t) {
         const d = TURRETS[t.age]!;
-        b = h('button', { type: 'button', className: 'slot', title: `Sell ${d.emote} for ${Math.floor(d.cost / 2)}` }, emoteIcon(d.emote, p.look, 24), `Sell +${Math.floor(d.cost / 2)}`);
+        b = h('button', { type: 'button', className: 'slot', title: `Sell ${d.emote} for ${Math.floor(d.cost / 2)}` }, emoteIcon(d.emote, null, 24), `Sell +${Math.floor(d.cost / 2)}`);
         b.addEventListener('click', () => this.send({ t: 'sellTurret', slot: s }));
         b.dataset.mode = 'sell';
       } else {
-        b = h('button', { type: 'button', className: 'slot', title: `Build ${tdef.emote} (Q)` }, emoteIcon(tdef.emote, p.look, 24), h('span', { className: 'cost' }, `${tdef.cost}`));
+        b = h('button', { type: 'button', className: 'slot', title: `Build ${tdef.emote} (Q)` }, emoteIcon(tdef.emote, null, 24), h('span', { className: 'cost' }, `${tdef.cost}`));
         b.addEventListener('click', () => this.send({ t: 'turret', slot: s }));
         b.dataset.mode = 'buy';
       }
@@ -188,24 +186,12 @@ export class Hud {
     const sp = SPECIALS[p.age]!;
     const specialSub = h('span', { className: 'sub' });
     const special = h('button', { type: 'button', className: 'act', title: `${sp.emote} rains on every enemy unit (E)` },
-      h('span', { className: 'key' }, 'E'), emoteIcon(sp.emote, p.look, 28), h('span', { className: 'name' }, sp.emote), specialSub);
+      h('span', { className: 'key' }, 'E'), emoteIcon(sp.emote, null, 28), h('span', { className: 'name' }, sp.emote), specialSub);
     special.addEventListener('click', () => this.send({ t: 'special' }));
     const defense = h('div', { className: 'group' }, h('h3', {}, 'Turrets'), slots);
     const power = h('div', { className: 'group' }, h('h3', {}, 'Special and era'), h('div', { className: 'btns' }, special, ageUp));
 
-    const holidays = HOLIDAYS.map((hol) => {
-      const lvl = p.upgrades[hol.id];
-      const cost = hol.costs[lvl];
-      const preview = UNITS[p.age]![0]!.emote;
-      const b = h('button', { type: 'button', className: 'act', title: `${hol.name}: ${hol.effect}` },
-        h('span', { className: 'key' }, HOLIDAY_KEYS[hol.id].toUpperCase()), emoteIcon(preview, hol.id, 28),
-        h('span', { className: 'name' }, hol.name), h('span', { className: 'sub' }, `${lvl}/3`), h('span', { className: 'cost' }, cost === undefined ? 'max' : `${cost}`));
-      b.addEventListener('click', () => this.send({ t: 'upgrade', holiday: hol.id }));
-      return b;
-    });
-    const hol = h('div', { className: 'group' }, h('h3', {}, 'Holiday upgrades'), h('div', { className: 'btns' }, ...holidays));
-
-    this.root.replaceChildren(wallet, train, power, defense, hol);
-    this.refs = { gold, units, ageUp, special, specialSub, queue, slots, holidays };
+    this.root.replaceChildren(wallet, train, power, defense);
+    this.refs = { gold, units, ageUp, special, specialSub, queue, slots };
   }
 }

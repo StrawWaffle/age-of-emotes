@@ -1,4 +1,4 @@
-import { BASE_FRONT, HOLIDAYS, ROLES, SLOT_COST, TURRETS, UNITS, type Role } from './roster';
+import { BASE_FRONT, ROLES, SLOT_COST, TURRETS, UNITS, variantsOf, type Role } from './roster';
 import type { Command, GameState, PlayerIndex } from './schema';
 import { refusal, unitDef } from './sim';
 
@@ -16,10 +16,10 @@ export function rng(seed: number) {
   };
 }
 
-const PROFILE: Record<Difficulty, { every: number; queue: number; reserve: number; upgrades: boolean; specialAt: number }> = {
-  easy: { every: 45, queue: 1, reserve: 0.6, upgrades: false, specialAt: 5 },
-  normal: { every: 20, queue: 2, reserve: 0.35, upgrades: true, specialAt: 4 },
-  hard: { every: 8, queue: 3, reserve: 0.15, upgrades: true, specialAt: 3 },
+const PROFILE: Record<Difficulty, { every: number; queue: number; reserve: number; variants: number; specialAt: number }> = {
+  easy: { every: 45, queue: 1, reserve: 0.6, variants: 0, specialAt: 5 },
+  normal: { every: 20, queue: 2, reserve: 0.35, variants: 0.4, specialAt: 4 },
+  hard: { every: 8, queue: 3, reserve: 0.15, variants: 0.5, specialAt: 3 },
 };
 
 /**
@@ -33,7 +33,7 @@ export function createCpu(who: PlayerIndex, difficulty: Difficulty, seed = 1) {
 
   return function think(state: GameState): Command[] {
     const me = state.players[who];
-    // Between eras: one emote of each role, picked at random, then ready.
+    // Between eras: one emote of each role, picked at random (sometimes a holiday variant), then ready.
     if (state.draft) {
       if (!state.draft.waiting.includes(who)) return [];
       const units = UNITS[me.age]!;
@@ -41,7 +41,11 @@ export function createCpu(who: PlayerIndex, difficulty: Difficulty, seed = 1) {
         const of = units.map((u, k) => ({ u, k })).filter((x) => x.u.role === role);
         return of[Math.floor(r() * of.length)]!.k;
       });
-      return [{ t: 'loadout', kinds }, { t: 'ready' }];
+      const looks = kinds.map((k) => {
+        const v = variantsOf(units[k]!.emote);
+        return v.length && r() < prof.variants ? v[Math.floor(r() * v.length)]! : null;
+      });
+      return [{ t: 'loadout', kinds, looks }, { t: 'ready' }];
     }
     if ((state.tick + offset) % prof.every !== 0) return [];
     const out: Command[] = [];
@@ -82,7 +86,7 @@ export function createCpu(who: PlayerIndex, difficulty: Difficulty, seed = 1) {
       ok({ t: 'train', unit: pick });
     }
 
-    // Spare gold beyond a reserve goes into turrets, slots and holiday upgrades.
+    // Spare gold beyond a reserve goes into turrets and slots.
     const reserve = dearest * prof.reserve * 4;
     const spare = me.gold - reserve;
     const turret = TURRETS[me.age]!;
@@ -92,11 +96,6 @@ export function createCpu(who: PlayerIndex, difficulty: Difficulty, seed = 1) {
       if (!t && spare > turret.cost && (threat > 0 || r() < 0.3)) { ok({ t: 'turret', slot: s }); break; }
     }
     if (me.slots < 3 && me.age >= 1 && spare > SLOT_COST[me.slots]! * 1.5) ok({ t: 'slot' });
-    if (prof.upgrades && me.age >= 1) {
-      const h = HOLIDAYS[Math.floor(r() * HOLIDAYS.length)]!;
-      const lvl = me.upgrades[h.id];
-      if (lvl < h.costs.length && spare > h.costs[lvl]! * 2) ok({ t: 'upgrade', holiday: h.id });
-    }
     return out;
   };
 }

@@ -1,5 +1,6 @@
 import type { Holiday } from './schema';
 import usage from './usage.generated.json';
+import variants from './variants.generated.json';
 
 /**
  * The four ages are destiny.gg's emote eras, dated by each emote's first upload:
@@ -183,11 +184,26 @@ export const SPECIALS: SpecialDef[] = AGES.map((a, age) => ({
 /** Gold for the 2nd and 3rd turret slot. */
 export const SLOT_COST = [0, 600, 2200];
 
-export const HOLIDAYS: { id: Holiday; name: string; effect: string; costs: number[] }[] = [
-  { id: 'christmas', name: 'Christmas', effect: '+12% unit HP and slow healing per level', costs: [250, 900, 2800] },
-  { id: 'halloween', name: 'Halloween', effect: '+12% unit damage per level', costs: [250, 900, 2800] },
-  { id: 'pride', name: 'Pride', effect: '+8% move and attack speed per level', costs: [250, 900, 2800] },
+/**
+ * Holiday variants. An emote's Christmas, Halloween or Pride picture (when the owner
+ * sorted it as the same character, see scripts/build-content.ts) is a sidegrade of
+ * that unit: same cost, a different shape. Picked per emote between eras (live) or
+ * bought as a shop offer (VOD).
+ */
+export type LookDef = { id: Holiday; name: string; effect: string; hp: number; dmg: number; speed: number; rate: number };
+export const LOOKS: LookDef[] = [
+  { id: 'christmas', name: 'Christmas', effect: '+30% HP, −15% damage, slower', hp: 1.3, dmg: 0.85, speed: 0.8, rate: 1 },
+  { id: 'halloween', name: 'Halloween', effect: '+30% damage, −20% HP', hp: 0.8, dmg: 1.3, speed: 1, rate: 1 },
+  { id: 'pride', name: 'Pride', effect: 'faster walk and attacks, −15% HP, −10% damage', hp: 0.85, dmg: 0.9, speed: 1.3, rate: 1.25 },
 ];
+export const lookDef = (look: Holiday) => LOOKS.find((l) => l.id === look)!;
+const VARIANTS = variants as Record<string, Holiday[]>;
+/** The holiday variants an emote has. */
+export const variantsOf = (emote: string): Holiday[] => VARIANTS[emote] ?? [];
+/** Stat multipliers for a look (all 1 for the normal one). */
+export function lookMod(look: Holiday | null) {
+  return look ? lookDef(look) : { hp: 1, dmg: 1, speed: 1, rate: 1 };
+}
 
 export const LANE = 12000;
 export const BASE_FRONT: [number, number] = [700, LANE - 700];

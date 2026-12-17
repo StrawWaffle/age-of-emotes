@@ -1,8 +1,8 @@
 import {
-  AGES, BASE_FRONT, DRAFT_TICKS_LOCAL, LOADOUT_SIZE, defaultLoadout, CRUMBLE_AT, CRUMBLE_EVERY, HOLIDAYS, LANE, MAX_QUEUE, OVERTIME_AT, OVERTIME_STEP_PCT, TICK_HZ, SLOT_COST, SPECIALS, START_GOLD, TRICKLE_EVERY, TURRETS, UNITS,
-  type UnitDef,
+  AGES, BASE_FRONT, DRAFT_TICKS_LOCAL, LOADOUT_SIZE, defaultLoadout, CRUMBLE_AT, CRUMBLE_EVERY, LANE, MAX_QUEUE, OVERTIME_AT, OVERTIME_STEP_PCT, TICK_HZ, SLOT_COST, SPECIALS, START_GOLD, TRICKLE_EVERY, TURRETS, UNITS,
+  lookMod, variantsOf, type UnitDef,
 } from './roster';
-import type { Command, GameState, Player, PlayerIndex, Unit } from './schema';
+import type { Command, GameState, Holiday, Player, PlayerIndex, Unit } from './schema';
 
 /**
  * The whole game is this pure step function over plain JSON state, so the browser
@@ -17,12 +17,11 @@ function newPlayer(): Player {
     baseHp: AGES[0]!.baseHp,
     baseMaxHp: AGES[0]!.baseHp,
     loadout: defaultLoadout(0),
+    looks: [null, null, null],
     queue: [],
     trainLeft: 0,
     turrets: [null, null, null],
     slots: 1,
-    upgrades: { christmas: 0, halloween: 0, pride: 0 },
-    look: null,
     specialCd: 0,
     specialPulses: 0,
     specialNext: 0,
@@ -43,17 +42,19 @@ export const dirOf = (p: PlayerIndex) => (p === 0 ? 1 : -1);
 export const other = (p: PlayerIndex): PlayerIndex => (p === 0 ? 1 : 0);
 export const unitDef = (u: { age: number; kind: number }): UnitDef => UNITS[u.age]![u.kind]!;
 
-export function maxHpOf(p: Player, def: UnitDef) {
-  return Math.round(def.hp * (100 + 12 * p.upgrades.christmas) / 100);
+type Looked = { look: Holiday | null };
+
+export function maxHpOf(def: UnitDef, look: Holiday | null) {
+  return Math.round(def.hp * lookMod(look).hp);
 }
 /** Extra damage in percent once overtime starts: +OVERTIME_STEP_PCT for every minute past it. */
 export function overtimePct(tick: number) {
   return tick < OVERTIME_AT ? 0 : OVERTIME_STEP_PCT * (1 + Math.floor((tick - OVERTIME_AT) / (TICK_HZ * 60)));
 }
-const dmgOf = (p: Player, def: UnitDef, tick: number) =>
-  Math.round(def.dmg * (100 + 12 * p.upgrades.halloween) / 100 * (100 + overtimePct(tick)) / 100);
-const speedOf = (p: Player, def: UnitDef) => Math.round(def.speed * (100 + 8 * p.upgrades.pride) / 100);
-const cdOf = (p: Player, def: UnitDef) => Math.max(6, Math.round(def.cd * 100 / (100 + 8 * p.upgrades.pride)));
+export const dmgOf = (u: Looked, def: UnitDef, tick: number) =>
+  Math.round(def.dmg * lookMod(u.look).dmg * (100 + overtimePct(tick)) / 100);
+export const speedOf = (u: Looked, def: UnitDef) => Math.round(def.speed * lookMod(u.look).speed);
+export const cdOf = (u: Looked, def: UnitDef) => Math.max(6, Math.round(def.cd / lookMod(u.look).rate));
 
 export function trainTicks(item: { age: number; kind: number }) {
   return unitDef(item).train;
@@ -73,6 +74,8 @@ export function refusal(state: GameState, who: PlayerIndex, cmd: Command): Refus
       const n = UNITS[p.age]!.length;
       if (cmd.kinds.length !== LOADOUT_SIZE || cmd.kinds.some((k) => k < 0 || k >= n)) return 'Not emotes of this era.';
       if (new Set(cmd.kinds).size !== cmd.kinds.length) return 'Pick different emotes.';
+      const units = UNITS[p.age]!;
+      if (cmd.looks?.some((l, i) => l !== null && !variantsOf(units[cmd.kinds[i]!]!.emote).includes(l))) return 'That emote has no such variant.';
       return state.draft!.waiting.includes(who) ? null : 'Already ready.';
     }
     case 'ready':
@@ -106,13 +109,6 @@ export function refusal(state: GameState, who: PlayerIndex, cmd: Command): Refus
       if (p.gold < cost) return `The slot costs ${cost} gold.`;
       return null;
     }
-    case 'upgrade': {
-      const h = HOLIDAYS.find((x) => x.id === cmd.holiday)!;
-      const level = p.upgrades[cmd.holiday];
-      if (level >= h.costs.length) return `${h.name} is maxed.`;
-      if (p.gold < h.costs[level]!) return `${h.name} ${level + 1} costs ${h.costs[level]} gold.`;
-      return null;
-    }
     case 'special':
       return p.specialCd > 0 ? 'Not ready yet.' : null;
   }
@@ -126,6 +122,7 @@ export function apply(state: GameState, who: PlayerIndex, cmd: Command): Refusal
   switch (cmd.t) {
     case 'loadout':
       p.loadout = [...cmd.kinds];
+      p.looks = cmd.looks ? [...cmd.looks] : [null, null, null];
       break;
     case 'ready':
       state.draft!.waiting = state.draft!.waiting.filter((w) => w !== who);
@@ -135,7 +132,7 @@ export function apply(state: GameState, who: PlayerIndex, cmd: Command): Refusal
       const def = UNITS[p.age]![kind]!;
       spend(def.cost);
       if (p.queue.length === 0) p.trainLeft = def.train;
-      p.queue.push({ age: p.age, kind });
+      p.queue.push({ age: p.age, kind, look: p.looks[cmd.unit] ?? null });
       break;
     }
     case 'cancel': {
@@ -151,6 +148,7 @@ export function apply(state: GameState, who: PlayerIndex, cmd: Command): Refusal
       p.baseHp += max - p.baseMaxHp;
       p.baseMaxHp = max;
       p.loadout = defaultLoadout(p.age);
+      p.looks = [null, null, null];
       // step() opens the pause between eras once the tick's commands are all in.
       state.fx.push({ k: 'ageUp', owner: who, age: p.age });
       break;
@@ -171,21 +169,6 @@ export function apply(state: GameState, who: PlayerIndex, cmd: Command): Refusal
       spend(SLOT_COST[p.slots]!);
       p.slots += 1;
       break;
-    case 'upgrade': {
-      const h = HOLIDAYS.find((x) => x.id === cmd.holiday)!;
-      spend(h.costs[p.upgrades[cmd.holiday]]!);
-      p.upgrades[cmd.holiday] += 1;
-      p.look = cmd.holiday;
-      if (cmd.holiday === 'christmas') {
-        for (const u of state.units) {
-          if (u.owner !== who) continue;
-          const max = maxHpOf(p, unitDef(u));
-          u.hp += max - u.maxHp;
-          u.maxHp = max;
-        }
-      }
-      break;
-    }
     case 'special': {
       const s = SPECIALS[p.age]!;
       p.specialCd = s.cooldown;
@@ -217,7 +200,7 @@ function hurtUnit(state: GameState, u: Unit, dmg: number) {
     attacker.gold += def.bounty;
     attacker.xp += def.xp;
     attacker.stats.kills += 1;
-    state.fx.push({ k: 'death', owner: u.owner, x: u.x, age: u.age, kind: u.kind, gold: def.bounty });
+    state.fx.push({ k: 'death', owner: u.owner, x: u.x, age: u.age, kind: u.kind, look: u.look, gold: def.bounty });
   }
 }
 
@@ -261,16 +244,9 @@ export function step(state: GameState, inputs: { who: PlayerIndex; cmd: Command 
       const def = unitDef(item);
       if (p.trainLeft === 0 && spawnClear(state, who, def)) {
         p.queue.shift();
-        const maxHp = maxHpOf(p, def);
-        state.units.push({ id: state.nextId++, owner: who, age: item.age, kind: item.kind, x: BASE_FRONT[who], hp: maxHp, maxHp, cd: 0, swing: 99 });
+        const maxHp = maxHpOf(def, item.look);
+        state.units.push({ id: state.nextId++, owner: who, age: item.age, kind: item.kind, look: item.look, x: BASE_FRONT[who], hp: maxHp, maxHp, cd: 0, swing: 99 });
         if (p.queue.length) p.trainLeft = trainTicks(p.queue[0]!);
-      }
-    }
-
-    // Christmas heals 0.5% of max HP per second per level.
-    if (p.upgrades.christmas > 0 && state.tick % TICK_HEAL === 0) {
-      for (const u of state.units) {
-        if (u.owner === who && u.hp > 0) u.hp = Math.min(u.maxHp, u.hp + Math.max(1, Math.round(u.maxHp * p.upgrades.christmas / 200)));
       }
     }
   }
@@ -279,16 +255,15 @@ export function step(state: GameState, inputs: { who: PlayerIndex; cmd: Command 
   // then all the damage lands, then the survivors walk. Neither side strikes first.
   const hits: { target: Unit | PlayerIndex; dmg: number }[] = [];
   for (const u of state.units) {
-    const p = state.players[u.owner];
     const def = unitDef(u);
     if (u.cd > 0) u.cd -= 1;
     u.swing += 1;
     const { target, gap } = nearestEnemy(state, u);
     if (gap <= def.range && u.cd === 0) {
-      u.cd = cdOf(p, def);
+      u.cd = cdOf(u, def);
       u.swing = 0;
       if (def.role === 'ranged') state.fx.push({ k: 'shot', owner: u.owner, from: u.x, to: target ? target.x : BASE_FRONT[other(u.owner)], age: u.age, kind: u.kind });
-      hits.push({ target: target ?? other(u.owner), dmg: dmgOf(p, def, state.tick) });
+      hits.push({ target: target ?? other(u.owner), dmg: dmgOf(u, def, state.tick) });
     }
   }
 
@@ -357,14 +332,13 @@ export function step(state: GameState, inputs: { who: PlayerIndex; cmd: Command 
   const gaps = new Map(state.units.map((u) => [u, nearestEnemy(state, u).gap]));
   const order = [...state.units].sort((a, b) => a.owner - b.owner || (b.x - a.x) * dirOf(a.owner) || a.id - b.id);
   for (const u of order) {
-    const p = state.players[u.owner];
     const def = unitDef(u);
     const d = dirOf(u.owner);
     const gap = gaps.get(u)!;
     // Ranged units keep walking too and shoot over their own front line.
     const melee = Math.min(def.range, 220);
     if (gap <= melee) continue;
-    let move = Math.min(speedOf(p, def), Math.ceil((gap - melee) / 2));
+    let move = Math.min(speedOf(u, def), Math.ceil((gap - melee) / 2));
     for (const f of state.units) {
       if (f === u || f.owner !== u.owner) continue;
       const g = (f.x - u.x) * d;
@@ -387,8 +361,6 @@ function nearestEnemy(state: GameState, u: Unit): { target: Unit | null; gap: nu
   }
   return { target, gap };
 }
-
-const TICK_HEAL = TICK_HZ;
 
 function spacing(a: UnitDef, b: UnitDef) {
   return Math.round((a.width + b.width) / 2);

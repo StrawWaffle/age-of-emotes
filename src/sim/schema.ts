@@ -11,7 +11,12 @@ export const CommandSchema = z.discriminatedUnion('t', [
   /** Train the emote in loadout slot `unit`. */
   z.object({ t: z.literal('train'), unit: z.number().int().min(0).max(2) }),
   /** During the pause between eras: the era's emotes to bring, by kind, in slot order. */
-  z.object({ t: z.literal('loadout'), kinds: z.array(z.number().int().min(0).max(31)).length(3) }),
+  z.object({
+    t: z.literal('loadout'),
+    kinds: z.array(z.number().int().min(0).max(31)).length(3),
+    /** Each slot's holiday variant, or null for the normal emote. Left out: all normal. */
+    looks: z.array(HolidaySchema.nullable()).length(3).optional(),
+  }),
   /** During the pause between eras: done picking. */
   z.object({ t: z.literal('ready') }),
   z.object({ t: z.literal('cancel') }),
@@ -19,7 +24,6 @@ export const CommandSchema = z.discriminatedUnion('t', [
   z.object({ t: z.literal('turret'), slot: z.number().int().min(0).max(2) }),
   z.object({ t: z.literal('sellTurret'), slot: z.number().int().min(0).max(2) }),
   z.object({ t: z.literal('slot') }),
-  z.object({ t: z.literal('upgrade'), holiday: HolidaySchema }),
   z.object({ t: z.literal('special') }),
 ]);
 export type Command = z.infer<typeof CommandSchema>;
@@ -32,6 +36,8 @@ export type Unit = {
   age: number;
   /** Index into the age's units (roster poolList order). */
   kind: number;
+  /** Its holiday variant, or null. */
+  look: Holiday | null;
   x: number;
   hp: number;
   maxHp: number;
@@ -50,14 +56,13 @@ export type Player = {
   baseMaxHp: number;
   /** The current age's emotes this player trains, as kinds, by slot (keys 1 2 3). */
   loadout: number[];
-  /** Queued unit kinds of the current age, front first, with ages so an age-up mid-queue is fine. */
-  queue: { age: number; kind: number }[];
+  /** Each loadout slot's holiday variant, or null. */
+  looks: (Holiday | null)[];
+  /** Queued units, front first, with ages so an age-up mid-queue is fine. */
+  queue: { age: number; kind: number; look: Holiday | null }[];
   trainLeft: number;
   turrets: Turret[];
   slots: number;
-  upgrades: Record<Holiday, number>;
-  /** Which holiday look the units wear (the last one bought). */
-  look: Holiday | null;
   specialCd: number;
   specialPulses: number;
   specialNext: number;
@@ -67,7 +72,7 @@ export type Player = {
 export type Fx =
   | { k: 'shot'; owner: PlayerIndex; from: number; to: number; age: number; kind: number }
   | { k: 'turretShot'; owner: PlayerIndex; slot: number; to: number; age: number }
-  | { k: 'death'; owner: PlayerIndex; x: number; age: number; kind: number; gold: number }
+  | { k: 'death'; owner: PlayerIndex; x: number; age: number; kind: number; look: Holiday | null; gold: number }
   | { k: 'special'; owner: PlayerIndex; age: number }
   | { k: 'specialHit'; owner: PlayerIndex; x: number; age: number }
   | { k: 'ageUp'; owner: PlayerIndex; age: number }

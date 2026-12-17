@@ -86,6 +86,18 @@ function frameMs(name: string, at: string, imgW: number): number | undefined {
   return undefined;
 }
 
+/**
+ * The owner's sort of every picture an emote has had (content/emote-versions.json, made
+ * with the versions tool): "same" is the same base image or character, so a holiday
+ * "same" picture is a variant of the unit; "own" is a different emote that happens to
+ * share the name, so it is never used as this one's look.
+ */
+const versionsPath = join(root, 'content/emote-versions.json');
+const verdicts = existsSync(versionsPath)
+  ? z.record(z.string(), z.object({ verdict: z.enum(['same', 'own', 'skip']) }).passthrough()).parse(JSON.parse(readFileSync(versionsPath, 'utf8')))
+  : {};
+const isOwn = (file: string) => verdicts[file.slice(0, 13)]?.verdict === 'own';
+
 mkdirSync(join(root, 'public/emotes'), { recursive: true });
 // Newest version of each (name, theme) wins: walk oldest to newest and overwrite.
 for (const v of jsonVersions) {
@@ -95,7 +107,7 @@ for (const v of jsonVersions) {
     const theme = (e.theme && e.theme >= 1 && e.theme <= 4 ? e.theme : 1) as 1 | 2 | 3 | 4;
     const img = e.image[0]!;
     const src = join(hist, 'img/emotes', img.name);
-    if (!existsSync(src)) continue;
+    if (!existsSync(src) || isOwn(img.name)) continue;
     const frameW = frameWidth(e.prefix, v.from, img.width);
     const frames = Math.max(1, Math.round(img.width / frameW));
     const ms = frames > 1 ? frameMs(e.prefix, v.from, img.width) : undefined;
@@ -122,6 +134,15 @@ for (const themes of Object.values(out)) {
 const missing = [...names].filter((n) => !out[n]?.[1]);
 if (missing.length) console.warn('No normal picture for:', missing.join(', '));
 writeFileSync(join(root, 'src/client/sprites.generated.json'), JSON.stringify(out, null, 1) + '\n');
+
+// Which holiday variants each emote has: the sim offers exactly those.
+const HOLIDAY_OF = { 2: 'christmas', 3: 'halloween', 4: 'pride' } as const;
+const variants: Record<string, string[]> = {};
+for (const [name, themes] of Object.entries(out).sort(([a], [b]) => a.localeCompare(b))) {
+  const list = ([2, 3, 4] as const).filter((t) => themes[t]).map((t) => HOLIDAY_OF[t]);
+  if (list.length) variants[name] = list;
+}
+writeFileSync(join(root, 'src/sim/variants.generated.json'), JSON.stringify(variants, null, 1) + '\n');
 
 const usagePath = join(root, 'content/emote-usage.json');
 if (existsSync(usagePath)) {
