@@ -1,0 +1,36 @@
+# Production on HomeServer: Komodo stack age-of-emotes (deck-assistant #176).
+# Komodo writes the stack's environment to .env: DGG_CLIENT_ID, DGG_CLIENT_SECRET,
+# DGG_REDIRECT_URI, SITE_ORIGIN, CLOUDFLARE_TUNNEL_TOKEN, AOE_DATA, CHAT_ARCHIVE_URL.
+services:
+  api:
+    build: .
+    env_file: .env
+    volumes:
+      # SQLite: sessions, results, teams. The image runs as node (uid 1000).
+      - ${AOE_DATA:-./data}:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8787/api/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    # dgg-archive-chat is the chat archive's network (stack dgg-archive), where its API
+    # answers as http://dgg-archive:8000 for YEE/PEPE teams.
+    networks:
+      - default
+      - dgg-archive-chat
+    restart: unless-stopped
+
+  # Cloudflare named tunnel. Its public hostname (age-of-emotes-api.strawwaffle.dev)
+  # points at http://api:8787 over the compose network, so no host port is published.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  dgg-archive-chat:
+    external: true

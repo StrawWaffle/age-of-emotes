@@ -91,6 +91,17 @@ Server settings (`server/env.ts`): `DGG_CLIENT_ID`, `DGG_CLIENT_SECRET`,
 `DGG_ORIGIN` points at the stand-in locally ([dgg-oauth-standin](https://github.com/StrawWaffle/dgg-oauth-standin), a submodule at `dev/dgg-oauth`); `DEV_LOGIN=1` skips sign-in altogether. The page reads
 `VITE_API_URL` for the server's address and `BASE_PATH` for where it's served.
 
+## Deploying
+
+- **The page**: `.forgejo/workflows/site.yml` runs on every push to main. It tests, builds with
+  `BASE_PATH=/age-of-emotes/` and `VITE_API_URL=https://age-of-emotes-api.strawwaffle.dev`, and
+  uploads to strawwaffle.dev/age-of-emotes/ like the other StrawWaffle sites.
+- **The game server**: `Dockerfile` and `compose.yaml`, run on the home server as a Komodo stack
+  that rebuilds when main moves. The server is bundled with esbuild (`npm run build:server`).
+  A Cloudflare tunnel in the same stack publishes it at age-of-emotes-api.strawwaffle.dev, and
+  it signs in with its own destiny.gg app. Its settings are in the stack's environment, never
+  in the repo.
+
 ## Content
 
 `npm run content` rebuilds `public/emotes/` and `src/client/sprites.generated.json`
