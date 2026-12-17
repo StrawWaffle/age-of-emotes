@@ -347,10 +347,14 @@ export type Frame = {
   lines: [FighterView[], FighterView[]];
   /** What just happened, as a line of text. */
   note: string;
-  /** Who acted (highlighted), and damage numbers to float. */
+  /** Who acted (highlighted), and damage numbers to float; `from` is who dealt it, if anyone. */
   actor: number | null;
-  hits: { id: number; dmg: number }[];
+  hits: { id: number; dmg: number; from: number | null }[];
   clash: boolean;
+  /** 0 during the start of battle, then the turn it happened in. */
+  turn: number;
+  /** The closing frame, with the outcome. */
+  last?: boolean;
 };
 export type BattleResult = { winner: 0 | 1 | null; frames: Frame[]; turns: number; hpLeft: [number, number] };
 
@@ -359,7 +363,7 @@ const GIGA = (f: Fighter) => (f.emote === 'GIGACHAD' ? 2 : 1);
 class Battle {
   lines: [Fighter[], Fighter[]] = [[], []];
   frames: Frame[] = [];
-  hits: { id: number; dmg: number }[] = [];
+  hits: { id: number; dmg: number; from: number | null }[] = [];
   hurtQ: { f: Fighter; source: Fighter | null }[] = [];
   rng: { rng: number };
   nextId = 1;
@@ -430,8 +434,8 @@ class Battle {
     const v = (f: Fighter): FighterView => ({ id: f.id, emote: f.emote, look: f.look, item: f.item, level: f.level, atk: f.atk, hp: Math.max(0, f.hp), status: f.status, role: f.role });
     return [this.lines[0].filter((f) => !f.gone).map(v), this.lines[1].filter((f) => !f.gone).map(v)];
   }
-  frame(note: string, actor: Fighter | null = null, clash = false) {
-    this.frames.push({ lines: this.view(), note, actor: actor?.id ?? null, hits: this.hits, clash });
+  frame(note: string, actor: Fighter | null = null, clash = false, last = false) {
+    this.frames.push({ lines: this.view(), note, actor: actor?.id ?? null, hits: this.hits, clash, turn: this.turn, ...(last ? { last } : {}) });
     this.hits = [];
   }
 
@@ -442,13 +446,13 @@ class Battle {
     if (source?.status === 'jaq') n -= 2;
     if (source && source.team && target.team && source.team !== target.team) n += 1;
     if (n <= 0) return 0;
-    if (target.ducks > 0) { target.ducks -= 1; this.hits.push({ id: target.id, dmg: 0 }); return 0; }
-    if (target.item === 'CheckEm' && this.capped(target, 'CheckEm', GIGA(target))) { this.hits.push({ id: target.id, dmg: 0 }); return 0; }
+    if (target.ducks > 0) { target.ducks -= 1; this.hits.push({ id: target.id, dmg: 0, from: source?.id ?? null }); return 0; }
+    if (target.item === 'CheckEm' && this.capped(target, 'CheckEm', GIGA(target))) { this.hits.push({ id: target.id, dmg: 0, from: source?.id ?? null }); return 0; }
     if (target.status === 'sus') n += target.statusN;
     if (this.has(target, 'PepoTurtle')) n = Math.max(1, n - target.level);
     target.hp -= n;
     if (target.hp <= 0 && !target.killer) target.killer = source;
-    this.hits.push({ id: target.id, dmg: n });
+    this.hits.push({ id: target.id, dmg: n, from: source?.id ?? null });
     this.hurtQ.push({ f: target, source });
     return n;
   }
@@ -709,7 +713,7 @@ class Battle {
     else if (this.lines[1].length && !this.lines[0].length) winner = 1;
     else if (!this.lines[0].length) winner = null;
     else winner = hpLeft[0] > hpLeft[1] ? 0 : hpLeft[1] > hpLeft[0] ? 1 : null;
-    this.frame(winner === 0 ? 'You win the round.' : winner === 1 ? 'They win the round.' : 'A draw.');
+    this.frame(winner === 0 ? 'You win the round.' : winner === 1 ? 'They win the round.' : 'A draw.', null, false, true);
     return { winner, frames: this.frames, turns: this.turn, hpLeft };
   }
 }
@@ -721,19 +725,73 @@ export function runBattle(a: Team, b: Team, seed: number): BattleResult {
 
 /* ---------------------------------------------------------------- CPU lines */
 
-const CPU_NAMES = ['xQc chatter', 'Lurker', 'Mod in disguise', 'Gifted sub', 'Day-one viewer', 'Backseater', 'Clip farmer', 'Reddit lurker'];
+/**
+ * Who you fight. A real player's comes from their destiny.gg profile and links to it;
+ * a CPU's is made up here, has no link, and its name can't be a destiny.gg name
+ * (those have no spaces), so it never points at a real chatter.
+ */
+export type VodProfile = {
+  name: string;
+  /** destiny.gg/u/<name> for a real player, null for a CPU. */
+  url: string | null;
+  /** The emote shown as their picture. */
+  photo: string;
+  tier: string | null;
+  since: string | null;
+  bio: string | null;
+  /** Sub team as destiny.gg shows it, e.g. "Team PEPE". */
+  team: string | null;
+  /** The hand-drawn signature: its box and stroke paths, nothing else. */
+  signature: { viewBox: string; paths: string[] } | null;
+  cpu: boolean;
+};
+
+const CPU_PROFILES: Omit<VodProfile, 'url' | 'signature' | 'cpu' | 'team'>[] = [
+  { name: 'Gifted sub', photo: 'POGGERS', tier: 'Tier 1', since: '2026', bio: 'Someone gifted me this. Still not sure what the game is.' },
+  { name: 'Day-one viewer', photo: 'GRUG', tier: 'Tier 4', since: '2014', bio: 'I was here when it was StarCraft. Things were better then.' },
+  { name: 'Backseat gamer', photo: 'Susge', tier: 'Tier 2', since: '2019', bio: 'You should have rolled. Trust me.' },
+  { name: 'Clip farmer', photo: 'CINEMA', tier: 'Tier 1', since: '2021', bio: 'Already clipped your loss.' },
+  { name: 'Reddit lurker', photo: 'Stare', tier: null, since: '2017', bio: 'Read about this game in a thread. Never posted.' },
+  { name: 'Mod in disguise', photo: 'BONK', tier: 'Tier 3', since: '2016', bio: 'Just a regular chatter. Nothing to see here.' },
+  { name: 'Debate bro', photo: 'OBJECTION', tier: 'Tier 2', since: '2020', bio: 'Source? Then we can talk about your front line.' },
+  { name: 'Emote spammer', photo: 'Clap', tier: 'Tier 1', since: '2022', bio: 'Clap Clap Clap' },
+  { name: 'Copium dealer', photo: 'COPIUM', tier: 'Tier 2', since: '2018', bio: 'This is my comeback run. For real this time.' },
+  { name: 'Late-night lurker', photo: 'Sippy', tier: null, since: '2023', bio: 'Only here for the 4 am streams.' },
+];
+
+/** A shaky hand-written line, the same for the same seed. */
+function cpuSignature(seed: number): VodProfile['signature'] {
+  let r = seed >>> 0;
+  const rnd = () => { r = (Math.imul(r ^ (r >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0; return r / 0x100000000; };
+  let x = 12 + rnd() * 10;
+  let d = `M${x.toFixed(1)} ${(30 + rnd() * 10).toFixed(1)}`;
+  while (x < 180) {
+    const nx = x + 12 + rnd() * 18;
+    d += ` Q${((x + nx) / 2).toFixed(1)} ${(6 + rnd() * 48).toFixed(1)} ${nx.toFixed(1)} ${(22 + rnd() * 20).toFixed(1)}`;
+    x = nx;
+  }
+  const under = `M${(20 + rnd() * 30).toFixed(1)} 50 L${(120 + rnd() * 50).toFixed(1)} ${(46 + rnd() * 6).toFixed(1)}`;
+  return { viewBox: '0 0 200 60', paths: [d, under] };
+}
+
+/** The made-up profile of the CPU a seed gives. */
+export function cpuProfile(seed: number): VodProfile {
+  const p = CPU_PROFILES[seed % CPU_PROFILES.length]!;
+  return { ...p, url: null, team: seed % 3 === 0 ? 'Team YEE' : seed % 3 === 1 ? 'Team PEPE' : null, signature: cpuSignature(seed), cpu: true };
+}
 
 /**
  * A line a CPU shopper would have after `round` shops, for when no saved line of
  * someone else fits. Same seed, same line.
  */
-export function cpuTeam(seed: number, round: number): { team: Team; name: string } {
+export function cpuTeam(seed: number, round: number): { team: Team; name: string; profile: VodProfile } {
   const run = newRun(seed);
   for (let r = 1; r <= round; r++) {
     cpuShop(run);
     if (r < round) { endTurn(run); run.round += 1; run.gold = VOD_GOLD; run.sold = false; restock(run); }
   }
-  return { team: run.team, name: CPU_NAMES[seed % CPU_NAMES.length]! };
+  const profile = cpuProfile(seed);
+  return { team: run.team, name: profile.name, profile };
 }
 
 const worth = (u: VodUnit) => { const s = unitStats(u); return s.atk + s.hp + vodDef(u.emote).era * 3; };

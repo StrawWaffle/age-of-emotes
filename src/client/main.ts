@@ -21,6 +21,11 @@ import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
 
 startErrorReports();
 
+// Installable as an app, and VOD starts offline (public/sw.js). Not in dev, where it would cache Vite's files.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}); }, { once: true });
+}
+
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let toastTimer = 0;

@@ -15,7 +15,7 @@ import { AGES, lookDef } from '../sim/roster';
 import {
   BUY_COST, cpuTeam, ERA_ROUND, finishRound, ITEM_COST, levelOf, MAX_COPIES, newRun, ROLL_COST, STATUS_TEXT, topEra, unitStats,
   vodApply, vodRefusal, VodRunSchema, VOD_LIVES, VOD_SLOTS, VOD_WINS,
-  type BattleResult, type FighterView, type Frame, type RoundResult, type Team, type VodAction, type VodRun, type VodUnit,
+  type BattleResult, type FighterView, type Frame, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun, type VodUnit,
 } from '../sim/vod';
 import { ITEMS, VOD_ROSTER, vodDef, type ItemId } from '../sim/vod-roster';
 import type { Holiday } from '../sim/schema';
@@ -30,8 +30,8 @@ const ROLE_NAME = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' } as const;
 const COLORS = { me: '#7ad67a', them: '#f06a62', gold: '#f0d36b', text: '#ece9f3', atk: '#e0a23a', hp: '#d64a4a' };
 const ERA_BG = ['#241b3a', '#0f2233', '#170c2b', '#1c0a0e'];
 const STATUS_TAG: Record<string, string> = { muted: 'Muted', jaq: "JAQ'd", sus: 'Sus', cooked: 'Cooked' };
-/** How long one step of the battle shows, at 1×. */
-const FRAME_MS = 620;
+/** The lines walking in before a battle, at 1×. */
+const INTRO_MS = 1300;
 /** A press this long without moving shows the card (touch has no hover). */
 const LONG_PRESS_MS = 420;
 /** Moving this far turns a press into a drag. */
@@ -83,11 +83,16 @@ const srcKey = (s: Src) => (s.k === 'item' ? 'item' : `${s.k}:${s.i}`);
 const sameSrc = (a: Src | null, b: Src | null) => !!a && !!b && srcKey(a) === srcKey(b);
 
 type Watching = {
-  res: BattleResult; result: RoundResult; name: string; round: number;
+  res: BattleResult; result: RoundResult; name: string; profile: VodProfile; round: number;
   /** Lives, wins and gold from before the round, so the top bar doesn't give the result away. */
   before: { lives: number; wins: number; gold: number };
   i: number; t0: number; speed: number; prevX: Map<number, { x: number; y: number }>;
+  /** When the walk-in ends; the first frame starts then. */
+  introEnd: number;
+  /** Whether this frame's hits have landed yet, when the last one shook the board, and sparks in the air. */
+  impacted: boolean; shakeAt: number; parts: Particle[];
 };
+type Particle = { x: number; y: number; vx: number; vy: number; t0: number; life: number; color: string; r: number };
 type Press = {
   src: Src; el: HTMLElement; id: number; x0: number; y0: number;
   ghost: HTMLElement | null; timer: number; long: boolean; over: HTMLElement | null;
@@ -106,7 +111,7 @@ export class VodScreen {
   private col = 100;
   private els: {
     top: HTMLElement; stage: HTMLElement; board: HTMLElement; classes: HTMLElement; line: HTMLElement; shop: HTMLElement;
-    canvas: HTMLCanvasElement; result: HTMLElement; toast: HTMLElement; pop: HTMLElement; bar: HTMLElement;
+    canvas: HTMLCanvasElement; foe: HTMLElement; result: HTMLElement; toast: HTMLElement; pop: HTMLElement; bar: HTMLElement;
   };
 
   private keyHandler = (e: KeyboardEvent) => {
@@ -147,12 +152,13 @@ export class VodScreen {
     const toast = h('p', { className: 'vod-toast' });
     toast.setAttribute('role', 'status');
     const pop = h('div', { className: 'vod-pop', hidden: true });
-    const stage = h('div', { className: 'vod-stage' }, board, canvas, result, toast, pop);
+    const foe = h('aside', { className: 'vod-foe', hidden: true });
+    const stage = h('div', { className: 'vod-stage' }, board, canvas, foe, result, toast, pop);
     const bar = h('div', { className: 'vod-bar' });
     // Like Super Auto Pets there is no portrait layout: an upright phone is asked to turn.
     const turn = h('div', { className: 'vod-turn' }, h('p', {}, 'Turn your phone sideways to play.'));
     root.append(top, stage, bar, turn);
-    this.els = { top, stage, board, classes, line, shop, canvas, result, toast, pop, bar };
+    this.els = { top, stage, board, classes, line, shop, canvas, foe, result, toast, pop, bar };
     // Tapping the board away from anything puts down what was picked.
     stage.addEventListener('pointerdown', (e) => {
       if (this.phase === 'shop' && !(e.target as HTMLElement).closest('.fig, .cell')) this.select(null);
@@ -237,16 +243,42 @@ export class VodScreen {
     if (this.run.team.every((u) => !u)) { this.toast('Put at least one emote in your line first.'); return; }
     const round = this.run.round;
     const before = { lives: this.run.lives, wins: this.run.wins, gold: this.run.gold };
-    const { team: them, name } = cpuTeam(opponentSeed(this.run), round);
+    const { team: them, name, profile } = cpuTeam(opponentSeed(this.run), round);
     this.pick = null;
     this.hidePop();
     // The round is scored now (so a reload can't undo it); the board then plays it back.
     const { result, battle } = finishRound(this.run, them as Team, name);
     save(this.run);
-    this.battle = { res: battle, result, name, round, before, i: 0, t0: performance.now(), speed: this.battle?.speed ?? 1, prevX: new Map() };
+    const speed = this.battle?.speed ?? 1;
+    const now = performance.now();
+    this.battle = {
+      res: battle, result, name, profile, round, before, i: 0, speed, prevX: new Map(),
+      introEnd: now + INTRO_MS / speed, t0: now + INTRO_MS / speed, impacted: false, shakeAt: 0, parts: [],
+    };
     this.phase = 'battle';
     this.els.result.hidden = true;
+    this.showFoe(profile);
     this.draw();
+  }
+
+  /**
+   * The opponent's card in the corner while the battle plays: picture, name, sub tier,
+   * how long they've been around, bio and signature, like a destiny.gg profile. A real
+   * player's name opens their profile in a new tab; a CPU's says CPU and links nowhere.
+   */
+  private showFoe(p: VodProfile) {
+    const name = p.url
+      ? h('a', { className: 'name', href: p.url, target: '_blank', rel: 'noopener noreferrer', textContent: p.name })
+      : h('span', { className: 'name' }, p.name);
+    const tags = [p.cpu ? 'CPU' : null, p.tier, p.team, p.since ? `Since ${p.since}` : null].filter(Boolean).join(' · ');
+    const card = this.els.foe;
+    card.replaceChildren(
+      h('span', { className: 'photo' }, fitIcon(p.photo, null, 40, 48)),
+      h('div', { className: 'who' }, name, h('span', { className: 'tags' }, tags)),
+      ...(p.bio ? [h('p', { className: 'bio' }, p.bio)] : []),
+      ...(p.signature ? [signature(p.signature)] : []),
+    );
+    card.setAttribute('aria-label', `Opponent: ${p.name}`);
   }
 
   private endBattle() {
@@ -254,6 +286,8 @@ export class VodScreen {
     if (!b || this.phase !== 'battle') return;
     b.i = b.res.frames.length - 1;
     b.t0 = performance.now() - 10_000;
+    b.introEnd = 0;
+    b.prevX = new Map();
     this.phase = 'result';
     const r = b.result;
     const head = r.outcome === 'win' ? 'Win' : r.outcome === 'loss' ? 'Loss' : 'Draw';
@@ -394,6 +428,7 @@ export class VodScreen {
     stage.dataset.era = String(topEra(watching ? this.battle!.round : run.round));
     board.hidden = !!watching;
     canvas.hidden = !watching;
+    this.els.foe.hidden = !watching;
 
     // Top: the run.
     const shown = this.phase === 'battle' ? this.battle!.before : run;
@@ -540,7 +575,7 @@ export class VodScreen {
     }
     const picH = Math.round(Math.min(80, this.col * 0.56));
     const pic = h('span', { className: 'pic' }, fitIcon(u.emote, u.look, picH, this.col - 10));
-    if (u.item) pic.append(Object.assign(emoteIcon(u.item, null, Math.round(picH * 0.42)), { className: 'held' }));
+    if (u.item) pic.append(Object.assign(faceRight(emoteIcon(u.item, null, Math.round(picH * 0.42)), u.item, sprite(u.item)), { className: 'held' }));
     f.append(pic,
       h('span', { className: 'stats' }, h('span', { className: 'badge atk' }, String(st.atk)), h('span', { className: 'badge hp' }, String(st.hp))),
       h('span', { className: 'name' }, u.emote));
@@ -668,33 +703,55 @@ export class VodScreen {
     const now = performance.now();
     const b = this.battle;
     if (!b || this.phase === 'shop') return;
-    if (this.phase === 'battle') {
-      const f = b.res.frames[b.i]!;
-      const len = (f.note || f.hits.length || f.clash ? FRAME_MS : FRAME_MS / 3) / b.speed;
-      if (now - b.t0 >= len) {
-        if (b.i >= b.res.frames.length - 1) { this.endBattle(); return; }
+    if (this.phase === 'battle' && now >= b.introEnd) {
+      if (now - b.t0 >= this.frameLen(b.i) / b.speed) {
+        if (b.i >= b.res.frames.length - 1) { this.paint(now); this.endBattle(); return; }
         // Remember where everyone stood, so the next frame slides from there.
-        b.prevX = new Map(this.positions(f).map((p) => [p.v.id, { x: p.x, y: p.y }]));
+        b.prevX = new Map(this.positions(b.res.frames[b.i]!).map((p) => [p.v.id, { x: p.x, y: p.y }]));
         b.i += 1;
         b.t0 = now;
+        b.impacted = false;
         const nf = b.res.frames[b.i]!;
-        if (nf.clash || nf.hits.some((x) => x.dmg > 0)) audio.sfx('hit');
-        if (nf.note.includes('fainted')) audio.sfx('death');
+        const prev = b.res.frames[b.i - 1]!;
+        const gone = prev.lines.flat().filter((v) => !nf.lines.flat().some((x) => x.id === v.id)).length;
+        if (gone) audio.sfx('death');
+        if (nf.actor !== null && nf.hits.some((x) => x.from === nf.actor)) audio.sfx('throw');
       }
     }
     this.paint(now);
   };
 
+  /** How long a frame of the battle shows, at 1×: by what happens in it. */
+  private frameLen(i: number) {
+    const f = this.battle!.res.frames[i]!;
+    const base = f.last ? 1500 : f.clash ? 860 : f.actor !== null ? 820 : f.note ? 640 : 320;
+    return base + this.leadMs(i);
+  }
+
+  /** A new stage (start of battle, a new turn) gets its banner before the action. */
+  private stageOf(i: number): string | null {
+    const frames = this.battle!.res.frames;
+    const f = frames[i]!;
+    if (i === 0 || f.last) return null;
+    const prev = frames[i - 1]!;
+    if (f.turn === 0) return i === 1 ? 'Start of battle' : null;
+    return f.turn !== prev.turn ? `Turn ${f.turn}` : null;
+  }
+
+  private leadMs(i: number) {
+    return this.stageOf(i) ? 420 : 0;
+  }
+
   /** Room for one fighter along its line: six a side, with a gap in the middle. */
   private slotW() {
-    return Math.min(130, (this.w / 2 - 14) / 6);
+    return Math.min(130, (this.w / 2 - 30) / 6.1);
   }
 
   /** Where each fighter of a frame stands (x, and y of the ground under it): yours left of the middle, front nearest it. */
   private positions(f: { lines: [FighterView[], FighterView[]] }) {
     const slotW = this.slotW();
     const out: { v: FighterView; side: 0 | 1; i: number; x: number; y: number }[] = [];
-    const ground = Math.round(this.hgt * 0.58);
+    const ground = Math.round(this.hgt * 0.64);
     f.lines.forEach((line, side) => line.forEach((v, i) => {
       const off = 8 + slotW / 2 + i * slotW;
       out.push({ v, side: side as 0 | 1, i, x: side === 0 ? this.w / 2 - off : this.w / 2 + off, y: ground });
@@ -706,65 +763,158 @@ export class VodScreen {
     const b = this.battle!;
     const c = this.els.canvas.getContext('2d')!;
     const { w, hgt } = this;
+    const frames = b.res.frames;
+    const f: Frame = frames[b.i]!;
+    const prev = b.i > 0 ? frames[b.i - 1]! : null;
+    const intro = now < b.introEnd;
+    const introT = intro ? 1 - (b.introEnd - now) / (INTRO_MS / b.speed) : 1;
+    const lead = this.leadMs(b.i) / b.speed;
+    const len = this.frameLen(b.i) / b.speed;
+    const el = intro ? 0 : Math.max(0, now - b.t0);
+    // t: how far the frame's action is, 0 to 1, after its stage banner.
+    const t = clamp01((el - lead) / Math.max(1, len - lead));
+    const impactAt = f.clash ? 0.42 : f.actor !== null ? 0.5 : 0.25;
+    const slotW = this.slotW();
+    const unitH = Math.max(20, Math.min(118, slotW * 0.9, hgt * 0.3));
+    const ground = Math.round(hgt * 0.64);
+
+    // The moment things land: sparks, a shake, the hit sound. Once per frame.
+    const pos = this.positions(f);
+    const byId = new Map(pos.map((p) => [p.v.id, p]));
+    const prevPos = prev ? new Map(this.positions(prev).map((p) => [p.v.id, p])) : new Map<number, ReturnType<VodScreen['positions']>[number]>();
+    if (!intro && !b.impacted && t >= impactAt && (f.hits.length || f.clash)) {
+      b.impacted = true;
+      if (f.hits.some((x) => x.dmg > 0) || f.clash) { audio.sfx('hit'); b.shakeAt = now; }
+      for (const hit of f.hits) {
+        const p = byId.get(hit.id) ?? prevPos.get(hit.id);
+        if (p) this.burst(b, p.x, p.y - unitH * 0.5, hit.dmg > 0 ? '#ffd27a' : '#9ad1ff', hit.dmg > 0 ? 10 : 5, now);
+      }
+      if (f.clash) this.burst(b, w / 2, ground - unitH * 0.5, '#ffffff', 14, now);
+    }
+    const shake = now - b.shakeAt < 200 ? (1 - (now - b.shakeAt) / 200) * 5 : 0;
+
+    c.save();
     c.fillStyle = ERA_BG[topEra(b.round)]!;
     c.fillRect(0, 0, w, hgt);
-    const slotW = this.slotW();
-    const unitH = Math.max(20, Math.min(84, slotW * 0.7, hgt * 0.2));
-    c.fillStyle = '#ffffff10';
-    c.fillRect(0, Math.round(hgt * 0.58) + 2, w, 2);
+    if (shake) c.translate(Math.sin(now * 0.09) * shake, Math.cos(now * 0.11) * shake * 0.6);
+    // The floor: a darker band under the lines, so the space below reads as ground.
+    c.fillStyle = '#00000059';
+    c.fillRect(-10, ground + 2, w + 20, hgt - ground + 10);
+    c.fillStyle = '#ffffff22';
+    c.fillRect(-10, ground + 2, w + 20, 2);
     c.fillStyle = COLORS.me + '22';
     c.fillRect(0, 0, w / 2, 3);
     c.fillStyle = COLORS.them + '22';
     c.fillRect(w / 2, 0, w / 2, 3);
 
-    const f: Frame = b.res.frames[b.i]!;
-    const len = (f.note || f.hits.length || f.clash ? FRAME_MS : FRAME_MS / 3) / b.speed;
-    const t = Math.min(1, (now - b.t0) / Math.min(260, len));
-    const pos = this.positions(f);
-    const here = new Set(pos.map((p) => p.v.id));
-    // Fainted since the last frame: fade out where they stood.
-    const prev = b.i > 0 ? b.res.frames[b.i - 1]! : null;
-    if (prev) {
-      for (const p of this.positions(prev)) {
-        if (here.has(p.v.id)) continue;
-        this.drawFighter(c, { ...p.v, hp: 0 }, p.x, p.y + t * 10, unitH, p.side, now, 1 - t, false);
+    // Knocked out since the last frame: thrown back off the board, spinning.
+    if (prev && !intro) {
+      const kt = clamp01(el / (520 / b.speed));
+      for (const p of prevPos.values()) {
+        if (byId.has(p.v.id) || kt >= 1) continue;
+        const back = p.side === 0 ? -1 : 1;
+        this.drawFighter(c, { ...p.v, hp: 0 }, p.x + back * kt * slotW * 1.6, p.y - (kt * 120 - kt * kt * 60), unitH, p.side, now,
+          { alpha: 1 - kt, rot: back * kt * 5, flash: kt < 0.3 });
       }
     }
+
+    // Everyone in place: sliding up after a knockout, lunging in a clash, hopping when acting.
+    const move = easeInOut(clamp01(t / 0.4));
+    const winner = f.last ? b.res.winner : undefined;
     for (const p of pos) {
       const from = b.prevX.get(p.v.id) ?? p;
-      let x = from.x + (p.x - from.x) * t;
-      const ground = from.y + (p.y - from.y) * t;
-      // The fronts lunge at each other in a clash.
-      const lunge = f.clash && p.i === 0 ? (p.side === 0 ? 1 : -1) * Math.sin(t * Math.PI) * Math.min(22, slotW * 0.3) : 0;
-      x += lunge;
-      const acting = f.actor === p.v.id;
-      const walking = t < 1 && Math.hypot(p.x - from.x, p.y - from.y) > 1;
-      const hit = f.hits.find((hh) => hh.id === p.v.id);
+      let x = from.x + (p.x - from.x) * move;
+      let y = p.y;
+      let walking = move < 1 && Math.abs(p.x - from.x) > 1;
+      if (intro) {
+        const back = p.side === 0 ? -1 : 1;
+        x = p.x + back * (w / 2 + 60) * (1 - easeOut(clamp01(introT * 1.15 - p.i * 0.04)));
+        walking = true;
+      }
+      if (f.clash && p.i === 0 && !intro) {
+        const toward = p.side === 0 ? 1 : -1;
+        // Wind up, lunge to the middle, spring back.
+        const k = t < 0.25 ? -0.25 * (t / 0.25) : t < impactAt ? -0.25 + 1.25 * easeIn((t - 0.25) / (impactAt - 0.25)) : 1 - easeOut((t - impactAt) / (1 - impactAt));
+        x += toward * k * Math.max(8, Math.abs(w / 2 - p.x) - unitH * 0.45);
+      }
+      const acting = f.actor === p.v.id && !intro;
+      if (acting) y -= Math.sin(clamp01(t / 0.5) * Math.PI) * 14;
+      if (winner !== undefined && winner !== null && p.side === winner) y -= Math.abs(Math.sin((el / 1000) * Math.PI * 2.5 + p.i * 0.6)) * 12;
       if (acting) {
-        // The one whose ability fires gets a glow under it, like a card triggering.
+        // A glow under the one whose ability fires, like a card triggering.
         c.save();
-        c.globalAlpha = 0.35 + 0.25 * Math.sin(t * Math.PI);
+        c.globalAlpha = 0.25 + 0.35 * Math.sin(clamp01(t) * Math.PI);
         c.fillStyle = COLORS.gold;
         c.beginPath();
-        c.ellipse(x, ground, unitH * 0.6, unitH * 0.16, 0, 0, Math.PI * 2);
+        c.ellipse(x, p.y, unitH * 0.65, unitH * 0.17, 0, 0, Math.PI * 2);
         c.fill();
         c.restore();
       }
-      this.drawFighter(c, p.v, x, ground - (acting ? Math.sin(t * Math.PI) * 10 : 0), unitH, p.side, now, 1, !!hit && hit.dmg > 0 && t < 0.5, acting, walking);
-      if (hit) {
-        c.globalAlpha = 1 - t * 0.6;
-        c.fillStyle = hit.dmg > 0 ? '#ffffff' : '#9ad1ff';
-        c.font = `700 ${Math.round(Math.max(12, unitH * 0.3))}px "Share Tech Mono", monospace`;
-        c.textAlign = 'center';
-        c.fillText(hit.dmg > 0 ? `-${hit.dmg}` : 'blocked', x, ground - unitH - 26 - t * 18);
-        c.globalAlpha = 1;
+      const hit = f.hits.find((hh) => hh.id === p.v.id);
+      const was = prevPos.get(p.v.id)?.v;
+      const pulse = (changed: boolean) => (changed && t > impactAt * 0.8 ? 1 + 0.4 * Math.sin(clamp01((t - impactAt * 0.8) * 4) * Math.PI) : 1);
+      this.drawFighter(c, p.v, x, y, unitH, p.side, now, {
+        flash: !!hit && hit.dmg > 0 && t >= impactAt && t < impactAt + 0.18,
+        acting, walking,
+        pulse: [pulse(!!was && was.atk !== p.v.atk), pulse(!!was && was.hp !== p.v.hp)],
+        // Until the hit lands, show the numbers from before it.
+        shown: was && t < impactAt ? { atk: was.atk, hp: was.hp } : undefined,
+      });
+      // Floating numbers: damage once it lands, gains in green.
+      if (!intro && t >= impactAt && hit) {
+        const ft = clamp01((t - impactAt) / (1 - impactAt));
+        floatText(c, hit.dmg > 0 ? `-${hit.dmg}` : 'blocked', x, y - unitH - 18 - ft * 22, hit.dmg > 0 ? '#ffffff' : '#9ad1ff', 1 - ft * 0.7, Math.max(13, unitH * 0.3));
+      } else if (!intro && was && t > 0.15) {
+        const da = p.v.atk - was.atk;
+        const dh = p.v.hp - was.hp;
+        if (da > 0 || dh > 0) {
+          const ft = clamp01((t - 0.15) / 0.85);
+          floatText(c, `+${Math.max(0, da)}/+${Math.max(0, dh)}`, x, y - unitH - 18 - ft * 22, COLORS.me, 1 - ft * 0.6, Math.max(12, unitH * 0.26));
+        }
       }
     }
-    // What's happening, and who's who.
-    c.font = `600 ${w < 600 ? 13 : 15}px Rubik, system-ui, sans-serif`;
-    c.textAlign = 'center';
-    c.fillStyle = COLORS.text;
-    if (f.note) wrapText(c, f.note, w / 2, 30, w - 32, 18);
+
+    // Shots in flight: the shooter's own emote, spinning, from it to what it hits.
+    if (!intro) {
+      const launch = f.clash ? 0.08 : 0.12;
+      if (t > launch && t < impactAt) {
+        const k = (t - launch) / (impactAt - launch);
+        for (const hit of f.hits) {
+          if (hit.from === null) continue;
+          const src = byId.get(hit.from) ?? prevPos.get(hit.from);
+          const dst = byId.get(hit.id) ?? prevPos.get(hit.id);
+          if (!src || !dst || (f.clash && src.i === 0)) continue;
+          const sx = src.x;
+          const sy = src.y - unitH * 0.6;
+          const dx = dst.x;
+          const dy = dst.y - unitH * 0.5;
+          const arc = Math.min(110, Math.abs(dx - sx) * 0.35 + 30);
+          const px = sx + (dx - sx) * k;
+          const py = sy + (dy - sy) * k - Math.sin(k * Math.PI) * arc;
+          this.drawProjectile(c, src.v.emote, src.v.look, px, py, Math.max(14, unitH * 0.34), now);
+        }
+      }
+    }
+
+    this.drawParticles(c, b, now);
+
+    // Words: a speech bubble over whoever acts, a caption for the rest, banners for stages.
+    if (!intro && f.note) {
+      const actor = f.actor !== null ? byId.get(f.actor) ?? prevPos.get(f.actor) : null;
+      const a = clamp01(t * 5) * (1 - clamp01((t - 0.85) / 0.15));
+      if (actor && !f.last) bubble(c, f.note, actor.x, actor.y - unitH - 30, w, a);
+      else if (!f.last) caption(c, f.note, w / 2, 34, w, a);
+    }
+    const stage = intro ? `Round ${b.round}` : this.stageOf(b.i);
+    if (stage) {
+      const st = intro ? introT : clamp01(el / (lead + 520 / b.speed));
+      banner(c, stage, intro ? `vs ${b.name}` : null, w / 2, hgt * 0.2, st);
+    }
+    if (f.last && !intro) {
+      const text = b.res.winner === 0 ? 'You win!' : b.res.winner === 1 ? 'They win' : 'Draw';
+      const col = b.res.winner === 0 ? COLORS.me : b.res.winner === 1 ? COLORS.them : COLORS.text;
+      banner(c, text, null, w / 2, hgt * 0.2, clamp01(el / len) * 0.75, col);
+    }
     c.font = '12px Rubik, system-ui, sans-serif';
     c.fillStyle = COLORS.me;
     c.textAlign = 'left';
@@ -772,13 +922,54 @@ export class VodScreen {
     c.fillStyle = COLORS.them;
     c.textAlign = 'right';
     c.fillText(b.name, w - 12, hgt - 12);
-
+    c.restore();
   }
 
-  private drawFighter(c: CanvasRenderingContext2D, v: FighterView, x: number, ground: number, unitH: number, side: 0 | 1, now: number, alpha: number, flash: boolean, acting = false, walking = false) {
+  private burst(b: Watching, x: number, y: number, color: string, n: number, now: number) {
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + Math.random() * 0.5;
+      const v = 0.08 + Math.random() * 0.14;
+      b.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.06, t0: now, life: 380 + Math.random() * 200, color, r: 1.5 + Math.random() * 2 });
+    }
+  }
+
+  private drawParticles(c: CanvasRenderingContext2D, b: Watching, now: number) {
+    b.parts = b.parts.filter((p) => now - p.t0 < p.life);
+    for (const p of b.parts) {
+      const dt = now - p.t0;
+      c.globalAlpha = 1 - dt / p.life;
+      c.fillStyle = p.color;
+      c.beginPath();
+      c.arc(p.x + p.vx * dt, p.y + p.vy * dt + 0.00018 * dt * dt, p.r, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+
+  private drawProjectile(c: CanvasRenderingContext2D, emote: string, look: Holiday | null, x: number, y: number, size: number, now: number) {
+    const s = sprite(emote, look);
+    c.save();
+    c.translate(x, y);
+    c.rotate(now / 90);
+    if (s?.ready) {
+      const ww = size * s.frameW / s.h;
+      c.drawImage(s.img, (s.still ?? 0) * s.frameW, 0, s.frameW, s.h, -ww / 2, -size / 2, ww, size);
+    } else {
+      c.fillStyle = COLORS.gold;
+      c.beginPath();
+      c.arc(0, 0, size / 3, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+  }
+
+  private drawFighter(c: CanvasRenderingContext2D, v: FighterView, x: number, ground: number, unitH: number, side: 0 | 1, now: number,
+    o: { alpha?: number; flash?: boolean; acting?: boolean; walking?: boolean; rot?: number; pulse?: [number, number]; shown?: { atk: number; hp: number } } = {}) {
+    const alpha = o.alpha ?? 1;
     const s = sprite(v.emote, v.look);
     let hh = v.role === 'heavy' ? unitH * 1.15 : unitH;
-    if (s?.ready && s.frameW / s.h > 1.6) hh = hh * 1.6 * s.h / s.frameW;
+    // Wide pictures are kept to about one slot, so neighbours don't pile on each other.
+    if (s?.ready) { const maxW = this.slotW() * 1.12; if (hh * s.frameW / s.h > maxW) hh = maxW * s.h / s.frameW; }
     c.save();
     c.globalAlpha = alpha;
     if (s?.ready) {
@@ -786,19 +977,22 @@ export class VodScreen {
       const j = TREMBLE.has(v.emote) ? tremble(now, v.id, hh) : { dx: 0, dy: 0, rot: 0 };
       c.save();
       c.translate(x + j.dx, ground + j.dy);
+      if (o.rot) { c.translate(0, -hh / 2); c.rotate(o.rot); c.translate(0, hh / 2); }
       if (j.rot) c.rotate(j.rot);
       // Yours face right (toward the enemy), theirs left.
       if (mirrorFor(v.emote, side === 1, s)) c.scale(-1, 1);
       // Attacks play the whole strip; strips that also hold a walk loop it while sliding forward.
       const walk = WALK_FRAMES[v.emote];
-      const fx = acting ? frameX(s, now, v.id)
-        : walking && walk ? (walk[0] + (Math.floor(now / 100 + v.id) % (walk[1] - walk[0]))) * s.frameW
+      const fx = o.acting ? frameX(s, now, v.id)
+        : o.walking && walk ? (walk[0] + (Math.floor(now / 100 + v.id) % (walk[1] - walk[0]))) * s.frameW
           : (s.still ?? 0) * s.frameW;
-      c.drawImage(s.img, fx, 0, s.frameW, s.h, -ww / 2, -hh, ww, hh);
-      if (flash) {
+      // A little bob while walking.
+      const bob = o.walking ? -Math.abs(Math.sin(now / 90 + v.id)) * hh * 0.06 : 0;
+      c.drawImage(s.img, fx, 0, s.frameW, s.h, -ww / 2, -hh + bob, ww, hh);
+      if (o.flash) {
         c.globalCompositeOperation = 'lighter';
-        c.globalAlpha = alpha * 0.6;
-        c.drawImage(s.img, fx, 0, s.frameW, s.h, -ww / 2, -hh, ww, hh);
+        c.globalAlpha = alpha * 0.7;
+        c.drawImage(s.img, fx, 0, s.frameW, s.h, -ww / 2, -hh + bob, ww, hh);
       }
       c.restore();
     } else {
@@ -806,7 +1000,7 @@ export class VodScreen {
       c.fillRect(x - hh / 3, ground - hh, hh * 0.66, hh);
     }
     // The held item, in front of it at hand height, facing the same way it does.
-    if (v.item) {
+    if (v.item && !o.rot) {
       const is = sprite(v.item);
       if (is?.ready) {
         const ih = Math.max(12, unitH * 0.36);
@@ -819,22 +1013,25 @@ export class VodScreen {
         c.restore();
       }
     }
-    // Attack and health under it, level and status over it.
+    // Attack and health under it (they pulse when they change), level and status over it.
     const r = Math.max(5.5, Math.min(11, unitH * 0.22, (this.slotW() - 4) / 4));
-    const badge = (bx: number, by: number, text: string, color: string) => {
+    const badge = (bx: number, by: number, text: string, color: string, k: number) => {
       c.fillStyle = color;
       c.beginPath();
-      c.arc(bx, by, r, 0, Math.PI * 2);
+      c.arc(bx, by, r * k, 0, Math.PI * 2);
       c.fill();
-      c.fillStyle = '#140a1f';
-      c.font = `700 ${Math.round(r * 1.15)}px "Share Tech Mono", monospace`;
+      c.fillStyle = color === COLORS.hp ? '#ffffff' : '#140a1f';
+      c.font = `700 ${Math.round(r * 1.15 * k)}px "Share Tech Mono", monospace`;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillText(text, bx, by + 1);
       c.textBaseline = 'alphabetic';
     };
-    badge(x - r - 1, ground + r + 6, String(v.atk), COLORS.atk);
-    badge(x + r + 1, ground + r + 6, String(Math.max(0, v.hp)), COLORS.hp);
+    const shown = o.shown ?? { atk: v.atk, hp: v.hp };
+    if (!o.rot) {
+      badge(x - r - 1, ground + r + 6, String(shown.atk), COLORS.atk, o.pulse?.[0] ?? 1);
+      badge(x + r + 1, ground + r + 6, String(Math.max(0, shown.hp)), COLORS.hp, o.pulse?.[1] ?? 1);
+    }
     c.font = `600 ${unitH < 36 ? 9 : 11}px Rubik, system-ui, sans-serif`;
     c.textAlign = 'center';
     let y = ground - hh - 6;
@@ -904,22 +1101,36 @@ function popItem(id: ItemId, cost: number): HTMLElement[] {
   ];
 }
 
-/** An emote picture at most `maxH` high and `maxW` wide, so wide ones fit. */
+/**
+ * An emote picture at most `maxH` high and `maxW` wide, so wide ones fit, turned to face
+ * right: toward the enemy, the way your line faces in battle.
+ */
 function fitIcon(emote: string, look: Holiday | null, maxH: number, maxW: number) {
   const s = sprite(emote, look);
   const height = s ? Math.max(12, Math.min(maxH, Math.floor(maxW * s.h / s.frameW))) : maxH;
-  return emoteIcon(emote, look, height);
+  return faceRight(emoteIcon(emote, look, height), emote, s);
 }
 
-function wrapText(c: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, lh: number) {
-  const words = text.split(' ');
-  let line = '';
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (c.measureText(test).width > maxW && line) { c.fillText(line, x, y); y += lh; line = w; }
-    else line = test;
+/** A signature as an SVG of our own: only numbers and plain path commands go in. */
+function signature(sig: NonNullable<VodProfile['signature']>) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  if (/^[\d. ]+$/.test(sig.viewBox)) svg.setAttribute('viewBox', sig.viewBox);
+  svg.setAttribute('class', 'sig');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of sig.paths) {
+    if (!/^[MLHVCSQTAZmlhvcsqtaz0-9 .,eE-]+$/.test(d)) continue;
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('vector-effect', 'non-scaling-stroke');
+    svg.append(path);
   }
-  if (line) c.fillText(line, x, y);
+  return svg;
+}
+
+function faceRight(el: HTMLElement, emote: string, s: { file: string } | null) {
+  if (mirrorFor(emote, false, s)) el.style.transform = 'scaleX(-1)';
+  return el;
 }
 
 function save(run: VodRun) {
@@ -942,4 +1153,101 @@ function load(): VodRun | null {
 export function savedRun(): { round: number; wins: number; lives: number } | null {
   const run = load();
   return run && !run.over ? { round: run.round, wins: run.wins, lives: run.lives } : null;
+}
+
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
+const easeOut = (x: number) => 1 - (1 - x) ** 3;
+const easeIn = (x: number) => x ** 3;
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
+
+function floatText(c: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, alpha: number, size: number) {
+  c.save();
+  c.globalAlpha = Math.max(0, alpha);
+  c.font = `700 ${Math.round(size)}px "Share Tech Mono", monospace`;
+  c.textAlign = 'center';
+  c.lineWidth = 3;
+  c.strokeStyle = '#0d0d10';
+  c.strokeText(text, x, y);
+  c.fillStyle = color;
+  c.fillText(text, x, y);
+  c.restore();
+}
+
+/** Lines of text no wider than maxW. */
+function wrapLines(c: CanvasRenderingContext2D, text: string, maxW: number) {
+  const out: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    const test = line ? `${line} ${word}` : word;
+    if (c.measureText(test).width > maxW && line) { out.push(line); line = word; } else line = test;
+  }
+  if (line) out.push(line);
+  return out;
+}
+
+/** What an emote's ability does, in a speech bubble over it. */
+function bubble(c: CanvasRenderingContext2D, text: string, x: number, y: number, w: number, alpha: number) {
+  if (alpha <= 0) return;
+  c.save();
+  c.globalAlpha = alpha;
+  const size = w < 700 ? 11 : 13;
+  c.font = `600 ${size}px Rubik, system-ui, sans-serif`;
+  const lines = wrapLines(c, text, Math.min(220, w * 0.4));
+  const lw = Math.max(...lines.map((l) => c.measureText(l).width)) + 16;
+  const lh = size + 4;
+  const bh = lines.length * lh + 10;
+  const bx = Math.max(6, Math.min(w - lw - 6, x - lw / 2));
+  const by = Math.max(6, y - bh);
+  c.fillStyle = '#f1eef8';
+  c.beginPath();
+  c.roundRect(bx, by, lw, bh, 6);
+  c.fill();
+  c.beginPath();
+  const tipX = Math.max(bx + 8, Math.min(bx + lw - 8, x));
+  c.moveTo(tipX - 6, by + bh);
+  c.lineTo(tipX, by + bh + 7);
+  c.lineTo(tipX + 6, by + bh);
+  c.fill();
+  c.fillStyle = '#140a1f';
+  c.textAlign = 'center';
+  lines.forEach((l, k) => c.fillText(l, bx + lw / 2, by + 5 + size + k * lh - 2));
+  c.restore();
+}
+
+/** A line about the battle that isn't one emote's doing. */
+function caption(c: CanvasRenderingContext2D, text: string, x: number, y: number, w: number, alpha: number) {
+  if (alpha <= 0) return;
+  c.save();
+  c.globalAlpha = alpha;
+  c.font = `600 ${w < 700 ? 13 : 15}px Rubik, system-ui, sans-serif`;
+  c.textAlign = 'center';
+  c.fillStyle = COLORS.text;
+  wrapLines(c, text, w - 40).forEach((l, k) => c.fillText(l, x, y + k * 18));
+  c.restore();
+}
+
+/** A stage of the battle in big letters: pops in, holds, fades. `t` runs 0 to 1. */
+function banner(c: CanvasRenderingContext2D, text: string, sub: string | null, x: number, y: number, t: number, color = COLORS.gold) {
+  const a = t < 0.15 ? t / 0.15 : t > 0.8 ? (1 - t) / 0.2 : 1;
+  if (a <= 0) return;
+  const k = t < 0.15 ? 0.7 + 0.3 * easeOut(t / 0.15) : 1;
+  c.save();
+  c.globalAlpha = a;
+  c.translate(x, y);
+  c.scale(k, k);
+  c.font = '800 34px Rubik, system-ui, sans-serif';
+  c.textAlign = 'center';
+  c.lineWidth = 6;
+  c.strokeStyle = '#0d0d10';
+  c.strokeText(text, 0, 0);
+  c.fillStyle = color;
+  c.fillText(text, 0, 0);
+  if (sub) {
+    c.font = '600 16px Rubik, system-ui, sans-serif';
+    c.lineWidth = 4;
+    c.strokeText(sub, 0, 26);
+    c.fillStyle = COLORS.them;
+    c.fillText(sub, 0, 26);
+  }
+  c.restore();
 }

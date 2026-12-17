@@ -63,6 +63,18 @@ Pets there is no portrait layout: an upright phone is asked to turn sideways, an
 Android the run goes fullscreen in landscape. Keys: R roll, F freeze, S
 sell, Enter end turn, Space skip the battle.
 
+The battle plays out on a canvas: the lines walk in, a banner names the round and each
+turn, fronts lunge and clash, thrown things fly, speech bubbles say what an ability did,
+and the knocked-out fly off. The opponent's card sits in the corner like a destiny.gg
+profile (tier, team, member since, bio, signature). CPU opponents have made-up profiles
+with names that can't be destiny.gg names and no link; a real player's card will link to
+their destiny.gg page in a new tab once VOD lines are online. `server/dgg-profile.ts`
+reads those pages the way dgg-awards does, and passes on no photo or other markup.
+
+The page is a PWA: `public/manifest.webmanifest` and `public/sw.js` make it installable
+and let VOD start offline (the page from the network first, built files, emotes and icons
+from the cache; sound isn't cached). The icon is GRUG for now.
+
 ## Sound
 
 `src/client/audio.ts`. Nothing plays or loads before the first click or key press.
