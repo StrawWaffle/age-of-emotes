@@ -108,10 +108,10 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 
 | Emote | Role | Class | Ability | Works with |
 |---|---|---|---|---|
-| GRUG | melee | | Faint: the friend behind +2/+4/+6 attack and +1/+2/+3 health. | anything strong behind it |
+| GRUG | melee | | Faint: the friend behind +2/+4/+6 attack and +2/+4/+6 health. | anything strong behind it |
 | DuckerZ | melee | | Ducks the first 1/2/3 hits each battle. | answers snipers |
-| SWEATSTINY | melee | | Before attack: +1 attack (L2 +1/+1, L3 +2/+1), at most 4 times. | Chatting |
-| Klappa | ranged | | Start of battle: throws your team's mascot (PEPE or YEE) for 1 damage at a random enemy, 1/2/3 times. | Sus |
+| SWEATSTINY | melee | | Before attack: +1/+1 (L2 +2/+1, L3 +2/+2), at most 4 times. | Chatting |
+| Klappa | ranged | | Start of battle: throws your team's mascot (PEPE or YEE) for 1 damage at a random enemy, 2/3/4 times. | Sus |
 | GameOfThrows | ranged | | Start of battle: 2/4/6 damage to the enemy with the most health. | Klappa, Susge |
 | Abathur | ranged | | End of shop turn: the friend ahead +1/+1 for good (L2 the two ahead, L3 three). The evolution master. | anything at the front |
 | BOOMER | tank | | Hurt: the friend behind +1/+2/+3 attack and +1 health, at most 3 times. | REE, NAILS |
@@ -121,24 +121,24 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 | YEEHAW | ranged | Yee | Start of battle: 2/3/4 damage to the enemy front, double to a Pepe. | PARDNER |
 | PARDNER | ranged | Pepe | Start of battle: 1/2/3 damage to the last enemy, double to a Yee. | YEEHAW |
 | PepeLaugh | ranged | Pepe | Enemy faints: +1/+2/+3 attack, at most 3 times. He knows something you don't. | snipers |
-| REE | melee | Pepe | Hurt: 1/2/3 damage to every other emote, both sides, at most 2 times. Rage hits everyone. | BOOMER, FeelsStrongMan, TeddYEE |
+| REE | melee | Pepe | Hurt: 1/2/3 damage to every other emote, both sides, once (L2 and L3 twice). Rage hits everyone. | BOOMER, FeelsStrongMan, TeddYEE |
 
 ### Igor (from round 3)
 
 | Emote | Role | Class | Ability | Works with |
 |---|---|---|---|---|
-| PepoPunch | melee | Pepe | Its hits also deal 1/2/3 to the enemy behind the front. | GIGACHAD |
+| PepoPunch | melee | Pepe | Its hits also deal 1/2/3 to the enemy behind the front, even if it falls in that clash. | GIGACHAD |
 | NAHH | melee | | Start of battle: mutes the enemy front (L2 the front two, L3 three). | answers start-of-battle lines |
-| SMASHit | melee | | Knocks out: hits the next enemy right away, 1/2/3 times per battle. | Chatting (a real combo) |
+| SMASHit | melee | | Knocks out: hits the next enemy right away, 1/2/3 times per battle, even if it fell in that clash. | Chatting (a real combo) |
 | DCOLON | ranged | | Friend ahead is hurt: gives it +1/+2/+3 health, at most 3 times. | tanks in front |
-| OBJECTION | ranged | | Start of battle: the enemy with the most attack −2/−4/−6 attack. | answers snowballers |
+| OBJECTION | ranged | | Start of battle: the enemy with the most attack −3/−6/−9 attack. | answers snowballers |
 | RaveDoge | ranged | | Friend summoned: it gets +1/+1 (L2 +2/+2, L3 +3/+3), at most 4 times. | guh, smolguh, ApeHands |
 | GIGACHAD | tank | | Start of battle: the friend ahead +2/+2 (L2 +4/+4, L3 +6/+6). An item he holds works twice: hands slide into his grip on destiny.gg. | every hand |
 | MMMM | tank | | Start of battle: bans the enemy with the least health if it has 2/4/6 or less. Bing's signature. | Klappa, Sus |
 | BINGQILIN | tank | | Faint: the friend behind +3/+6/+9 health. | GRUG in front of it |
 | YeeLaugh | ranged | Yee | Enemy Pepe faints: every Yee friend +1/+1, at most 3 times. | the feud |
-| YAM | tank | Yee | End of shop turn with 2+ other Yee: +1/+2 for good (L2 +2/+3, L3 +3/+4). | Yee lines |
-| FeelsPeekMan | melee | Yee | Start of battle: copies the attack of the friend ahead, then +1/+2/+3. | GIGACHAD ahead |
+| YAM | tank | Yee | End of shop turn: +1/+2 for good (L2 +2/+3, L3 +3/+4), twice that with another Yee. | Yee lines |
+| FeelsPeekMan | melee | Yee | Start of battle: copies the attack and health of the friend ahead if higher, then +1/+2/+3 attack. | GIGACHAD ahead |
 | PEPE | tank | Pepe | Start of battle: just asking questions: JAQs the enemy front (L2 two, L3 three). | answers hurt lines |
 | NODDERS | melee | Pepe | Friend ahead attacks: +1/+1 (L2 +2/+2, L3 +3/+3). | a tank ahead |
 | FeelsStrongMan | melee | Pepe | Hurt: +3/+6/+9 attack, once (L2 twice, L3 3 times). | REE |
@@ -147,32 +147,32 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 
 | Emote | Role | Class | Ability | Works with |
 |---|---|---|---|---|
-| BONK | melee | | Knocks out: the next enemy −2/−3/−4 attack. | SMASHit |
-| NAILS | melee | | Hurt: 2/3/4 damage back to whoever hit it. | BOOMER behind |
+| BONK | melee | | Knocks out: the next enemy −2/−3/−4 attack, even if it fell in that clash. | SMASHit |
+| NAILS | melee | | Hurt: 1/2/3 damage back to whoever hit it. | BOOMER behind |
 | GAGAGA | melee | | Friend faints: +2/+3/+4 attack, at most 4 times. | guh, smolguh |
 | monkaGun | ranged | Pepe | Start of battle: 2/4/6 damage to the enemy with the least health. Hurt: runs to the back, once. | Klappa first |
 | CINEMA | ranged | | A friend knocks out: every friend +1 attack (L3 +1/+1), at most 3 times. | OMEGALUL, SMASHit |
-| FISHIES | ranged | | Level-up: two random friends +1/+1 for good (L3 +2/+2). | merging |
-| LETHIMCOOK | tank | | End of shop turn: +1/+2/+3 attack for good, only if you sold nothing that turn. | patience |
-| CORNPOP | tank | | Start of battle: pulls the enemy with the most attack to their front. "Corn Pop was a bad dude." | snipers, OBJECTION |
-| temmieDank | tank | | Faint: the friend behind gets half its attack and health (L3 all of it). | big buffs |
-| KYEK | ranged | Yee | Enemy faints: every Yee friend +1 attack, at most 3 times. | the feud |
-| TeddYEE | tank | Yee | Hurt: every Yee friend +1/+2/+3 health, at most 2 times. | REE on the other side |
-| diNOWAY | melee | Yee | Start of battle: +2/+2 per Yee friend (L2 +3/+3, L3 +4/+4) when you have more Yee than they have Pepe. | Yee lines |
-| Smadge | melee | Pepe | Friend faints: +1/+1 (L2 +2/+2, L3 +3/+3), at most 4 times. | guh |
-| Susge | ranged | Pepe | Start of battle: makes the enemy with the most health Sus (+2/+3/+4 damage taken). | GameOfThrows, snipers |
-| guh | tank | Pepe | Faint: summons a smolguh (2/2, 4/4, 6/6) in its place. | RaveDoge, Smadge |
-| ChokeDank | melee | Pepe | Its hits also take 1/2/3 attack off whatever it hits, for the battle (double on a Yee). | front line |
+| FISHIES | ranged | | Buy, or any friend levels up: two random friends +1/+2 for good (L3 +2/+3). | merging |
+| LETHIMCOOK | tank | | End of shop turn: +2/+1 for good (L2 +3/+2, L3 +4/+3), only if you sold nothing that turn. | patience |
+| CORNPOP | tank | | Start of battle: pulls the enemy with the most attack to their front and hits it for 2/4/6. "Corn Pop was a bad dude." | snipers, OBJECTION |
+| temmieDank | tank | | Faint: the friend behind gets a third of its attack and health (L3 two thirds). | big buffs |
+| KYEK | ranged | Yee | Enemy faints: every friend +1 attack, Yee friends +2 (L3 +2 and +3), at most 3 times. | the feud |
+| TeddYEE | tank | Yee | Hurt: every Yee friend +1/+1 (L2 +2/+2, L3 +3/+3), at most 2 times. | REE on the other side |
+| diNOWAY | melee | Yee | Start of battle: +1/+1, and +2/+2 more per Yee friend (L2 +3/+3, L3 +4/+4). | Yee lines |
+| Smadge | melee | Pepe | Friend faints: +1/+1 (L2 +2/+2, L3 +3/+3), at most 3 times. | guh |
+| Susge | ranged | Pepe | Start of battle: makes the enemy with the most health Sus (+1/+2/+3 damage taken). | GameOfThrows, snipers |
+| guh | tank | Pepe | Faint: summons a smolguh (1/1, 2/2, 3/3) in its place. | RaveDoge, Smadge |
+| ChokeDank | melee | Pepe | Its hits also take 3/4/5 attack off whatever it hits (double on a Yee), even if it falls in that clash. | front line |
 
 ### PRSEK (from round 7)
 
 | Emote | Role | Class | Ability | Works with |
 |---|---|---|---|---|
-| SCHIZO | melee | | Start of battle: hits 1/2/3 random enemies for half its attack. | buffs before battle |
-| SNIFFA | melee | | Start of battle: +1/+2/+3 attack for each Halloween friend. | Halloween lines |
-| omgBruh | melee | | Hurt: the friend behind +1/+2/+3 attack. | REE |
-| BLICKY | ranged | | Start of battle: 4/7/10 damage to the last enemy. | answers back lines |
-| GLIZZY | ranged | | Sell: every friend +1 health for good (L2 +1/+1, L3 +2/+2). A snack for the team. | rolling |
+| SCHIZO | melee | | Start of battle: hits 1/2/3 random enemies for a third of its attack. | buffs before battle |
+| SNIFFA | melee | | Start of battle: +2/+1 for each Halloween friend (L2 +3/+2, L3 +4/+3). | Halloween lines |
+| omgBruh | melee | | Hurt: the friend behind +2/+1 (L2 +3/+1, L3 +4/+1). | REE |
+| BLICKY | ranged | | Start of battle: 5/8/11 damage to the last enemy. | answers back lines |
+| GLIZZY | ranged | | Start of battle: every friend +1/+1 (L3 +2/+2). Sell: every friend +1 health for good (L2 +1/+1, L3 +2/+2). A snack for the team. | rolling |
 | Skip | ranged | | Start of battle: the enemy front skips its first 1/2/3 attacks. | ranged lines |
 | JARVIS | tank | | End of shop turn: copies the ability of the friend ahead for the next battle, at its own level. Imported from 7TV, like PRSEK's first emotes. | anything strong ahead |
 | Cooked | tank | | Faint: the front 2/4/6 enemies get Cooked. | long fights |
@@ -189,17 +189,22 @@ it's drawn beside it, turned toward it. One per emote; a new one replaces the ol
 | Item | Effect |
 |---|---|
 | Chatting | The friend ahead repeats its ability once, at the holder's level. On destiny.gg Chatting turns to whatever it's next to. |
-| Clap | Start of battle: the friend ahead +2 attack. |
-| TeaTime | After each turn in battle: the holder heals 1. |
-| RapThis | Before attack: +1 attack, at most 3 times. |
+| Clap | Start of battle: the friend ahead +2/+2. |
+| TeaTime | After each turn in battle: the holder heals 3. |
+| RapThis | Before attack: +1/+1, at most 3 times. |
 | CheckEm | The first hit on the holder does nothing. |
 | SoyPoint | Start of battle: 2 damage to the enemy front. |
 | ZoomerSippy | +2 health. |
-| BLADE | +2 attack. |
+| BLADE | +4 attack. |
 | ApeHands | Faint: the holder comes back once as a 1/1 ape. |
 
 GIGACHAD doubles any item. Named pairs: SOY holding Clap gets both effects twice; SMASHit
 holding Chatting repeats its knockout hit.
+
+**Rules 3** (17 Dec, owner: "yes" to balancing from the lab and to the CPU playing the
+best bot): 27 emotes and 4 items changed until the lab's spread of emote worth went from
+about 5.7 points to about 3.2, every emote within ±10 (`content/balance/lab-rules-3.md`).
+The tables above have the new numbers; the patch notes list them.
 
 **Duos** (rules 2, 17 Dec; owner: "do 5"): emotes that combine in destiny.gg's CSS get a
 bonus standing side by side, either order. PARDNER and YEEHAW: both +2/+2. GIGACHAD and

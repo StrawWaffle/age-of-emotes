@@ -91,7 +91,12 @@ same opponents with the same seeds, 2000 battles a test. The report goes to
 `content/balance/lab-rules-<VOD_RULES>.md` (and `.json`): each emote's worth against the
 average of its era and role, how often the bots pick it, items and duos. About a minute on
 the 32-thread dev machine (`--workers`, `--pop`, `--gens`, `--runs`, `--samples`, `--seed`).
-To try a balance change: change the rules, run it again and compare. Two seeds agree
+To try a balance change: change the rules, run it again and compare. Each emote swap gets
+one end of shop turn on both lines, so emotes that grow in the shop (Abathur, YAM,
+LETHIMCOOK, FISHIES) aren't measured as if they never had a turn. **The CPU plays the best
+bot** (`botShop` and `arrangeBy` in `src/sim/vod.ts` with `src/sim/cpu-genome.json`);
+`npm run lab -- --save-cpu` writes a new one. Changing it changes CPU lines, so it goes
+with a rules bump. Rules 3 was tuned this way, four rounds of changes (17 Dec). Two seeds agree
 closely on emote worth (correlation 0.93 on 17 Dec); which emotes the bots pick varies
 more from seed to seed. `runBattle(a, b, seed, false)` skips the frames for this.
 

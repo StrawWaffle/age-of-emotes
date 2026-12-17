@@ -67,6 +67,7 @@ const KEYWORDS: [RegExp, string, string][] = [
   [/knocks? out/i, 'Knock out', 'when a hit knocks out an enemy'],
   [/level-up/i, 'Level-up', 'when merging takes it to level 2 or 3'],
   [/^sell/i, 'Sell', 'when you sell it'],
+  [/^buy/i, 'Buy', 'when you buy it, a copy that merges too'],
   [/before attack/i, 'Before attack', 'just before it hits in a clash'],
   [/for good/i, 'For good', 'stays after the battle; other gains last one battle'],
   [/\bmuted?\b/i, 'Muted', STATUS_TEXT.muted.replace(/^Muted: /, '')],

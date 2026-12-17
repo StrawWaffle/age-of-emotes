@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { variantsOf } from './roster';
 import { HolidaySchema, type Holiday } from './schema';
+import cpuGenome from './cpu-genome.json';
 import { baseStats, ITEM_IDS, VOD_BY_NAME, VOD_ROSTER, vodDef, type ItemId, type VodTeam } from './vod-roster';
 
 /**
@@ -26,7 +27,7 @@ export const ERA_ROUND = [1, 3, 5, 7];
  * The rules version. Bump it with every balance patch: saved lines only meet lines
  * from the same rules, and online runs started on older rules are left behind.
  */
-export const VOD_RULES = 2;
+export const VOD_RULES = 3;
 /** No attack or health goes over this. */
 export const STAT_CAP = 50;
 /** A battle still going after this many turns goes to the side with more health left. */
@@ -109,7 +110,7 @@ export function unitStats(u: VodUnit): { atk: number; hp: number } {
   const extra = u.copies - 1;
   const g = u.emote === 'GIGACHAD' ? 2 : 1;
   return {
-    atk: cap(b.atk + extra + u.atk + (u.item === 'BLADE' ? 2 * g : 0)),
+    atk: cap(b.atk + extra + u.atk + (u.item === 'BLADE' ? 4 * g : 0)),
     hp: Math.max(1, cap(b.hp + extra + u.hp + (u.item === 'ZoomerSippy' ? 2 * g : 0))),
   };
 }
@@ -196,6 +197,7 @@ export function vodApply(run: VodRun, a: VodAction): string | null {
         if (o.look) at.look = o.look;
         addCopies(run, a.slot, 1);
       } else run.team[a.slot] = { emote: o.emote, copies: 1, look: o.look, item: null, atk: 0, hp: 0, copy: null };
+      if (o.emote === 'FISHIES') cheer(run, a.slot);
       break;
     }
     case 'buyItem':
@@ -249,15 +251,20 @@ function addCopies(run: VodRun, at: number, n: number) {
   if (after > before) {
     const era = Math.min(3, topEra(run.round) + 1);
     run.shop.push(rollOffer(run, era, era));
-    if (u.emote === 'FISHIES') {
-      const others = run.team.map((f, i) => (f && i !== at ? i : -1)).filter((i) => i >= 0);
-      for (let k = 0; k < 2 && others.length; k++) {
-        const i = others.splice(Math.floor(next(run) * others.length), 1)[0]!;
-        const g = after === 3 ? 2 : 1;
-        run.team[i]!.atk += g;
-        run.team[i]!.hp += g;
-      }
-    }
+    // FISHIES cheer any friend's level-up, their own too.
+    run.team.forEach((fish, fi) => { if (fish?.emote === 'FISHIES') cheer(run, fi); });
+  }
+}
+
+/** FISHIES at `at`: two random friends +1/+1 for good (level 3: +2/+2). */
+function cheer(run: VodRun, at: number) {
+  const fish = run.team[at]!;
+  const others = run.team.map((f, i) => (f && i !== at ? i : -1)).filter((i) => i >= 0);
+  const g = levelOf(fish.copies) === 3 ? 2 : 1;
+  for (let k = 0; k < 2 && others.length; k++) {
+    const i = others.splice(Math.floor(next(run) * others.length), 1)[0]!;
+    run.team[i]!.atk += g;
+    run.team[i]!.hp += g + 1;
   }
 }
 
@@ -273,10 +280,10 @@ export function endTurn(run: VodRun) {
         for (let k = 1; k <= L; k++) { const f = team[i - k]; if (f) { f.atk += 1; f.hp += 1; } }
         break;
       case 'YAM':
-        if (yee - 1 >= 2) { u.atk += L; u.hp += L + 1; }
+        { const k = yee - 1 >= 1 ? 2 : 1; u.atk += L * k; u.hp += (L + 1) * k; }
         break;
       case 'LETHIMCOOK':
-        if (!run.sold) u.atk += L;
+        if (!run.sold) { u.atk += L + 1; u.hp += L; }
         break;
       case 'JARVIS': {
         const ahead = team[i - 1];
@@ -516,7 +523,7 @@ class Battle {
         const target = this.ahead(f);
         if (this.alive(target)) target.repeat = { level: f.level, times: g };
         if (f.emote === 'SMASHit') f.repeat = { level: f.level, times: g };
-      } else if (f.item === 'Clap') { this.buff(this.ahead(f), 2 * g, 0); this.frame(`${f.emote}'s Clap: the friend ahead +${2 * g} attack.`, f); }
+      } else if (f.item === 'Clap') { this.buff(this.ahead(f), 2 * g, 2 * g); this.frame(`${f.emote}'s Clap: the friend ahead +${2 * g}/+${2 * g}.`, f); }
       else if (f.item === 'SoyPoint') { this.damage(this.foes(f)[0], 2 * g, f); this.frame(`${f.emote}'s SoyPoint hits the enemy front.`, f); }
     }
     for (const f of order()) {
@@ -564,39 +571,40 @@ class Battle {
     const foes = () => this.foes(f);
     this.fire(f, (L) => {
       switch (f.ability) {
-        case 'Klappa': for (let i = 0; i < L; i++) { const t = foes(); if (t.length) this.damage(pickOf(this.rng, t), 1, f); } note = `${f.emote} throws ${L === 1 ? 'a mascot' : `${L} mascots`}.`; break;
+        case 'Klappa': for (let i = 0; i < L + 1; i++) { const t = foes(); if (t.length) this.damage(pickOf(this.rng, t), 1, f); } note = `${f.emote} throws ${L + 1} mascots.`; break;
         case 'GameOfThrows': this.damage(this.most(foes(), 'hp'), 2 * L, f); note = `${f.emote} throws at the biggest enemy.`; break;
         case 'GODSTINY': for (const x of this.friends(f)) this.buff(x, 0, L); note = `${f.emote}: every friend +${L} health.`; break;
         case 'YEE': for (const x of this.friends(f)) if (x.team === 'yee') this.buff(x, L, L); note = `${f.emote}: Yee friends +${L}/+${L}.`; break;
         case 'YEEHAW': { const t = foes()[0]; if (t) this.damage(t, [2, 3, 4][L - 1]! * (t.team === 'pepe' ? 2 : 1), f); note = `${f.emote} shoots the enemy front.`; break; }
         case 'PARDNER': { const t = foes().at(-1); if (t) this.damage(t, L * (t.team === 'yee' ? 2 : 1), f); note = `${f.emote} shoots the last enemy.`; break; }
         case 'NAHH': for (const t of foes().slice(0, L)) this.setStatus(t, 'muted'); note = `${f.emote}: the enemy front is muted.`; break;
-        case 'OBJECTION': { const t = this.most(foes(), 'atk'); if (t) t.atk = Math.max(0, t.atk - 2 * L); note = `${f.emote}! The strongest enemy −${2 * L} attack.`; break; }
+        case 'OBJECTION': { const t = this.most(foes(), 'atk'); if (t) t.atk = Math.max(0, t.atk - 3 * L); note = `${f.emote}! The strongest enemy −${3 * L} attack.`; break; }
         case 'GIGACHAD': this.buff(this.ahead(f), 2 * L, 2 * L); note = `${f.emote}: the friend ahead +${2 * L}/+${2 * L}.`; break;
         case 'MMMM': {
           const t = this.most(foes(), 'hp', true);
           if (t && t.hp <= 2 * L) { t.gone = true; note = `${f.emote} bans ${t.emote}.`; }
           break;
         }
-        case 'FeelsPeekMan': { const a = this.ahead(f); if (this.alive(a)) { f.atk = cap(Math.max(f.atk, a.atk + L)); note = `${f.emote} copies ${a.emote}'s attack.`; } break; }
+        case 'FeelsPeekMan': { const a = this.ahead(f); if (this.alive(a)) { f.atk = cap(Math.max(f.atk, a.atk + L)); f.hp = f.maxHp = cap(Math.max(f.hp, a.hp)); note = `${f.emote} copies ${a.emote}'s attack.`; } break; }
         case 'PEPE': for (const t of foes().slice(0, L)) this.setStatus(t, 'jaq'); note = `${f.emote} is just asking questions.`; break;
         case 'monkaGun': this.damage(this.most(foes(), 'hp', true), 2 * L, f); note = `${f.emote} fires at the weakest enemy.`; break;
         case 'CORNPOP': {
           const t = this.most(foes(), 'atk');
-          if (t) { const l = this.line(t.side); l.splice(l.indexOf(t), 1); l.unshift(t); note = `${f.emote} pulls ${t.emote} to the front.`; }
+          if (t) { const l = this.line(t.side); l.splice(l.indexOf(t), 1); l.unshift(t); this.damage(t, 2 * L, f); note = `${f.emote} pulls ${t.emote} to the front.`; }
           break;
         }
         case 'diNOWAY': {
           const yee = this.friends(f).filter((x) => x.team === 'yee').length;
-          const pepe = foes().filter((x) => x.team === 'pepe').length;
-          if (yee + 1 > pepe && yee > 0) { this.buff(f, (L + 1) * yee, (L + 1) * yee); note = `${f.emote}: no way.`; }
+          // Counts itself: never less than one.
+          this.buff(f, (L + 1) * yee + 1, (L + 1) * yee + 1); note = `${f.emote}: no way.`;
           break;
         }
-        case 'Susge': this.setStatus(this.most(foes(), 'hp'), 'sus', L + 1); note = `${f.emote} finds the biggest enemy sus.`; break;
-        case 'SCHIZO': for (let i = 0; i < L; i++) { const t = foes(); if (t.length) this.damage(pickOf(this.rng, t), Math.floor(f.atk / 2), f); } note = `${f.emote} lashes out.`; break;
-        case 'SNIFFA': { const n = this.friends(f).filter((x) => x.look === 'halloween').length; if (n) { this.buff(f, n * L, 0); note = `${f.emote} sniffs out ${n} Halloween friend${n > 1 ? 's' : ''}.`; } break; }
-        case 'BLICKY': this.damage(foes().at(-1), [4, 7, 10][L - 1]!, f); note = `${f.emote} hits the last enemy.`; break;
+        case 'Susge': this.setStatus(this.most(foes(), 'hp'), 'sus', L); note = `${f.emote} finds the biggest enemy sus.`; break;
+        case 'SCHIZO': for (let i = 0; i < L; i++) { const t = foes(); if (t.length) this.damage(pickOf(this.rng, t), Math.floor(f.atk / 3), f); } note = `${f.emote} lashes out.`; break;
+        case 'SNIFFA': { const n = this.friends(f).filter((x) => x.look === 'halloween').length; if (n) { this.buff(f, n * (L + 1), n * L); note = `${f.emote} sniffs out ${n} Halloween friend${n > 1 ? 's' : ''}.`; } break; }
+        case 'BLICKY': this.damage(foes().at(-1), [5, 8, 11][L - 1]!, f); note = `${f.emote} hits the last enemy.`; break;
         case 'Skip': { const t = foes()[0]; if (t) { t.skips += L; note = `${f.emote}: the enemy front skips ${L === 1 ? 'its first attack' : `${L} attacks`}.`; } break; }
+        case 'GLIZZY': for (const x of this.friends(f)) this.buff(x, L === 3 ? 2 : 1, L === 3 ? 2 : 1); note = `${f.emote} shares snacks.`; break;
         case 'peepoHug': this.buff(this.ahead(f), 0, 2 * L); this.buff(this.behind(f), 0, 2 * L); note = `${f.emote} hugs its neighbours.`; break;
         default: return false;
       }
@@ -628,20 +636,20 @@ class Battle {
     if (b && this.has(b, 'DCOLON') && this.alive(f) && this.capped(b, 'DCOLON', 3)) this.fire(b, (lv) => { this.buff(f, 0, lv); });
     const can = (name: string) => this.hasDead(f, name);
     if (can('BOOMER') && this.capped(f, 'BOOMER', 3)) this.fire(f, (lv) => { this.buff(this.behindAlive(f), lv, 1); });
-    if (can('REE') && this.capped(f, 'REE', 2)) {
+    if (can('REE') && this.capped(f, 'REE', Math.min(2, L))) {
       this.fire(f, (lv) => { for (const x of [...this.lines[0], ...this.lines[1]]) if (x !== f) this.damage(x, lv, f); });
       this.frame(`${f.emote}!`, f);
     }
     if (can('FeelsStrongMan') && this.alive(f) && this.capped(f, 'FeelsStrongMan', L)) this.fire(f, (lv) => { this.buff(f, 3 * lv, 0); });
-    if (can('NAILS') && source && this.alive(source)) this.fire(f, (lv) => { this.damage(source, [2, 3, 4][lv - 1]!, f); });
+    if (can('NAILS') && source && this.alive(source)) this.fire(f, (lv) => { this.damage(source, lv, f); });
     if (can('monkaGun') && this.alive(f) && this.capped(f, 'run', 1)) {
       const l = this.line(f.side);
       l.splice(l.indexOf(f), 1);
       l.push(f);
       this.frame(`${f.emote} runs to the back.`, f);
     }
-    if (can('TeddYEE') && this.capped(f, 'TeddYEE', 2)) this.fire(f, (lv) => { for (const x of this.friends(f)) if (x.team === 'yee') this.buff(x, 0, lv); });
-    if (can('omgBruh') && this.capped(f, 'omgBruh', 5)) this.fire(f, (lv) => { this.buff(this.behindAlive(f), lv, 0); });
+    if (can('TeddYEE') && this.capped(f, 'TeddYEE', 2)) this.fire(f, (lv) => { for (const x of this.friends(f)) if (x.team === 'yee') this.buff(x, lv, lv); });
+    if (can('omgBruh') && this.capped(f, 'omgBruh', 5)) this.fire(f, (lv) => { this.buff(this.behindAlive(f), lv + 1, 1); });
     if (can('wcat') && this.alive(f) && this.capped(f, 'wcat', 3)) this.fire(f, (lv) => { this.buff(f, [2, 3, 4][lv - 1]!, 0); });
   }
 
@@ -651,9 +659,9 @@ class Battle {
     const at = l.indexOf(f);
     const behindOf = () => l.slice(at + 1).find((x) => this.alive(x));
     const can = (name: string) => this.hasDead(f, name);
-    if (can('GRUG')) this.fire(f, (lv) => { this.buff(behindOf(), 2 * lv, lv); });
+    if (can('GRUG')) this.fire(f, (lv) => { this.buff(behindOf(), 2 * lv, 2 * lv); });
     if (can('BINGQILIN')) this.fire(f, (lv) => { this.buff(behindOf(), 0, 3 * lv); });
-    if (can('temmieDank')) this.fire(f, (lv) => { const k = lv === 3 ? 1 : 0.5; this.buff(behindOf(), Math.floor(f.atk * k), Math.floor(f.maxHp * k)); });
+    if (can('temmieDank')) this.fire(f, (lv) => { const k = lv === 3 ? 2 / 3 : 1 / 3; this.buff(behindOf(), Math.floor(f.atk * k), Math.floor(f.maxHp * k)); });
     if (can('Cooked')) this.fire(f, (lv) => { for (const x of this.foes(f).slice(0, 2 * lv)) this.setStatus(x, 'cooked', 1); });
     if (f.look === 'halloween') {
       const n = l.filter((x) => x.look === 'halloween').length;
@@ -666,15 +674,15 @@ class Battle {
       l.splice(l.indexOf(f) + 1, 0, x);
       for (const r of l) if (r !== x && this.has(r, 'RaveDoge') && this.capped(r, 'RaveDoge', 4)) this.fire(r, (lv) => { this.buff(x, lv, lv); });
     };
-    if (can('guh')) this.fire(f, (lv) => { summon(this.token('smolguh', side, 2 * lv, 2 * lv, f)); });
+    if (can('guh')) this.fire(f, (lv) => { summon(this.token('smolguh', side, lv, lv, f)); });
     if (can('smolguh') && !f.used.back) { const t = this.token('smolguh', side, f.level, f.level, f); t.used.back = 1; summon(t); }
     else if (f.item === 'ApeHands') { const g = GIGA(f); const t = this.token(f.emote, side, g, g, f); t.ability = null; t.level = f.level; summon(t); }
     // Knockouts.
     const k = f.killer;
     if (k && k.side !== side) {
       const kl = k.level;
-      if (this.has(k, 'SMASHit') && this.capped(k, 'SMASHit', kl)) this.fire(k, () => { this.damage(this.foes(k).find((x) => x !== f), k.atk, k); });
-      if (this.has(k, 'BONK')) this.fire(k, (lv) => { const t = this.foes(k).find((x) => x !== f); if (t) t.atk = Math.max(0, t.atk - [2, 3, 4][lv - 1]!); });
+      if (this.hasDead(k, 'SMASHit') && this.capped(k, 'SMASHit', kl)) this.fire(k, () => { this.damage(this.foes(k).find((x) => x !== f), k.atk, k); });
+      if (this.hasDead(k, 'BONK')) this.fire(k, (lv) => { const t = this.foes(k).find((x) => x !== f); if (t) t.atk = Math.max(0, t.atk - [2, 3, 4][lv - 1]!); });
       for (const c of this.lines[k.side]) {
         if (c !== k && this.has(c, 'OMEGALUL') && this.capped(c, 'OMEGALUL', 3)) this.fire(c, (lv) => { this.buff(c, lv + 1, lv + 1); });
         if (this.has(c, 'CINEMA') && this.capped(c, 'CINEMA', 3)) this.fire(c, (lv) => { for (const x of this.lines[k.side]) this.buff(x, 1, lv === 3 ? 1 : 0); });
@@ -684,11 +692,11 @@ class Battle {
     for (const x of l) {
       if (x === f) continue;
       if (this.has(x, 'GAGAGA') && this.capped(x, 'GAGAGA', 4)) this.fire(x, (lv) => { this.buff(x, [2, 3, 4][lv - 1]!, 0); });
-      if (this.has(x, 'Smadge') && this.capped(x, 'Smadge', 4)) this.fire(x, (lv) => { this.buff(x, lv, lv); });
+      if (this.has(x, 'Smadge') && this.capped(x, 'Smadge', 3)) this.fire(x, (lv) => { this.buff(x, lv, lv); });
     }
     for (const x of this.lines[side === 0 ? 1 : 0]) {
       if (this.has(x, 'PepeLaugh') && this.capped(x, 'PepeLaugh', 3)) this.fire(x, (lv) => { this.buff(x, lv, 0); });
-      if (this.has(x, 'KYEK') && this.capped(x, 'KYEK', 3)) this.fire(x, (lv) => { for (const y of this.lines[x.side]) if (y.team === 'yee') this.buff(y, lv === 3 ? 2 : 1, 0); });
+      if (this.has(x, 'KYEK') && this.capped(x, 'KYEK', 3)) this.fire(x, (lv) => { for (const y of this.lines[x.side]) this.buff(y, (lv === 3 ? 2 : 1) + (y.team === 'yee' ? 1 : 0), 0); });
       if (f.team === 'pepe' && this.has(x, 'YeeLaugh') && this.capped(x, 'YeeLaugh', 3)) this.fire(x, (lv) => { for (const y of this.lines[x.side]) if (y.team === 'yee') this.buff(y, lv, lv); });
     }
   }
@@ -698,8 +706,8 @@ class Battle {
     this.turn += 1;
     const fronts = [this.lines[0][0], this.lines[1][0]] as [Fighter, Fighter];
     for (const f of fronts) {
-      if (this.has(f, 'SWEATSTINY') && this.capped(f, 'SWEATSTINY', 4)) this.fire(f, (lv) => { this.buff(f, lv === 3 ? 2 : 1, lv === 1 ? 0 : 1); });
-      if (f.item === 'RapThis' && this.capped(f, 'RapThis', 3 * GIGA(f))) this.buff(f, 1, 0);
+      if (this.has(f, 'SWEATSTINY') && this.capped(f, 'SWEATSTINY', 4)) this.fire(f, (lv) => { this.buff(f, lv === 1 ? 1 : 2, lv === 3 ? 2 : 1); });
+      if (f.item === 'RapThis' && this.capped(f, 'RapThis', 3 * GIGA(f))) this.buff(f, 1, 1);
     }
     const attacks = fronts.map((f) => {
       if (f.skips > 0) { f.skips -= 1; return false; }
@@ -717,8 +725,8 @@ class Battle {
     // On-hit effects.
     for (const [f, t, hit] of [[a, b, dmg[0]], [b, a, dmg[1]]] as [Fighter, Fighter, number][]) {
       if (!hit) continue;
-      if (this.has(f, 'PepoPunch')) this.damage(this.lines[t.side].filter((x) => x !== t && this.alive(x))[0], f.level, f);
-      if (this.has(f, 'ChokeDank')) t.atk = Math.max(0, t.atk - f.level * (t.team === 'yee' ? 2 : 1) * (f.grip ? 2 : 1));
+      if (this.hasDead(f, 'PepoPunch')) this.damage(this.lines[t.side].filter((x) => x !== t && this.alive(x))[0], f.level, f);
+      if (this.hasDead(f, 'ChokeDank')) t.atk = Math.max(0, t.atk - (f.level + 2) * (t.team === 'yee' ? 2 : 1) * (f.grip ? 2 : 1));
     }
     // Ranged emotes behind the front chip the enemy front.
     for (const s of [0, 1] as const) {
@@ -731,7 +739,7 @@ class Battle {
     for (const s of [0, 1] as const) {
       for (const f of this.lines[s]) {
         if (f.status === 'cooked' && this.alive(f)) { this.damage(f, f.statusN, null); any = true; }
-        if (f.item === 'TeaTime' && this.alive(f) && f.hp < f.maxHp) { f.hp = Math.min(f.maxHp, f.hp + GIGA(f)); any = true; }
+        if (f.item === 'TeaTime' && this.alive(f) && f.hp < f.maxHp) { f.hp = Math.min(f.maxHp, f.hp + 3 * GIGA(f)); any = true; }
       }
     }
     if (any) { this.frame('End of turn.'); this.settle(); }
@@ -832,54 +840,77 @@ export function cpuTeam(seed: number, round: number): { team: Team; name: string
   return { team: run.team, name: profile.name, profile };
 }
 
-const worth = (u: VodUnit) => { const s = unitStats(u); return s.atk + s.hp + vodDef(u.emote).era * 3; };
+/**
+ * How a bot shops and lines up: how much it wants each emote and item, where it puts
+ * each emote (lower is nearer the front), and when it merges, keeps, rolls. The CPU
+ * plays the best genome the balance lab evolved (cpu-genome.json, `npm run lab -- --save-cpu`),
+ * so CPU lines look like what players build.
+ */
+export type Genome = {
+  val: Record<string, number>;
+  pos: Record<string, number>;
+  item: Record<string, number>;
+  /** Extra want for a copy that merges. */
+  merge: number;
+  /** Extra want per level for keeping what it has, against selling. */
+  keep: number;
+  /** Extra want for giving an item to GIGACHAD. */
+  giga: number;
+  /** Below this it rolls instead of buying. */
+  bar: number;
+};
+export const CPU_GENOME: Genome = cpuGenome;
 
-/** A greedy shopper: merge first, then fill, then items, then swap the weakest for a later era. */
-export function cpuShop(run: VodRun) {
-  let guard = 40;
-  while (run.gold > 0 && guard-- > 0) {
+const want = (g: Genome, e: string) => g.val[e] ?? vodDef(e).era * 1.5;
+const unitWant = (g: Genome, u: VodUnit) => want(g, u.emote) + g.keep * (levelOf(u.copies) - 1) + (u.item ? 0.5 : 0);
+
+/** Spend the turn's gold by a genome's wants: the best of buy, merge, swap or item, else roll. */
+export function botShop(run: VodRun, g: Genome) {
+  const itemWant = (id: ItemId) => g.item[id] ?? 1;
+  for (let guard = 0; guard < 40 && run.gold > 0; guard++) {
+    let best: { score: number; act: () => void } | null = null;
+    const offer = (score: number, act: () => void) => { if (!best || score > best.score) best = { score, act }; };
     if (run.gold >= BUY_COST) {
-      const merge = run.shop.findIndex((o) => run.team.some((u) => u?.emote === o.emote && u.copies < MAX_COPIES));
-      if (merge >= 0) {
-        const o = run.shop[merge]!;
-        vodApply(run, { t: 'buy', offer: merge, slot: run.team.findIndex((u) => u?.emote === o.emote) });
-        continue;
-      }
-      const empty = run.team.findIndex((u) => !u);
-      if (empty >= 0 && run.shop.length) {
-        vodApply(run, { t: 'buy', offer: bestOffer(run), slot: empty });
-        continue;
-      }
-      if (run.item && run.team.some((u) => u && !u.item)) {
-        let best = -1;
-        run.team.forEach((u, i) => { if (u && !u.item && (best < 0 || worth(u) > worth(run.team[best]!))) best = i; });
-        vodApply(run, { t: 'buyItem', slot: best });
-        continue;
-      }
-      let weak = -1;
-      run.team.forEach((u, i) => { if (u && (weak < 0 || worth(u) < worth(run.team[weak]!))) weak = i; });
-      const best = run.shop.length ? bestOffer(run) : -1;
-      if (best >= 0 && vodDef(run.shop[best]!.emote).era > vodDef(run.team[weak]!.emote).era && levelOf(run.team[weak]!.copies) === 1) {
-        vodApply(run, { t: 'sell', slot: weak });
-        vodApply(run, { t: 'buy', offer: best, slot: weak });
-        continue;
+      run.shop.forEach((o, i) => {
+        const v = want(g, o.emote);
+        const same = run.team.findIndex((u) => u?.emote === o.emote && u.copies < MAX_COPIES);
+        if (same >= 0) { offer(v + g.merge, () => vodApply(run, { t: 'buy', offer: i, slot: same })); return; }
+        const empty = run.team.findIndex((u) => !u);
+        if (empty >= 0) { offer(v, () => vodApply(run, { t: 'buy', offer: i, slot: empty })); return; }
+        let weak = -1;
+        run.team.forEach((u, k) => { if (u && (weak < 0 || unitWant(g, u) < unitWant(g, run.team[weak]!))) weak = k; });
+        if (weak >= 0) offer(v - unitWant(g, run.team[weak]!), () => { vodApply(run, { t: 'sell', slot: weak }); vodApply(run, { t: 'buy', offer: i, slot: weak }); });
+      });
+    }
+    if (run.item && run.gold >= ITEM_COST) {
+      const id = run.item.id;
+      let holder = -1;
+      let hw = -Infinity;
+      run.team.forEach((u, k) => {
+        if (!u) return;
+        const w = want(g, u.emote) + (u.emote === 'GIGACHAD' ? g.giga : 0) - (u.item ? itemWant(u.item) + 2 : 0);
+        if (w > hw) { hw = w; holder = k; }
+      });
+      if (holder >= 0) {
+        const held = run.team[holder]!.item;
+        offer(itemWant(id) - (held ? itemWant(held) : 0), () => vodApply(run, { t: 'buyItem', slot: holder }));
       }
     }
+    const pick = best as { score: number; act: () => void } | null;
+    if (pick && pick.score > g.bar) { pick.act(); continue; }
     if (run.gold >= ROLL_COST) vodApply(run, { t: 'roll' });
     else break;
   }
-  arrange(run);
 }
 
-function bestOffer(run: VodRun) {
-  let best = 0;
-  run.shop.forEach((o, i) => { if (vodDef(o.emote).era > vodDef(run.shop[best]!.emote).era) best = i; });
-  return best;
-}
-
-/** Tanks in front, then melee, ranged at the back. */
-export function arrange(run: VodRun) {
-  const rank = { heavy: 0, melee: 1, ranged: 2 } as const;
-  const units = run.team.filter((u): u is VodUnit => !!u).sort((a, b) => rank[vodDef(a.emote).role] - rank[vodDef(b.emote).role] || worth(b) - worth(a));
+/** Lines up by a genome's places, front first. */
+export function arrangeBy(run: VodRun, g: Genome) {
+  const units = run.team.filter((u): u is VodUnit => !!u).sort((a, b) => (g.pos[a.emote] ?? 1) - (g.pos[b.emote] ?? 1));
   run.team = [...units, ...Array(VOD_SLOTS - units.length).fill(null)];
+}
+
+/** The CPU's shop turn. */
+export function cpuShop(run: VodRun) {
+  botShop(run, CPU_GENOME);
+  arrangeBy(run, CPU_GENOME);
 }

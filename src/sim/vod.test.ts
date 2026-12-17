@@ -75,7 +75,8 @@ describe('VOD shop', () => {
     endTurn(run);
     expect(run.team[0]!.atk).toBe(1);
     expect(run.team[0]!.hp).toBe(1);
-    expect(run.team[2]!.atk).toBe(1);
+    expect(run.team[2]!.atk).toBe(2);
+    expect(run.team[2]!.hp).toBe(1);
   });
 
   it('replays a run the same from its seed', () => {
@@ -164,7 +165,7 @@ describe('VOD duos', () => {
       return f.lines[1][0]!.atk;
     };
     const start = baseStats('GODSTINY').atk + 10;
-    expect(atkAfterFirstClash(team(choke(), unit('GIGACHAD')))).toBe(start - 2);
-    expect(atkAfterFirstClash(team(choke(), unit('GRUG'), unit('GIGACHAD')))).toBe(start - 1);
+    expect(atkAfterFirstClash(team(choke(), unit('GIGACHAD')))).toBe(start - 6);
+    expect(atkAfterFirstClash(team(choke(), unit('GRUG'), unit('GIGACHAD')))).toBe(start - 3);
   });
 });

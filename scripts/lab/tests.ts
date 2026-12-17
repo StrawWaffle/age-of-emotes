@@ -3,7 +3,7 @@
  * real lines and fights the changed and the unchanged line against the same opponents with
  * the same seeds, so the difference is that one thing's worth (a paired test).
  */
-import { ERA_ROUND, runBattle, VOD_SLOTS, type Team, type VodUnit } from '../../src/sim/vod';
+import { endTurn, ERA_ROUND, runBattle, VOD_SLOTS, type Team, type VodRun, type VodUnit } from '../../src/sim/vod';
 import { vodDef, type ItemId } from '../../src/sim/vod-roster';
 import { eraOf, rng, type Line, type Pool } from './bot';
 
@@ -55,8 +55,17 @@ export function emoteWorth(lines: Line[], pool: Pool, X: string, n: number, seed
     const at = pickIn(r, us.map((u, i) => (like(u) ? i : -1)).filter((i) => i >= 0));
     const mod = us.map((u) => ({ ...u }));
     mod[at] = { ...mod[at]!, emote: X, look: null, copy: X === 'JARVIS' ? (at > 0 ? mod[at - 1]!.emote : null) : null };
-    return { base: pad(us), mod: pad(mod), opp };
+    // One end of shop turn for both, so emotes that grow in the shop get to.
+    const s = Math.floor(r() * 1e9);
+    return { base: shopEnd(pad(us), s), mod: shopEnd(pad(mod), s), opp };
   }, seed);
+}
+
+/** A line after one more end of shop turn (Abathur, YAM, LETHIMCOOK, JARVIS and the like). */
+function shopEnd(team: Team, seed: number): Team {
+  const run = { team: structuredClone(team), sold: false, rng: seed >>> 0 } as unknown as VodRun;
+  endTurn(run);
+  return run.team;
 }
 
 /** Give a random emote in a line item X, against it holding nothing. */

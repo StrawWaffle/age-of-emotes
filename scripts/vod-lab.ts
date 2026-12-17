@@ -33,6 +33,8 @@ const SAMPLES = arg('samples', 2000);
 const SEED = arg('seed', 1);
 const WORKERS = arg('workers', Math.max(1, availableParallelism() - 2));
 const OUT = resolve(argS('out', 'content/balance'));
+/** --save-cpu: write the best bot to src/sim/cpu-genome.json, for the game's CPU lines. */
+const SAVE_CPU = process.argv.includes('--save-cpu');
 
 /* ---- workers */
 const workers = Array.from({ length: WORKERS }, () => new Worker(new URL('./lab/worker.ts', import.meta.url), { execArgv: ['--import', 'tsx'] }));
@@ -133,7 +135,7 @@ md += `Made by \`npm run lab\` on ${date}: ${POP} bots, ${GENS} generations, ${R
 md += `Simulated players only; no player data. How it works is at the top of \`scripts/vod-lab.ts\`.\n\n`;
 md += `## How the bots did\n\nAverage wins per run (out of 10) against the generation before; the share of runs that reached 10 wins.\n\n| Generation | Average wins | Runs won |\n|---|---|---|\n`;
 for (const h of history.filter((_, i) => i % Math.max(1, Math.floor(GENS / 10)) === 0 || i === GENS - 1)) md += `| ${h.gen} | ${h.avg.toFixed(2)} | ${pct(h.won)} |\n`;
-md += `\nAgainst the last generation's lines, **the game's CPU shopper averages ${cpu.wins.toFixed(2)} wins** (${pct(cpu.won)} of runs won), and **the best evolved bot ${best.wins.toFixed(2)}** (${pct(best.won)}).\n\n`;
+md += `\nAgainst the last generation's lines, **the game's CPU (the genome in \`src/sim/cpu-genome.json\`) averages ${cpu.wins.toFixed(2)} wins** (${pct(cpu.won)} of runs won), and **the best evolved bot ${best.wins.toFixed(2)}** (${pct(best.won)}).\n\n`;
 md += `## Emotes\n\n*Worth*: percentage points of battles won when this emote takes the place of another emote of its era and role in an evolved line `;
 md += `(same place, copies, item and gains), against the same opponents with the same seeds, then compared with the average of its era and role: `;
 md += `0 is an average emote of its kind. ± is two standard errors. *Picked*: the share of lines, from the round its era opens, that hold it. `;
@@ -154,4 +156,10 @@ md += `- Real players will play differently. Once the beta has enough runs, comp
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, `lab-rules-${VOD_RULES}.md`), md);
 writeFileSync(join(OUT, `lab-rules-${VOD_RULES}.json`), JSON.stringify({ rules: VOD_RULES, date, pop: POP, gens: GENS, runs: RUNS, samples: SAMPLES, seed: SEED, history, cpu: { wins: cpu.wins, won: cpu.won }, best: { wins: best.wins, won: best.won }, emotes: relative.map((d) => ({ ...d, picked: pickRate.get(d.key) })), items, duos: duos.map((d, i) => ({ ...d, formed: best.duos.filter((x) => x === duoName(DUOS[i]!)).length })), genome: genomes[0] }, null, 1));
+if (SAVE_CPU) {
+  const g = genomes[0]!;
+  const r2 = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.round(v * 100) / 100]));
+  writeFileSync(resolve('src/sim/cpu-genome.json'), JSON.stringify({ val: r2(g.val), pos: r2(g.pos), item: r2(g.item), merge: +g.merge.toFixed(2), keep: +g.keep.toFixed(2), giga: +g.giga.toFixed(2), bar: +g.bar.toFixed(2) }, null, 1) + '\n');
+  console.log('Wrote src/sim/cpu-genome.json: the CPU now plays the best bot.');
+}
 console.log(`Wrote ${join(OUT, `lab-rules-${VOD_RULES}.md`)} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);

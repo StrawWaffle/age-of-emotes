@@ -5,6 +5,19 @@
  */
 export const PATCHES: { rules: number; date: string; notes: string[] }[] = [
   {
+    rules: 3,
+    date: '17 December 2026',
+    notes: [
+      'The first balance patch, tested by bots that taught themselves the game over thousands of runs.',
+      'Weaker: SCHIZO hits for a third of its attack. temmieDank passes on a third (two thirds at level 3). NAILS hits back for 1/2/3. guh\u2019s smolguh is 1/1, 2/2, 3/3. Susge makes Sus +1/+2/+3. Smadge grows at most 3 times. REE goes off once at level 1.',
+      'Stronger: Yee emotes no longer need a full Yee line. YAM always grows (twice as fast with another Yee), diNOWAY counts itself, TeddYEE gives Yee friends attack too, FeelsPeekMan copies health as well, KYEK cheers every friend.',
+      'Stronger: GRUG, SWEATSTINY, Klappa, OBJECTION, LETHIMCOOK, CORNPOP (hits who it pulls), FISHIES (also when bought), SNIFFA, omgBruh, BLICKY, GLIZZY (now at the start of battle too) and ChokeDank. ChokeDank, PepoPunch, SMASHit and BONK work even if they fall in the same clash.',
+      'Items: Clap +2/+2, RapThis +1/+1, TeaTime heals 3, BLADE +4 attack.',
+      'CPU opponents now shop and line up like the best bot, so they play more like people do.',
+      'Runs started before this patch have ended.',
+    ],
+  },
+  {
     rules: 2,
     date: '17 December 2026',
     notes: [

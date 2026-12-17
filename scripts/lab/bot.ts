@@ -4,29 +4,14 @@
  * (same round, closest record, one of the ten closest). See scripts/vod-lab.ts.
  */
 import {
-  BUY_COST, ITEM_COST, MAX_COPIES, ROLL_COST, VOD_SLOTS, cpuShop, cpuTeam, finishRound, levelOf,
-  newRun, opponentSeed, runBattle, vodApply, type Team, type VodRun, type VodUnit,
+  VOD_SLOTS, arrangeBy, botShop, cpuShop, cpuTeam, finishRound, newRun, opponentSeed, runBattle,
+  type Genome, type Team, type VodRun, type VodUnit,
 } from '../../src/sim/vod';
 import { ITEM_IDS, VOD_ROSTER, vodDef, type ItemId } from '../../src/sim/vod-roster';
 
 export const EMOTES = VOD_ROSTER.map((d) => d.emote);
 
-/** What a bot plays by. Evolution changes these numbers. */
-export type Genome = {
-  /** How much it wants each emote. */
-  val: Record<string, number>;
-  /** Where it puts each emote: lower is nearer the front. */
-  pos: Record<string, number>;
-  item: Record<ItemId, number>;
-  /** Extra want for a copy that merges. */
-  merge: number;
-  /** Extra want per level for keeping what it has (against selling). */
-  keep: number;
-  /** Extra want for giving an item to GIGACHAD. */
-  giga: number;
-  /** Below this, it rolls instead of buying. */
-  bar: number;
-};
+export type { Genome };
 
 /** Simple random numbers for the lab (not the game's). */
 export function rng(seed: number) {
@@ -85,49 +70,11 @@ export function matchLine(pool: Pool, round: number, wins: number, lives: number
   return near[Math.floor(r() * near.length)]!.team;
 }
 
-const unitWant = (g: Genome, u: VodUnit) => g.val[u.emote]! + g.keep * (levelOf(u.copies) - 1) + (u.item ? 0.5 : 0);
-
-/** Spend the turn's gold by the genome's wants. */
-export function botShop(run: VodRun, g: Genome) {
-  for (let guard = 0; guard < 40 && run.gold > 0; guard++) {
-    type Choice = { score: number; act: () => void };
-    let best: Choice | null = null;
-    const offer = (score: number, act: () => void) => { if (!best || score > best.score) best = { score, act }; };
-    if (run.gold >= BUY_COST) {
-      run.shop.forEach((o, i) => {
-        const v = g.val[o.emote]!;
-        const same = run.team.findIndex((u) => u?.emote === o.emote && u.copies < MAX_COPIES);
-        if (same >= 0) { offer(v + g.merge, () => vodApply(run, { t: 'buy', offer: i, slot: same })); return; }
-        const empty = run.team.findIndex((u) => !u);
-        if (empty >= 0) { offer(v, () => vodApply(run, { t: 'buy', offer: i, slot: empty })); return; }
-        let weak = -1;
-        run.team.forEach((u, k) => { if (u && (weak < 0 || unitWant(g, u) < unitWant(g, run.team[weak]!))) weak = k; });
-        if (weak >= 0) offer(v - unitWant(g, run.team[weak]!), () => { vodApply(run, { t: 'sell', slot: weak }); vodApply(run, { t: 'buy', offer: i, slot: weak }); });
-      });
-    }
-    if (run.item && run.gold >= ITEM_COST) {
-      const id = run.item.id;
-      let holder = -1;
-      let hw = -Infinity;
-      run.team.forEach((u, k) => {
-        if (!u) return;
-        const w = g.val[u.emote]! + (u.emote === 'GIGACHAD' ? g.giga : 0) - (u.item ? g.item[u.item] + 2 : 0);
-        if (w > hw) { hw = w; holder = k; }
-      });
-      if (holder >= 0) offer(g.item[id] + (run.team[holder]!.item ? -g.item[run.team[holder]!.item!] : 0), () => vodApply(run, { t: 'buyItem', slot: holder }));
-    }
-    const pick = best as Choice | null;
-    if (pick && pick.score > g.bar) { pick.act(); continue; }
-    if (run.gold >= ROLL_COST) vodApply(run, { t: 'roll' });
-    else break;
-  }
-}
-
 /** Line up by the genome's places, then try swaps against a few lines from the pool. */
 export function botArrange(run: VodRun, g: Genome, rivals: Team[], r: () => number, tries = 8) {
-  const units = run.team.filter((u): u is VodUnit => !!u).sort((a, b) => g.pos[a.emote]! - g.pos[b.emote]!);
+  arrangeBy(run, g);
+  const units = run.team.filter((u): u is VodUnit => !!u);
   const pad = (us: VodUnit[]): Team => [...us, ...Array(VOD_SLOTS - us.length).fill(null)];
-  run.team = pad(units);
   if (!rivals.length || units.length < 2) return;
   const score = (t: Team) => {
     let s = 0;
