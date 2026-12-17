@@ -497,13 +497,33 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .vod-toast { position: absolute; left: 50%; top: 8px; transform: translateX(-50%) rotate(-1deg); z-index: 30; margin: 0; padding: 4px 14px; background: var(--note); border: 2px solid var(--ink); border-radius: 3px; font-size: 18px; opacity: 0; transition: opacity 150ms; pointer-events: none; white-space: nowrap; }
 .vod-toast.on { opacity: 1; }
 
-.vod-result { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%) rotate(-1deg); z-index: 25; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 240px; max-width: 90%; padding: 12px 22px; background: var(--card); border: 3px solid var(--ink); border-radius: 14px 9px 16px 10px; box-shadow: 3px 5px 0 var(--shadow); text-align: center; font-size: 18px; }
-.vod-result strong { font-size: 40px; font-weight: 400; line-height: 1; }
+/* The result: a banner across the top of the page, so the survivors stay in view; its
+   buttons are in the bar. Lives cross out, wins add a tally stroke. */
+.vod-result {
+  position: absolute; left: 50%; top: 8px; transform: translateX(-50%) rotate(-1deg); z-index: 25;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 14px;
+  max-width: min(92%, 680px); padding: 6px 20px; background: var(--card); border: 3px solid var(--ink);
+  border-radius: 14px 9px 16px 10px; box-shadow: 3px 5px 0 var(--shadow); text-align: center; font-size: 19px;
+}
+.vod-result strong { font-size: 38px; font-weight: 400; line-height: 1; }
+.vod-result.win { transform: translateX(-50%) rotate(-2deg); animation: result-win 420ms ease-out; }
+.vod-result.loss { animation: result-loss 460ms ease-in; }
+.vod-result.draw { animation: result-draw 300ms ease-out; }
 .vod-result.win strong { color: var(--me-ink); }
 .vod-result.loss strong { color: var(--them-ink); }
-.vod-result .more { font-size: 18px; }
-.vod-result .era-note { color: var(--gold-ink); font-size: 17px; }
-.vod-result .row { margin-top: 6px; justify-content: center; }
+.vod-result .era-note { color: var(--gold-ink); }
+.vod-result .marks { height: 24px; width: auto; overflow: visible; }
+.marks .heart { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.marks .heart.full { fill: var(--hp); }
+.marks line { fill: none; stroke-linecap: round; }
+.marks .cross { stroke: var(--them-ink); stroke-width: 3.2; }
+.marks .stroke { stroke: var(--ink); stroke-width: 2.8; }
+.marks .new { stroke-dasharray: 1; stroke-dashoffset: 1; animation: pen 240ms ease-out 380ms forwards; }
+.marks .cross.second.new { animation-delay: 640ms; }
+@keyframes pen { to { stroke-dashoffset: 0; } }
+@keyframes result-win { 0% { opacity: 0; scale: 0.6; } 60% { opacity: 1; scale: 1.12; } 100% { scale: 1; } }
+@keyframes result-loss { 0% { opacity: 0; translate: 0 -40px; } 70% { opacity: 1; translate: 0 4px; } 100% { translate: 0 0; } }
+@keyframes result-draw { from { opacity: 0; } }
 
 /* Actions along the bottom: Roll, the drop spot for Sell or Freeze, End turn. */
 .vod-bar { display: flex; align-items: center; gap: 12px; min-height: 58px; }
@@ -515,6 +535,20 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .vod-bar .zone.freeze { background: var(--frozen); border-style: dashed; }
 .vod-bar .zone.hover { background: var(--hi-strong); }
 .vod-bar .end { min-width: 160px; justify-content: center; }
+/* In the battle: Skip, speed and pause on the left, the log line in the middle. On the result: Feedback, the log, Replay and Continue. */
+.vod-bar .vod-log { flex: 1; min-width: 0; margin: 0 4px; font-size: 18px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vod-bar .speeds { display: inline-flex; gap: 4px; }
+.vod-bar .spd { min-height: 38px; min-width: 42px; padding: 0 6px; font-family: var(--num); font-weight: 800; font-size: 15px; }
+.vod-bar .spd.on, .vod-bar .spd.on:hover:not(:disabled) { background: var(--ink); color: var(--paper); }
+.vod-bar .pause { min-height: 38px; min-width: 44px; padding: 0; display: inline-grid; place-items: center; }
+.vod-bar .pause.on, .vod-bar .pause.on:hover:not(:disabled) { background: var(--hi-strong); }
+.vod-bar .glyph { width: 16px; height: 16px; fill: currentColor; }
+.vod-bar .feedback { font-size: 17px; }
+/* The shop slides off the bottom as the lines walk in, and back up after. */
+.vod-board.leave { animation: board-out 400ms ease-in forwards; pointer-events: none; }
+.vod-board.enter { animation: board-in 340ms ease-out; }
+@keyframes board-out { 60% { opacity: 0; } to { transform: translateY(55%); opacity: 0; } }
+@keyframes board-in { from { transform: translateY(30%); opacity: 0; } }
 
 @media (orientation: landscape) {
   .vod-linewrap { justify-content: center; padding-top: 44px; }
@@ -535,6 +569,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
   .vod-bar .big { padding: 4px 12px; font-size: 19px; }
   .vod-bar .zone { min-width: 100px; }
   .vod-bar .end { min-width: 116px; }
+  .vod-bar .spd { min-width: 36px; }
 }
 @media (max-height: 480px) {
   .vod { padding: 4px 8px; gap: 4px; }
@@ -564,6 +599,8 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 }
 @media (prefers-reduced-motion: reduce) {
   .fig.pop, .fig.merged, .fig .float, .vod-top .stat b { animation: none !important; }
+  .vod-result, .vod-board.leave, .vod-board.enter { animation: none !important; }
+  .marks .new { animation: none; stroke-dashoffset: 0; }
 }
 
 /* The opponent's profile card, top right of the battle: a note taped to the page. */
@@ -584,13 +621,21 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .vod-foe .bio { grid-column: 1 / -1; margin: 4px 0 0; line-height: 1.2; }
 .vod-foe .sig { grid-column: 1 / -1; width: 110px; height: 30px; justify-self: end; fill: none; stroke: var(--sig); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-height: 480px) {
-  /* On a phone the result sits under the line as one row, so the winners stay in view. */
-  .vod-result { bottom: 6px; flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 2px 12px; padding: 4px 12px; min-width: 0; }
-  .vod-result strong { font-size: 28px; }
-  .vod-result .row { margin-top: 0; }
+  .vod-result { top: 5px; gap: 0 10px; padding: 3px 12px; font-size: 16px; max-width: min(64%, 520px); }
+  .vod-result strong { font-size: 26px; }
+  .vod-result .marks { height: 18px; }
+  .vod-bar .vod-log { font-size: 16px; }
+  .vod-bar .spd, .vod-bar .pause { min-height: 36px; }
   .vod-foe { top: 6px; right: 6px; padding: 4px 8px; }
   .vod-foe .bio, .vod-foe .sig { display: none; }
 }
+/* After the walk-in the card folds down to a name tag. */
+.vod-foe.tag { width: auto; max-width: min(240px, 30%); padding: 3px 10px 3px 6px; gap: 0 6px; transform: rotate(1.5deg); }
+.vod-foe.tag .tags, .vod-foe.tag .bio, .vod-foe.tag .sig { display: none; }
+.vod-foe.tag .photo { grid-row: auto; width: 30px; height: 30px; overflow: hidden; }
+.vod-foe.tag .photo > * { scale: 0.68; }
+.vod-foe.tag .name { font-size: 18px; }
+.vod-foe.tag::before { width: 34px; margin-left: -17px; top: -7px; height: 12px; }
 .vod-foe .taunt { grid-column: 1 / -1; margin: 6px 0 0; padding: 2px 8px; background: var(--note); border-radius: 3px; font-size: 18px; transform: rotate(-1.5deg); }
 .vod-foe .taunt::before { content: '\201C'; }
 .vod-foe .taunt::after { content: '\201D'; }
@@ -697,7 +742,6 @@ body:has(#game:not([hidden])) { background: var(--bg); }
 /* ---- Buttons that read as links (menu footer, result card). */
 button.link, .vod button.link, .menu button.link { background: none; border: 0; box-shadow: none; padding: 0; min-height: 0; color: var(--soft); text-decoration: underline; font: inherit; cursor: pointer; }
 button.link:hover:not(:disabled), .vod button.link:hover:not(:disabled), .menu button.link:hover:not(:disabled) { color: var(--ink); background: none; }
-.vod-result .feedback { flex-basis: 100%; font-family: var(--hand); font-size: 16px; }
 
 /* ---- Feedback and patch notes. */
 .paper-dialog {
