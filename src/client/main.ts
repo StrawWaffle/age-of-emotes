@@ -9,7 +9,7 @@ import type { Command, DggTeam, GameState, PlayerIndex } from '../sim/schema';
 import { newGame, step } from '../sim/sim';
 import { DraftPanel } from './draft';
 import { Hud, emoteIcon } from './hud';
-import { Online, fetchMe, fetchWar, loginUrl } from './online';
+import { Online, fetchMe, fetchWar, loginUrl, logout } from './online';
 import { Renderer } from './render';
 import { preload } from './sprites';
 import { Stream, type StreamEls } from './stream';
@@ -324,6 +324,9 @@ async function setupOnline() {
     ? ['Chat says you are ', emoteIcon(mine, null, 22), ` Team ${mine}.`]
     : ['Chat says you are on neither team.']));
   status.title = 'From how often you said yee or pepe in Destiny chat over the last 12 months (3 out of 4 picks a side).';
+  $('sign-out').onclick = async () => {
+    try { await logout(); location.reload(); } catch { toast('Could not sign out. Try again.'); }
+  };
   if (mine) $<HTMLSelectElement>('team').value = mine;
   $('online-actions').hidden = false;
   const online = new Online();

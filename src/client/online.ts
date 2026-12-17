@@ -3,6 +3,11 @@ import type { ClientMessage, DggTeam, GameState, PlayerIndex, PublicUser, Server
 /** Where the game server is: same origin in development (Vite proxies), its own host in production. */
 const API = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 
+/** Ends the session on the server and clears its cookie. */
+export async function logout() {
+  await fetch(`${API}/api/auth/logout`, { method: 'POST', credentials: 'include' });
+}
+
 export function loginUrl() {
   const back = encodeURIComponent(location.href);
   return `${API}/api/auth/login?return=${back}`;

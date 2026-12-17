@@ -329,3 +329,4 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .facing-note-input { flex-basis: 100%; min-height: 44px; resize: vertical; font-size: 13px; }
 .vod-lane .lane-front { width: 64px; flex: none; font-size: 12px; color: var(--muted); }
 @media (max-width: 600px) { .vod-lane .lane-front { display: none; } }
+.menu-foot { font-size: 13px; margin-top: 8px; } .menu-foot a { color: var(--muted); }
