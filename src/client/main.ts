@@ -17,15 +17,17 @@ import { Stream, type StreamEls } from './stream';
 import { audio, audioControls } from './audio';
 import { Cues } from './cues';
 import { VodScreen, savedRun } from './vod';
-import { currentOnlineRun, startOnlineRun, type OnlineRun, type RetiredRun } from './vod-online';
+import { clearPending, currentOnlineRun, startOnlineRun, type OnlineRun, type RetiredRun } from './vod-online';
 import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
+import { holdViewport } from './viewport';
 import { openFeedback, openPatchNotes, patchNotesIfNew } from './dialogs';
 import { VOD_RULES } from '../sim/vod';
 import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
 
 startErrorReports();
 applyTheme();
+holdViewport();
 
 // Installable as an app, and VOD starts offline (public/sw.js). Not in dev, where it would cache Vite's files.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -341,7 +343,8 @@ async function setupOnline() {
     : ['Chat says you are on neither team.']));
   status.title = 'From how often you said yee or pepe in Destiny chat over the last 12 months (3 out of 4 picks a side).';
   $('sign-out').onclick = async () => {
-    try { await logout(); location.reload(); } catch { toast('Could not sign out. Try again.'); }
+    // The online turn's moves stay on the server's side of things, not on a shared phone.
+    try { await logout(); clearPending(); location.reload(); } catch { toast('Could not sign out. Try again.'); }
   };
   $('sign-out').hidden = false;
   // Live is on ice: signing in is kept for VOD's tournaments and profiles, but no match connection opens.
@@ -384,7 +387,7 @@ async function refreshOnlineRun() {
 /** The VOD card: continue a saved run, or start one. */
 function showSavedVod() {
   const r = signedIn ? onlineRun?.run ?? null : savedRun();
-  const where = signedIn ? 'Online run' : 'Run in progress';
+  const where = signedIn ? 'Online run' : 'Offline run in this browser';
   $('vod-saved').hidden = !r && !signedIn;
   $('vod-saved').textContent = r
     ? `${where}: round ${r.round}, ${r.wins} wins, ${r.lives} lives left.`

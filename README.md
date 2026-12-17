@@ -120,6 +120,10 @@ with names that can't be destiny.gg names and no link; a real player's card link
 their destiny.gg page in a new tab. `server/dgg-profile.ts`
 reads those pages the way dgg-awards does, and passes on no photo or other markup.
 
+Fullscreen on a phone, Android shows its bars for a few seconds on an edge swipe and
+Chrome shrinks the page meanwhile; `src/client/viewport.ts` keeps the game at full size
+so the bars cover an edge instead of the board reflowing.
+
 The page is a PWA: `public/manifest.webmanifest` and `public/sw.js` make it installable
 and let VOD start offline (the page from the network first, built files, emotes and icons
 from the cache; sound isn't cached). The icon is GRUG for now.

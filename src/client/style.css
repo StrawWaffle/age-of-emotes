@@ -341,7 +341,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
    the look stays loose and the numbers stay easy to read. Your line on top, front on
    the right; the shop under it; actions along the bottom. */
 .vod {
-  height: 100vh; height: 100dvh; max-width: 1180px; margin: 0 auto; padding: 8px 12px;
+  height: 100vh; height: var(--app-h, 100dvh); max-width: 1180px; margin: 0 auto; padding: 8px 12px;
   display: flex; flex-direction: column; gap: 8px; overflow: hidden;
   color: var(--ink); font-family: var(--hand); font-size: 17px;
 }
@@ -634,7 +634,7 @@ body:has(#game:not([hidden])) { background: var(--bg); }
 /* A phone on its side: title and sign-in on the left, Play on the right, no scrolling. */
 @media (orientation: landscape) and (max-height: 520px) {
   .menu {
-    max-width: none; height: 100vh; height: 100dvh; padding: 10px 18px 8px; overflow: hidden;
+    max-width: none; height: 100vh; height: var(--app-h, 100dvh); padding: 10px 18px 8px; overflow: hidden;
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); grid-template-rows: auto auto 1fr auto;
     column-gap: 22px; font-size: 16px;
   }
@@ -719,3 +719,10 @@ button.link:hover:not(:disabled), .vod button.link:hover:not(:disabled), .menu b
 .paper-dialog .small { font-size: 15px; color: var(--soft); margin: 6px 0; }
 .paper-dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
 .paper-dialog .status { min-height: 1.2em; margin: 6px 0 0; font-size: 16px; }
+
+/* Fullscreen on a phone: the page keeps its full size while Android's bars are showing
+   (src/client/viewport.ts), so they cover an edge instead of the board reflowing.
+   The game screen is pinned rather than the page widened: on a phone a page wider than
+   the screen makes the browser widen its layout too, and the bars would never show. */
+html.held, html.held body { overflow: hidden; }
+html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 1180px) / 2)); width: var(--app-w); box-sizing: border-box; }

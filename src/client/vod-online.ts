@@ -61,6 +61,10 @@ export async function playTurn(id: string, round: number, actions: VodAction[]):
 /** The moves made so far this turn, on top of the run as the server last sent it. */
 type Pending = { id: string; base: VodRun; log: VodAction[] };
 
+export function clearPending() {
+  try { localStorage.removeItem(KEY); } catch { /* private mode */ }
+}
+
 export function savePending(p: Pending) {
   try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private mode */ }
 }
