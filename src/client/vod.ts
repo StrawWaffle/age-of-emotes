@@ -242,12 +242,16 @@ export class VodScreen {
       };
       return h('div', { className: 'vod-slot' }, h('span', { className: 'order' }, run.lanes === 1 ? `${i + 1}` : `${(i % 2) + 1}`), el);
     });
-    if (run.lanes === 1) team.replaceChildren(h('div', { className: 'vod-lane' }, h('span', { className: 'lane-name' }, 'Walks out first →'), h('div', { className: 'slots' }, ...slotEls)));
+    // Laid out like the battle: your side walks right, so the front (slot 1, first
+    // out) is on the right, facing the enemy, and the back is on the left.
+    const front = h('span', { className: 'lane-front' }, 'Front →');
+    if (run.lanes === 1) team.replaceChildren(h('div', { className: 'vod-lane' }, h('span', { className: 'lane-name' }, 'Back'), h('div', { className: 'slots' }, ...[...slotEls].reverse()), front));
     else {
       const names = ['Top lane', 'Middle lane', 'Bottom lane'];
       team.replaceChildren(...[0, 1, 2].map((l) => h('div', { className: 'vod-lane' },
         h('span', { className: 'lane-name' }, names[l]!),
-        h('div', { className: 'slots' }, ...slotEls.filter((_, i) => laneOf(i, 3) === l)))));
+        h('div', { className: 'slots' }, ...slotEls.filter((_, i) => laneOf(i, 3) === l).reverse()),
+        l === 0 ? front : h('span', { className: 'lane-front' }))));
     }
 
     // Actions.
@@ -269,7 +273,7 @@ export class VodScreen {
         : this.pick?.k === 'offer' ? 'Now pick a slot: an empty one, or the same emote to merge.'
           : this.pick?.k === 'item' ? 'Now pick the emote to give it to.'
             : this.pick?.k === 'slot' ? 'Pick another slot to swap, or the same emote to merge. S sells.'
-              : `Emotes cost ${BUY_COST}. Three copies make level 2, six make level 3, and each level-up adds an emote from a later era to the shop. ${run.lanes === 1 ? 'Slot 1 walks out first.' : 'Win two lanes to win the round.'} R rolls, Enter fights.`);
+              : `Emotes cost ${BUY_COST}. Three copies make level 2, six make level 3, and each level-up adds an emote from a later era to the shop. ${run.lanes === 1 ? 'Slot 1, on the right, walks out first.' : 'Win two lanes to win the round.'} R rolls, Enter fights.`);
   }
 
   private speedButton() {
