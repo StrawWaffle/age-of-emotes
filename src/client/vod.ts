@@ -27,6 +27,7 @@ import { TREMBLE, tremble, WALK_FRAMES } from './visuals';
 import { audio, ERA_TRACKS } from './audio';
 import { reportError } from './errors';
 import { openFeedback } from './dialogs';
+import { update } from './update';
 import { pendingFor, playTurn, savePending, startOnlineRun, VodApiError, type OnlineRun, type TurnReply } from './vod-online';
 
 const SAVE_KEY = 'aoe-vod-run-v2';
@@ -343,6 +344,12 @@ export class VodScreen {
       reply = await playTurn(o.id, this.run.round, o.log);
     } catch (e) {
       this.busy = false;
+      if (e instanceof VodApiError && e.update) {
+        // This turn's moves are saved; they come back after the reload.
+        this.toast('The game has been updated. Reloading\u2026', 4000);
+        window.setTimeout(update, 1500);
+        return;
+      }
       if (e instanceof VodApiError && e.stale) {
         // The server's run is the real one (another tab, or a move it refused): carry on from it.
         this.run = this.adopt(o.id, e.stale, []);
@@ -483,6 +490,7 @@ export class VodScreen {
         const o = await startOnlineRun();
         this.run = this.adopt(o.id, o.run, []);
       } catch (e) {
+        if (e instanceof VodApiError && e.update) { update(); return; }
         this.toast(e instanceof Error ? e.message : 'Could not start a run.', 4000);
         return;
       } finally {

@@ -1,6 +1,6 @@
 // VOD online: the run lives on the server (server/vod.ts). The browser keeps the moves
 // of the turn being shopped, so a reload mid-turn picks up where it was.
-import { TeamSchema, VodRunSchema, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun } from '../sim/vod';
+import { TeamSchema, VOD_RULES, VodRunSchema, type RoundResult, type Team, type VodAction, type VodProfile, type VodRun } from '../sim/vod';
 
 const API = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
 const KEY = 'aoe-vod-online-v1';
@@ -10,7 +10,8 @@ export type TurnReply = { run: VodRun; them: Team; profile: VodProfile; result: 
 
 /** Why a call failed: `stale` carries the server's run to adopt. */
 export class VodApiError extends Error {
-  constructor(message: string, readonly stale: VodRun | null = null) { super(message); }
+  /** `update`: the server is on newer rules than this page; reload to get them. */
+  constructor(message: string, readonly stale: VodRun | null = null, readonly update = false) { super(message); }
 }
 
 /** How long to wait for the server. While it restarts for an update, a request can hang until Cloudflare gives up (about 100 s). */
@@ -22,7 +23,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   try {
     r = await fetch(`${API}/api/vod${path}`, {
       method: body === undefined ? 'GET' : 'POST', credentials: 'include',
-      headers: body === undefined ? {} : { 'content-type': 'application/json' },
+      // The rules this page plays by; the server turns away a page on other rules.
+      headers: { 'x-aoe-rules': String(VOD_RULES), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -35,6 +37,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   // Cloudflare's own error pages while the server is down aren't JSON.
   if (!r.ok && !data) throw new VodApiError(`The server isn't answering right now (${r.status}). Try again in a moment.`);
   if (r.ok) return data as T;
+  if (r.status === 426) throw new VodApiError(data?.error ?? 'The game has been updated.', null, true);
   const stale = r.status === 409 ? VodRunSchema.safeParse(data?.run) : null;
   throw new VodApiError(data?.error ?? `The server said no (${r.status}).`, stale?.success ? stale.data : null);
 }

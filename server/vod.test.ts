@@ -31,6 +31,19 @@ function shopActions(run: VodRun): VodAction[] {
 }
 
 describe('VOD online', () => {
+  test('a page on other rules is told to update; one without the header is let through', async () => {
+    const { db } = setup();
+    const { createSession: cs, SESSION_COOKIE: SC } = await import('./auth');
+    const { VOD_RULES } = await import('../src/sim/vod');
+    const app = new Hono().route('/api/vod', vodRoutes(db));
+    const cookie = `${SC}=${cs(db, 'dev:carol', 'carol')}`;
+    const old = await app.request('/api/vod/current', { headers: { cookie, 'x-aoe-rules': String(VOD_RULES - 1) } });
+    expect(old.status).toBe(426);
+    expect(await old.json()).toMatchObject({ update: true });
+    expect((await app.request('/api/vod/current', { headers: { cookie, 'x-aoe-rules': String(VOD_RULES) } })).status).toBe(200);
+    expect((await app.request('/api/vod/current', { headers: { cookie } })).status).toBe(200);
+  });
+
   test('a turn is replayed on the server and meets a CPU when nobody else has played', async () => {
     const { as } = setup();
     const a = as('dev:alice', 'alice');

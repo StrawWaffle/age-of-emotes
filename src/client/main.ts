@@ -17,10 +17,11 @@ import { Stream, type StreamEls } from './stream';
 import { audio, audioControls } from './audio';
 import { Cues } from './cues';
 import { VodScreen, savedRun } from './vod';
-import { clearPending, currentOnlineRun, startOnlineRun, type OnlineRun, type RetiredRun } from './vod-online';
+import { clearPending, currentOnlineRun, startOnlineRun, VodApiError, type OnlineRun, type RetiredRun } from './vod-online';
 import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
 import { holdViewport } from './viewport';
+import { checkForUpdate, COMMIT, update, VERSION, watchForUpdates } from './update';
 import { openFeedback, openPatchNotes, patchNotesIfNew } from './dialogs';
 import { VOD_RULES } from '../sim/vod';
 import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
@@ -58,6 +59,7 @@ function showMenu() {
   vod = null;
   audio.music('menu');
   showSavedVod();
+  checkForUpdate();
   $('game').hidden = true;
   $('menu').hidden = false;
   $('result').hidden = true;
@@ -426,6 +428,7 @@ async function playOnlineVod(fresh: boolean) {
     $('game').hidden = true;
     vod = new VodScreen($('vod'), () => { showMenu(); void refreshOnlineRun(); }, { online: run });
   } catch (e) {
+    if (e instanceof VodApiError && e.update) { update(); return; }
     toast(e instanceof Error ? e.message : 'Could not start a run.');
   } finally {
     starting = false;
@@ -436,6 +439,13 @@ $('feedback').onclick = () => openFeedback({ screen: 'menu', round: null, online
 $('patch-notes').textContent = `Patch notes (rules ${VOD_RULES})`;
 $('patch-notes').onclick = openPatchNotes;
 patchNotesIfNew();
+$('version').textContent = VERSION === 'dev' ? 'Local build' : `Version ${VERSION}`;
+if (COMMIT) $('version').title = `Commit ${COMMIT}`;
+$('update-now').onclick = update;
+watchForUpdates({
+  inMenu: () => !$('menu').hidden,
+  onNewer: (v) => { $('update-note').hidden = false; $('update-now').title = `Version ${v}`; },
+});
 $('play-vod').onclick = () => playVod(false);
 $('new-vod').onclick = () => playVod(true);
 $('offline-vod').onclick = () => playVod(false, true);

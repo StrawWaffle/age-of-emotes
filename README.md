@@ -124,6 +124,15 @@ Fullscreen on a phone, Android shows its bars for a few seconds on an edge swipe
 Chrome shrinks the page meanwhile; `src/client/viewport.ts` keeps the game at full size
 so the bars cover an edge instead of the board reflowing.
 
+**Versions and updates** (`src/client/update.ts`): the menu footer shows the site
+build's version, 0.1.<Forgejo run number> (the commit on hover). The build writes
+`version.json`; an open page checks it when it comes back on screen, when you go back to
+the menu and every 10 minutes. Back on screen while on the menu it reloads at once;
+otherwise the menu shows "A new version of the game is out" with Update now. A run is
+never interrupted. The game server turns away online calls from a page on other rules
+(`x-aoe-rules` header, 426) and that page reloads itself, keeping the turn's moves. The
+service worker revalidates the page on every load, so a reload gets the new build.
+
 The page is a PWA: `public/manifest.webmanifest` and `public/sw.js` make it installable
 and let VOD start offline (the page from the network first, built files, emotes and icons
 from the cache; sound isn't cached). The icon is GRUG for now.

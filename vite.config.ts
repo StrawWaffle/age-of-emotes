@@ -85,6 +85,23 @@ function versionsTool(): Plugin {
 }
 
 /**
+ * The site build's version: 0.1.<build number> from the Forgejo workflow (VITE_BUILD),
+ * with the commit. The page shows it in the menu and compares it with version.json,
+ * which this writes next to the page, to see when a newer build is out (src/client/update.ts).
+ */
+const VERSION = process.env.VITE_BUILD ? `0.1.${process.env.VITE_BUILD}` : 'dev';
+const COMMIT = (process.env.VITE_RELEASE ?? '').slice(0, 7);
+function versionFile(): Plugin {
+  return {
+    name: 'version-file',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: `${JSON.stringify({ version: VERSION, commit: COMMIT, built: new Date().toISOString() })}\n` });
+    },
+  };
+}
+
+/**
  * Source maps go to PostHog so an error report reads as TypeScript, and are deleted
  * from dist once uploaded so the site doesn't serve them. Needs the personal API key
  * and project id (the Forgejo site workflow has both); without them the build keeps
@@ -104,7 +121,8 @@ const uploadSourceMaps = personalApiKey && projectId
 export default defineConfig({
   // Served at strawwaffle.dev/age-of-emotes/; the API lives on its own host in production.
   base: process.env.BASE_PATH ?? '/',
-  plugins: [facingTool(), versionsTool(), ...uploadSourceMaps],
+  plugins: [facingTool(), versionsTool(), versionFile(), ...uploadSourceMaps],
+  define: { __VERSION__: JSON.stringify(VERSION), __COMMIT__: JSON.stringify(COMMIT) },
   build: { sourcemap: true },
   server: {
     port: 5180,

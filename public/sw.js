@@ -23,7 +23,9 @@ self.addEventListener('fetch', (event) => {
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
       try {
-        const res = await fetch(req);
+        // Checked with the server every time (not the browser's 10-minute copy), so an
+        // update reload (src/client/update.ts) gets the new build.
+        const res = await fetch(req, { cache: 'no-cache' });
         if (res.ok) (await caches.open(CACHE)).put(req, res.clone());
         return res;
       } catch {

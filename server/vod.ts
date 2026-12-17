@@ -25,6 +25,14 @@ export function vodRoutes(db: Db) {
 
   const me = (c: Context) => userForSession(db, getCookie(c, SESSION_COOKIE));
 
+  // A page left open from before a balance patch would play by the old rules: tell it to
+  // update (it sends its rules number; pages from before that header are let through).
+  app.use('*', async (c, next) => {
+    const theirs = c.req.header('x-aoe-rules');
+    if (theirs && Number(theirs) !== VOD_RULES) return c.json({ error: 'The game has been updated. Reload to keep playing.', update: true }, 426);
+    return next();
+  });
+
   /** The signed-in player's latest unfinished run on the current rules, or the one a patch ended. */
   app.get('/current', (c) => {
     const user = me(c);
