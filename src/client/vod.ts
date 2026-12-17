@@ -1213,7 +1213,22 @@ export class VodScreen {
       if (a.t === 'buy' && !before.team[a.slot]) {
         const el = at(`slot:${a.slot}`);
         const from = rects.get(`offer:${a.offer}`);
-        if (el && from) { fly(el, from); flew.add(a.slot); }
+        const u = run.team[a.slot];
+        const era = u ? vodDef(u.emote).era : 0;
+        if (el && from && era >= 2) {
+          // Later eras make an entrance: lifted high, slammed down, the line shakes.
+          const w = (era - 1) / 2;
+          const hitAt = slam(el, from, w);
+          window.setTimeout(() => {
+            audio.sfx(era >= 3 ? 'baseHit' : 'hit');
+            dust(el, 5 + era * 2);
+            if (era >= 3) stars(el);
+            this.els.line.animate(
+              [0, 1, 2, 3, 4].map((k) => ({ translate: k === 4 ? '0 0' : `${(k % 2 ? -1 : 1) * (2 + 3 * w)}px ${k % 2 ? 1 : -1}px` })),
+              { duration: 200 + 100 * w, easing: 'linear' });
+          }, hitAt);
+          flew.add(a.slot);
+        } else if (el && from) { fly(el, from); flew.add(a.slot); }
       }
       if (a.t === 'move') {
         for (const [now, was] of [[a.to, a.from], [a.from, a.to]] as const) {
@@ -2007,6 +2022,43 @@ function fly(el: HTMLElement, from: DOMRect) {
     { translate: '0 0', scale: '1.08 0.92', offset: 0.75 },
     { translate: '0 0', scale: '1' },
   ], { duration: 240, easing: 'cubic-bezier(.2,.7,.3,1)' });
+}
+
+/**
+ * A heavy card's landing: it rises from the shop, hangs a moment and slams into its spot,
+ * squashed on impact. `w` 0 to 1 is how heavy. Returns when it lands, in ms.
+ */
+function slam(el: HTMLElement, from: DOMRect, w: number) {
+  const to = el.getBoundingClientRect();
+  if (!to.width) return 0;
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const k = from.width / to.width;
+  const lift = 40 + 40 * w;
+  const big = 1.12 + 0.1 * w;
+  const duration = 420 + 160 * w;
+  el.animate([
+    { translate: `${dx}px ${dy}px`, scale: `${k}`, rotate: '0deg' },
+    { translate: `${dx * 0.25}px ${-lift}px`, scale: `${big}`, rotate: '-4deg', offset: 0.55, easing: 'cubic-bezier(.6,0,1,.6)' },
+    { translate: '0 0', scale: `${big + 0.06} ${0.8 - 0.06 * w}`, rotate: '0deg', offset: 0.78 },
+    { translate: '0 0', scale: '0.97 1.03', offset: 0.9 },
+    { translate: '0 0', scale: '1' },
+  ], { duration, easing: 'cubic-bezier(.2,.7,.3,1)' });
+  return duration * 0.78;
+}
+
+/** Puffs of dust kicked out from under a card that landed hard. */
+function dust(el: HTMLElement, n: number) {
+  for (let k = 0; k < n; k++) {
+    const side = k % 2 ? 1 : -1;
+    const s = h('span', { className: 'dust' });
+    s.style.left = `${50 + side * (20 + (k * 7) % 25)}%`;
+    el.append(s);
+    s.animate([
+      { translate: '0 0', scale: '0.5', opacity: 0.8 },
+      { translate: `${side * (30 + (k * 13) % 30)}px ${-8 - (k * 5) % 14}px`, scale: `${1.2 + (k % 3) * 0.3}`, opacity: 0 },
+    ], { duration: 520, easing: 'cubic-bezier(.2,.8,.4,1)' }).finished.then(() => s.remove(), () => s.remove());
+  }
 }
 
 /** A small thing flying from one box to another and gone: a coin to the gold counter, an item note to its holder. */

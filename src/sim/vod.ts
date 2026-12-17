@@ -475,6 +475,8 @@ class Battle {
   }
   frame(note: string, actor: Fighter | null = null, clash = false, last = false) {
     if (!this.record) { this.hits = []; return; }
+    // Say whose emote it was: "Their PARDNER shoots the last enemy."
+    if (actor && note.startsWith(actor.emote)) note = `${actor.side === 0 ? 'Your' : 'Their'} ${note}`;
     this.frames.push({ lines: this.view(), note, actor: actor?.id ?? null, hits: this.hits, clash, turn: this.turn, ...(last ? { last } : {}) });
     this.hits = [];
   }
@@ -587,7 +589,7 @@ class Battle {
         case 'GIGACHAD': this.buff(this.ahead(f), 2 * L, 2 * L); note = `${f.emote}: the friend ahead +${2 * L}/+${2 * L}.`; break;
         case 'MMMM': {
           const t = this.most(foes(), 'hp', true);
-          if (t && t.hp <= 2 * L) { t.gone = true; note = `${f.emote} bans ${t.emote}.`; }
+          if (t && t.hp <= 2 * L) { t.gone = true; note = `${f.emote} bans ${whose(t)}.`; }
           break;
         }
         case 'FeelsPeekMan': { const a = this.ahead(f); if (this.alive(a)) { f.atk = cap(Math.max(f.atk, a.atk + L)); f.hp = f.maxHp = cap(Math.max(f.hp, a.hp)); note = `${f.emote} copies ${a.emote}'s attack.`; } break; }
@@ -595,7 +597,7 @@ class Battle {
         case 'monkaGun': this.damage(this.most(foes(), 'hp', true), 2 * L, f); note = `${f.emote} fires at the weakest enemy.`; break;
         case 'CORNPOP': {
           const t = this.most(foes(), 'atk');
-          if (t) { const l = this.line(t.side); l.splice(l.indexOf(t), 1); l.unshift(t); this.damage(t, 2 * L, f); note = `${f.emote} pulls ${t.emote} to the front.`; }
+          if (t) { const l = this.line(t.side); l.splice(l.indexOf(t), 1); l.unshift(t); this.damage(t, 2 * L, f); note = `${f.emote} pulls ${whose(t)} to the front.`; }
           break;
         }
         case 'diNOWAY': {
@@ -629,7 +631,7 @@ class Battle {
       const dead = this.seats.flatMap((s) => this.lines[s].filter((f) => !f.gone && f.hp <= 0));
       if (!dead.length) break;
       for (const f of dead) this.onFaint(f);
-      this.frame(`${dead.map((f) => f.emote).join(', ')} fainted.`);
+      this.frame(upFirst(`${listOf(dead.map(whose))} fainted.`));
     }
     for (const s of [0, 1] as const) this.lines[s] = this.lines[s].filter((f) => !f.gone);
   }
@@ -942,4 +944,18 @@ export function arrangeBy(run: VodRun, g: Genome) {
 export function cpuShop(run: VodRun) {
   botShop(run, CPU_GENOME);
   arrangeBy(run, CPU_GENOME);
+}
+
+/** "your YAM" or "their YAM", for the battle's notes. */
+function whose(f: { side: 0 | 1; emote: string }) {
+  return `${f.side === 0 ? 'your' : 'their'} ${f.emote}`;
+}
+
+/** "a", "a and b", "a, b and c". */
+function listOf(xs: string[]) {
+  return xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+}
+
+function upFirst(s: string) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }

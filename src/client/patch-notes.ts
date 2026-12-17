@@ -36,6 +36,8 @@ export const PATCHES: Patch[] = [
       { kind: 'new', label: 'Boards', text: "Today's daily, and this season's best runs with a YEE vs PEPE tally. Tick Hide me from boards to stay off them." },
       { kind: 'new', who: 'REE', text: 'Emotes move like they do on destiny.gg: cards play when they arrive or merge and loop when you hover or pick them, and fighters idle in battle.' },
       { kind: 'new', label: 'Battles', text: '1× is slower, so you can follow each blow. Bigger hits wind up longer, land harder and shake more. Tap the line under the battle (or press L) for the whole log.' },
+      { kind: 'new', label: 'Battles', text: 'The log says whose emote did what: "Their PARDNER shoots the last enemy."' },
+      { kind: 'new', label: 'Shop', text: 'cyver and PRSEK emotes make an entrance when you buy them: lifted, slammed into place, dust and a thud.' },
       ENDED,
     ],
   },
