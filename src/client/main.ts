@@ -89,6 +89,18 @@ function streamEls(): StreamEls {
 const TAUNT_GAP_MS = 2500;
 
 /** Shows a numbered taunt on the field and in chat, and plays its voice line if rendered. */
+/** The topbar's camera button: shows and toggles whether the view follows the action. */
+function bindCamera(renderer: Renderer) {
+  const btn = $<HTMLButtonElement>('camera');
+  const show = (on: boolean) => {
+    btn.textContent = on ? 'Follow cam' : 'Free cam';
+    btn.setAttribute('aria-pressed', String(on));
+  };
+  renderer.onFollowChange = show;
+  btn.onclick = () => renderer.setFollow(!renderer.follow);
+  show(renderer.follow);
+}
+
 function showTaunt(renderer: Renderer, stream: Stream, who: PlayerIndex, n: number) {
   const t = TAUNTS[n - 1];
   if (!t) return;
@@ -117,6 +129,7 @@ function playCpu(difficulty: Difficulty, opts: { auto?: boolean; pick?: boolean;
   const pending: Command[] = [];
   const team: Team = opts.team ?? 'PEPE';
   const renderer = new Renderer($<HTMLCanvasElement>('field'), me, [team, team === 'PEPE' ? 'YEE' : 'PEPE']);
+  bindCamera(renderer);
   const hud = new Hud($('hud'), me, (c) => pending.push(c), toast);
   const draft = new DraftPanel($('draft'), me, (c) => pending.push(c), ['you', 'CPU']);
   const other: Team = team === 'PEPE' ? 'YEE' : 'PEPE';
@@ -233,6 +246,7 @@ function playOnline(online: Online, you: PlayerIndex, names: [string, string], d
   // PEPE and the second YEE (seats are a coin flip).
   const sides: [Team, Team] = [teamEmote(dggTeams[0]) ?? 'PEPE', teamEmote(dggTeams[1]) ?? 'YEE'];
   const renderer = new Renderer($<HTMLCanvasElement>('field'), you, sides);
+  bindCamera(renderer);
   preload(EXTRA_EMOTES);
   const hud = new Hud($('hud'), you, (cmd) => online.send({ t: 'cmd', cmd }), toast);
   const draft = new DraftPanel($('draft'), you, (cmd) => online.send({ t: 'cmd', cmd }), names);

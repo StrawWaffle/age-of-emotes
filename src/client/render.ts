@@ -42,6 +42,9 @@ export class Renderer {
   private anims: Anim[] = [];
   /** Left edge of the view, in lane units from the viewer's own base. */
   camX = 0;
+  /** Follow the action: keep the clash of the two front lines in view. Manual panning turns it off. */
+  follow = true;
+  onFollowChange: ((on: boolean) => void) | null = null;
   private scale = 0.15;
   private w = 0;
   private h = 0;
@@ -89,9 +92,32 @@ export class Renderer {
   private viewUnits() { return this.w / this.scale; }
   private clampCam() { this.camX = Math.max(0, Math.min(LANE - this.viewUnits(), this.camX)); }
 
+  setFollow(on: boolean) {
+    if (this.follow === on) return;
+    this.follow = on;
+    this.onFollowChange?.(on);
+  }
+
+  /**
+   * Where the camera should be in follow mode: centred where the front lines meet,
+   * or on whichever side has units out, or on your own base when the field is empty.
+   */
+  private followTarget(state: GameState) {
+    let mine = -Infinity, theirs = Infinity;
+    for (const u of state.units) {
+      const x = this.vx(u.x);
+      if (u.owner === this.me) mine = Math.max(mine, x);
+      else theirs = Math.min(theirs, x);
+    }
+    const focus = mine > -Infinity && theirs < Infinity ? (mine + theirs) / 2
+      : mine > -Infinity ? mine : theirs < Infinity ? theirs : 0;
+    return focus - this.viewUnits() / 2;
+  }
+
   private onDown = (e: PointerEvent) => {
     const y = e.offsetY;
-    if (y < 18) { this.jumpTo(e.offsetX); return; }
+    if (y < 18) { this.setFollow(false); this.jumpTo(e.offsetX); return; }
+    this.setFollow(false);
     this.dragging = { x: e.clientX, cam: this.camX };
     this.canvas.style.cursor = 'grabbing';
   };
@@ -103,13 +129,16 @@ export class Renderer {
   private onUp = () => { this.dragging = null; this.canvas.style.cursor = 'grab'; };
   private onWheel = (e: WheelEvent) => {
     e.preventDefault();
+    this.setFollow(false);
     this.camX += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) / this.scale;
     this.clampCam();
   };
   private onKey = (e: KeyboardEvent) => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'a' || e.key === 'd') this.keys.add(e.key);
-    if (e.key === 'Home') this.camX = 0;
-    if (e.key === 'End') this.camX = LANE;
+    if (e.target instanceof HTMLInputElement) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'a' || e.key === 'd') { this.keys.add(e.key); this.setFollow(false); }
+    if (e.key === 'Home') { this.setFollow(false); this.camX = 0; }
+    if (e.key === 'End') { this.setFollow(false); this.camX = LANE; }
+    if (e.key === 'f') this.setFollow(!this.follow);
   };
   private onKeyUp = (e: KeyboardEvent) => { this.keys.delete(e.key); };
   private jumpTo(px: number) {
@@ -188,6 +217,12 @@ export class Renderer {
     const pan = 1800 * dt / 1000;
     if (this.keys.has('ArrowLeft') || this.keys.has('a')) { this.camX -= pan; this.clampCam(); }
     if (this.keys.has('ArrowRight') || this.keys.has('d')) { this.camX += pan; this.clampCam(); }
+    if (this.follow && !this.dragging) {
+      // Glide rather than jump, so a death at the front doesn't jerk the view.
+      const k = 1 - Math.exp(-dt / 450);
+      this.camX += (this.followTarget(state) - this.camX) * k;
+      this.clampCam();
+    }
 
     const c = this.ctx;
     const g = this.groundY();

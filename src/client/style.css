@@ -324,3 +324,4 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .facing-btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .facing-btns button { padding: 4px 8px; }
 .facing-head input[type="checkbox"] { width: 16px; height: 16px; padding: 0; margin: 0 6px 0 0; vertical-align: middle; }
+#camera { width: 108px; white-space: nowrap; }
