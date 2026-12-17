@@ -17,7 +17,7 @@ export const VOD_LIVES = 5;
 export const VOD_WINS = 10;
 export const VOD_SLOTS = 6;
 export const BUY_COST = 3;
-export const ITEM_COST = 3;
+export const ITEM_COST = 2;
 export const ROLL_COST = 1;
 /** Copies of one emote merge up to this many: 1-2 is level 1, 3-5 level 2, 6 level 3. */
 export const MAX_COPIES = 6;
@@ -27,7 +27,7 @@ export const ERA_ROUND = [1, 3, 5, 7];
  * The rules version. Bump it with every balance patch: saved lines only meet lines
  * from the same rules, and online runs started on older rules are left behind.
  */
-export const VOD_RULES = 3;
+export const VOD_RULES = 4;
 /** No attack or health goes over this. */
 export const STAT_CAP = 50;
 /** A battle still going after this many turns goes to the side with more health left. */
@@ -260,7 +260,7 @@ function addCopies(run: VodRun, at: number, n: number) {
 function cheer(run: VodRun, at: number) {
   const fish = run.team[at]!;
   const others = run.team.map((f, i) => (f && i !== at ? i : -1)).filter((i) => i >= 0);
-  const g = levelOf(fish.copies) === 3 ? 2 : 1;
+  const g = levelOf(fish.copies);
   for (let k = 0; k < 2 && others.length; k++) {
     const i = others.splice(Math.floor(next(run) * others.length), 1)[0]!;
     run.team[i]!.atk += g;
@@ -402,6 +402,8 @@ class Battle {
   nextId = 1;
   turn = 0;
   duos: [string[], string[]] = [[], []];
+  /** Which side acts first wherever both act at once, drawn by lot for each battle, so neither seat has an edge. */
+  seats: [0 | 1, 0 | 1] = [0, 1];
 
   /** `record` false skips the frames, for simulations that only need the outcome. */
   constructor(a: Team, b: Team, seed: number, readonly record = true) {
@@ -507,13 +509,14 @@ class Battle {
 
   startOfBattle() {
     this.frame('The lines face off.');
-    this.classes();
-    // Items that set things up, then abilities, front to back; at the same place the
-    // side that goes first is drawn by lot for each battle.
+    // Wherever both sides act at once, the side that goes first is drawn by lot for each battle.
     const first = next(this.rng) < 0.5 ? 0 : 1;
+    this.seats = [first, 1 - first] as [0 | 1, 0 | 1];
+    this.classes();
+    // Items that set things up, then abilities, front to back.
     const order = (): Fighter[] => {
       const out: Fighter[] = [];
-      for (let i = 0; i < VOD_SLOTS; i++) for (const s of [first, 1 - first] as (0 | 1)[]) { const f = this.lines[s][i]; if (f) out.push(f); }
+      for (let i = 0; i < VOD_SLOTS; i++) for (const s of this.seats) { const f = this.lines[s][i]; if (f) out.push(f); }
       return out;
     };
     for (const f of order()) {
@@ -537,7 +540,7 @@ class Battle {
   }
 
   classes() {
-    for (const side of [0, 1] as const) {
+    for (const side of this.seats) {
       const mine = this.lines[side];
       const them = this.lines[side === 0 ? 1 : 0];
       const notes: string[] = [];
@@ -545,8 +548,8 @@ class Battle {
       const pepe = mine.filter((f) => f.team === 'pepe');
       if (yee.length >= 4) { const extra = them.filter((f) => f.team === 'pepe').length; for (const f of yee) this.buff(f, 2 + extra, 2); notes.push('Yee'); }
       else if (yee.length >= 2) { for (const f of yee) this.buff(f, 1, 1); notes.push('Yee'); }
-      if (pepe.length >= 6) { for (const f of pepe) this.buff(f, 2, 3); notes.push('Pepe'); }
-      else if (pepe.length >= 4) { for (const f of pepe) this.buff(f, 1, 2); notes.push('Pepe'); }
+      if (pepe.length >= 6) { for (const f of pepe) this.buff(f, 3, 5); notes.push('Pepe'); }
+      else if (pepe.length >= 4) { for (const f of pepe) this.buff(f, 2, 3); notes.push('Pepe'); }
       else if (pepe.length >= 2) { for (const f of pepe) this.buff(f, 0, 1); notes.push('Pepe'); }
       const pride = mine.filter((f) => f.look === 'pride');
       if (pride.length >= 4) { for (const f of pride) this.buff(f, 3, 3); notes.push('Pride'); }
@@ -602,9 +605,9 @@ class Battle {
         case 'Susge': this.setStatus(this.most(foes(), 'hp'), 'sus', L); note = `${f.emote} finds the biggest enemy sus.`; break;
         case 'SCHIZO': for (let i = 0; i < L; i++) { const t = foes(); if (t.length) this.damage(pickOf(this.rng, t), Math.floor(f.atk / 3), f); } note = `${f.emote} lashes out.`; break;
         case 'SNIFFA': { const n = this.friends(f).filter((x) => x.look === 'halloween').length; if (n) { this.buff(f, n * (L + 1), n * L); note = `${f.emote} sniffs out ${n} Halloween friend${n > 1 ? 's' : ''}.`; } break; }
-        case 'BLICKY': this.damage(foes().at(-1), [5, 8, 11][L - 1]!, f); note = `${f.emote} hits the last enemy.`; break;
+        case 'BLICKY': this.damage(foes().at(-1), [8, 12, 16][L - 1]!, f); note = `${f.emote} hits the last enemy.`; break;
         case 'Skip': { const t = foes()[0]; if (t) { t.skips += L; note = `${f.emote}: the enemy front skips ${L === 1 ? 'its first attack' : `${L} attacks`}.`; } break; }
-        case 'GLIZZY': for (const x of this.friends(f)) this.buff(x, L === 3 ? 2 : 1, L === 3 ? 2 : 1); note = `${f.emote} shares snacks.`; break;
+        case 'GLIZZY': for (const x of this.friends(f)) this.buff(x, L + 1, L + 1); note = `${f.emote} shares snacks.`; break;
         case 'peepoHug': this.buff(this.ahead(f), 0, 2 * L); this.buff(this.behind(f), 0, 2 * L); note = `${f.emote} hugs its neighbours.`; break;
         default: return false;
       }
@@ -621,7 +624,7 @@ class Battle {
         this.onHurt(f, source);
         continue;
       }
-      const dead = ([0, 1] as const).flatMap((s) => this.lines[s].filter((f) => !f.gone && f.hp <= 0));
+      const dead = this.seats.flatMap((s) => this.lines[s].filter((f) => !f.gone && f.hp <= 0));
       if (!dead.length) break;
       for (const f of dead) this.onFaint(f);
       this.frame(`${dead.map((f) => f.emote).join(', ')} fainted.`);
@@ -714,29 +717,29 @@ class Battle {
       return true;
     });
     // Friend ahead attacks.
-    ([0, 1] as const).forEach((s) => {
+    this.seats.forEach((s) => {
       const n = this.lines[s][1];
       if (attacks[s] && n && this.has(n, 'NODDERS')) this.fire(n, (lv) => { this.buff(n, lv, lv); });
     });
     const [a, b] = fronts;
     const dmg = [attacks[0] ? a.atk : 0, attacks[1] ? b.atk : 0];
-    if (dmg[0]) this.damage(b, dmg[0], a);
-    if (dmg[1]) this.damage(a, dmg[1], b);
+    const pairs = this.seats.map((s) => (s === 0 ? [a, b, dmg[0]] : [b, a, dmg[1]])) as [Fighter, Fighter, number][];
+    for (const [f, t, hit] of pairs) if (hit) this.damage(t, hit, f);
     // On-hit effects.
-    for (const [f, t, hit] of [[a, b, dmg[0]], [b, a, dmg[1]]] as [Fighter, Fighter, number][]) {
+    for (const [f, t, hit] of pairs) {
       if (!hit) continue;
       if (this.hasDead(f, 'PepoPunch')) this.damage(this.lines[t.side].filter((x) => x !== t && this.alive(x))[0], f.level, f);
       if (this.hasDead(f, 'ChokeDank')) t.atk = Math.max(0, t.atk - (f.level + 2) * (t.team === 'yee' ? 2 : 1) * (f.grip ? 2 : 1));
     }
     // Ranged emotes behind the front chip the enemy front.
-    for (const s of [0, 1] as const) {
+    for (const s of this.seats) {
       for (const f of this.lines[s].slice(1)) if (f.role === 'ranged' && this.alive(f)) this.damage(this.foes(f)[0], f.level, f);
     }
     this.frame('', null, true);
     this.settle();
     // End of turn.
     let any = false;
-    for (const s of [0, 1] as const) {
+    for (const s of this.seats) {
       for (const f of this.lines[s]) {
         if (f.status === 'cooked' && this.alive(f)) { this.damage(f, f.statusN, null); any = true; }
         if (f.item === 'TeaTime' && this.alive(f) && f.hp < f.maxHp) { f.hp = Math.min(f.maxHp, f.hp + 3 * GIGA(f)); any = true; }
@@ -830,9 +833,14 @@ export function cpuProfile(seed: number): VodProfile {
  * A line a CPU shopper would have after `round` shops, for when no saved line of
  * someone else fits. Same seed, same line.
  */
+/** Rounds whose CPU opponents shop with one emote's gold less. */
+export const CPU_EASY_ROUNDS = 3;
+
 export function cpuTeam(seed: number, round: number): { team: Team; name: string; profile: VodProfile } {
   const run = newRun(seed);
   for (let r = 1; r <= round; r++) {
+    // The first rounds' CPUs are easier: one emote fewer in the round you meet them.
+    if (r === round && round <= CPU_EASY_ROUNDS) run.gold -= BUY_COST;
     cpuShop(run);
     if (r < round) { endTurn(run); run.round += 1; run.gold = VOD_GOLD; run.sold = false; restock(run); }
   }

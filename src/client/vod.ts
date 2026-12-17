@@ -84,7 +84,7 @@ const KEYWORDS: [RegExp, string, string][] = [
 /** The classes, as the battle applies them (src/sim/vod.ts, classes() and endTurn()). */
 const CLASSES: { name: string; tiers: number[]; count: (t: Team) => number; text: string; short: string[] }[] = [
   { name: 'Yee', tiers: [2, 4], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'yee').length, text: '2: Yee emotes +1/+1 at the start of battle. 4: +2/+2, and +1 attack for each enemy Pepe.', short: ['+1/+1', '+2/+2'] },
-  { name: 'Pepe', tiers: [2, 4, 6], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'pepe').length, text: '2: Pepe emotes +1 health at the start of battle. 4: +1/+2. 6: +2/+3.', short: ['+0/+1', '+1/+2', '+2/+3'] },
+  { name: 'Pepe', tiers: [2, 4, 6], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'pepe').length, text: '2: Pepe emotes +1 health at the start of battle. 4: +2/+3. 6: +3/+5.', short: ['+0/+1', '+2/+3', '+3/+5'] },
   { name: 'Christmas', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'christmas').length, text: '2: at the end of the shop turn a random Christmas emote gets +1 health for good. 4: every one does.', short: ['one +1 health', 'all +1 health'] },
   { name: 'Halloween', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'halloween').length, text: '2: when a Halloween emote faints, 1 damage to the enemy front. 4: 2 damage.', short: ['faint: 1 dmg', 'faint: 2 dmg'] },
   { name: 'Pride', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'pride').length, text: '2: Pride emotes +2 attack at the start of battle. 4: +3/+3.', short: ['+2/+0', '+3/+3'] },
@@ -235,7 +235,7 @@ export class VodScreen {
     const shop = h('div', { className: 'vod-shop' });
     const board = h('div', { className: 'vod-board' },
       h('div', { className: 'vod-linewrap' }, classes, line),
-      h('div', { className: 'vod-shopwrap' }, tipped(h('button', { type: 'button', className: 'label' }, `Shop \u00b7 ${BUY_COST} gold each`), TIPS.shop), shop));
+      h('div', { className: 'vod-shopwrap' }, tipped(h('button', { type: 'button', className: 'label' }, `Shop \u00b7 emotes ${BUY_COST} gold, items ${ITEM_COST}`), TIPS.shop), shop));
     const canvas = h('canvas', { className: 'vod-field' });
     canvas.setAttribute('aria-label', 'The battle. Tap to pause or go on.');
     // Tap the field to hold the battle, again to go on.
@@ -1058,7 +1058,7 @@ export class VodScreen {
     f.classList.toggle('on', sameSrc(this.pick, src));
     f.classList.toggle('lifted', sameSrc(this.dragging, src));
     const picH = Math.round(Math.min(48, this.col * 0.44));
-    f.append(h('span', { className: 'pic' }, fitIcon(id, null, picH, this.col - 10)), h('span', { className: 'tag' }, 'Item'), h('span', { className: 'name' }, id));
+    f.append(h('span', { className: 'pic' }, fitIcon(id, null, picH, this.col - 10)), h('span', { className: 'tag' }, `${ITEM_COST} gold`), h('span', { className: 'name' }, id));
     this.bindPress(f, src);
     f.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); this.tap(src, null); } });
     return f;
@@ -1886,7 +1886,7 @@ const TIPS = {
   round: `Each round you shop, then your line fights someone else's line from the same round. New eras open in the shop on rounds ${ERA_ROUND.join(', ')}.`,
   lives: `Lose a battle and you lose a life. At 0 the run ends. A draw costs nothing.`,
   wins: `Win ${VOD_WINS} battles and the run is a highlight.`,
-  gold: `You get ${VOD_GOLD} gold every round, and what you don't spend is gone. An emote or item costs ${BUY_COST}, a roll ${ROLL_COST}. Selling an emote gives back 1 gold per level.`,
+  gold: `You get ${VOD_GOLD} gold every round, and what you don't spend is gone. An emote costs ${BUY_COST}, an item ${ITEM_COST}, a roll ${ROLL_COST}. Selling an emote gives back 1 gold per level.`,
   front: 'The emote on the right fights first, against the enemy front. When it falls, the next one steps up. Drag emotes to change the order.',
   shop: `Emotes and an item for sale this round. Drag one onto your line to buy it, or onto the same emote to merge. Freeze one to keep it for next round.`,
   help: `Buy emotes from the shop (${BUY_COST} gold), put them in your line, then End turn to fight. Three copies of an emote make level 2, six make level 3. The die in a card's corner is its era, 1 to ${AGES.length} (${AGES.map((a) => a.name).join(', ')}): later eras open in later rounds and hit harder. Classes: two or more Yee, Pepe, Christmas, Halloween or Pride emotes in your line switch on a bonus; the taped stripe on a card is its holiday look. Tap or hover anything to see what it does.`,

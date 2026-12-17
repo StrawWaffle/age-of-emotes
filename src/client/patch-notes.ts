@@ -5,6 +5,17 @@
  */
 export const PATCHES: { rules: number; date: string; notes: string[] }[] = [
   {
+    rules: 4,
+    date: '17 December 2026',
+    notes: [
+      'Fairer battles: when both lines act at once, who goes first is now drawn for each battle. Before, your line always went first, which won it about 5 battles in 100 more than it should have.',
+      'Stronger: Pepe classes (4 Pepes +2/+3, 6 Pepes +3/+5). BLICKY hits for 8/12/16. GLIZZY gives every friend +2/+2 (L2 +3/+3, L3 +4/+4). FISHIES grows with its level (L2 +2/+3, L3 +3/+4).',
+      'Items: they cost 2 gold now.',
+      'The CPU lines of rounds 1 to 3 have one emote less, so a new run starts a bit gentler.',
+      'Runs started before this patch have ended.',
+    ],
+  },
+  {
     rules: 3,
     date: '17 December 2026',
     notes: [

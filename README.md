@@ -96,7 +96,9 @@ one end of shop turn on both lines, so emotes that grow in the shop (Abathur, YA
 LETHIMCOOK, FISHIES) aren't measured as if they never had a turn. **The CPU plays the best
 bot** (`botShop` and `arrangeBy` in `src/sim/vod.ts` with `src/sim/cpu-genome.json`);
 `npm run lab -- --save-cpu` writes a new one. Changing it changes CPU lines, so it goes
-with a rules bump. Rules 3 was tuned this way, four rounds of changes (17 Dec). Two seeds agree
+with a rules bump. Rules 3 was tuned this way, four rounds of changes (17 Dec), and rules 4
+from the strategy bots (seat order by lot, Pepe tiers, items 2 gold, BLICKY, GLIZZY, FISHIES,
+easier CPUs in rounds 1–3; `CPU_EASY_ROUNDS`). Two seeds agree
 closely on emote worth (correlation 0.93 on 17 Dec); which emotes the bots pick varies
 more from seed to seed. `runBattle(a, b, seed, false)` skips the frames for this.
 

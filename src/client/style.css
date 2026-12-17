@@ -879,3 +879,6 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .paper-dialog .notes .mark { display: inline-block; width: 16px; font-size: 13px; }
 .paper-dialog .notes .stronger .mark { color: var(--me-ink); }
 .paper-dialog .notes .weaker .mark { color: var(--them-ink); }
+.vod .fig .tag { white-space: nowrap; }
+/* The merge tag takes the tape's place on a holiday card. */
+.fig.pair .tape { display: none; }

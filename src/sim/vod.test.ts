@@ -169,3 +169,21 @@ describe('VOD duos', () => {
     expect(atkAfterFirstClash(team(choke(), unit('GRUG'), unit('GIGACHAD')))).toBe(start - 3);
   });
 });
+
+describe('VOD seats', () => {
+  it('gives neither side an edge: the same lines and seed, fought from both seats', () => {
+    let edge = 0;
+    let n = 0;
+    for (let r = 2; r <= 10; r += 2) for (let i = 0; i < 300; i++) {
+      const a = cpuTeam(i * 7 + r * 100003, r).team;
+      const b = cpuTeam(i * 13 + 99991 + r * 7, r).team;
+      for (const w of [runBattle(a, b, i * 31 + 5, false).winner, runBattle(b, a, i * 31 + 5, false).winner]) {
+        n += 1;
+        if (w === 0) edge += 1;
+        if (w === 1) edge -= 1;
+      }
+    }
+    // Side 0 used to win about 5 points more; two standard errors here are about 2.6 points.
+    expect(Math.abs(edge / n)).toBeLessThan(0.026);
+  });
+});

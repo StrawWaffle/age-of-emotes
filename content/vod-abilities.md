@@ -45,7 +45,7 @@ to what the emote means in destiny.gg chat (wiki/culture.md, emotes.md, people.m
 - Merging 3 copies makes level 2 and 6 make level 3, as now; each copy adds +1/+1 and
   the ability grows by level. Reaching a new level offers a pick of 2 emotes from the
   next era (Super Auto Pets does this; ours adds one now).
-- The shop stays (10 gold, buy 3, roll 1, freeze, sell for the level).
+- The shop stays (10 gold, emotes 3, items 2 since rules 4, roll 1, freeze, sell for the level).
 - One battle plays at about half a second per turn and can be skipped.
 
 ### Rules taken from Super Auto Pets
@@ -87,7 +87,7 @@ start of each battle.
 | Class | 2 in line | 4 in line | 6 in line |
 |---|---|---|---|
 | **Yee** (rare) | Yee emotes +1/+1 | Yee emotes +2/+2, and +1 more per Pepe on the other side | |
-| **Pepe** (common) | Pepe emotes +1 health | Pepe emotes +1/+2 | Pepe emotes +2/+3 |
+| **Pepe** (common) | Pepe emotes +1 health | Pepe emotes +2/+3 | Pepe emotes +3/+5 |
 | **Christmas** | End of shop turn: a random Christmas emote +1 health for good | every Christmas emote | |
 | **Halloween** | When a Halloween emote faints, 1 damage to the enemy front | 2 damage | |
 | **Pride** (rare) | Start of battle: Pride emotes +2 attack | Pride emotes +3/+3 | |
@@ -152,7 +152,7 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 | GAGAGA | melee | | Friend faints: +2/+3/+4 attack, at most 4 times. | guh, smolguh |
 | monkaGun | ranged | Pepe | Start of battle: 2/4/6 damage to the enemy with the least health. Hurt: runs to the back, once. | Klappa first |
 | CINEMA | ranged | | A friend knocks out: every friend +1 attack (L3 +1/+1), at most 3 times. | OMEGALUL, SMASHit |
-| FISHIES | ranged | | Buy, or any friend levels up: two random friends +1/+2 for good (L3 +2/+3). | merging |
+| FISHIES | ranged | | Buy, or any friend levels up: two random friends +1/+2 for good (L2 +2/+3, L3 +3/+4). | merging |
 | LETHIMCOOK | tank | | End of shop turn: +2/+1 for good (L2 +3/+2, L3 +4/+3), only if you sold nothing that turn. | patience |
 | CORNPOP | tank | | Start of battle: pulls the enemy with the most attack to their front and hits it for 2/4/6. "Corn Pop was a bad dude." | snipers, OBJECTION |
 | temmieDank | tank | | Faint: the friend behind gets a third of its attack and health (L3 two thirds). | big buffs |
@@ -171,8 +171,8 @@ Ability numbers read L1/L2/L3. The last column says what it works with.
 | SCHIZO | melee | | Start of battle: hits 1/2/3 random enemies for a third of its attack. | buffs before battle |
 | SNIFFA | melee | | Start of battle: +2/+1 for each Halloween friend (L2 +3/+2, L3 +4/+3). | Halloween lines |
 | omgBruh | melee | | Hurt: the friend behind +2/+1 (L2 +3/+1, L3 +4/+1). | REE |
-| BLICKY | ranged | | Start of battle: 5/8/11 damage to the last enemy. | answers back lines |
-| GLIZZY | ranged | | Start of battle: every friend +1/+1 (L3 +2/+2). Sell: every friend +1 health for good (L2 +1/+1, L3 +2/+2). A snack for the team. | rolling |
+| BLICKY | ranged | | Start of battle: 8/12/16 damage to the last enemy. | answers back lines |
+| GLIZZY | ranged | | Start of battle: every friend +2/+2 (L2 +3/+3, L3 +4/+4). Sell: every friend +1 health for good (L2 +1/+1, L3 +2/+2). A snack for the team. | rolling |
 | Skip | ranged | | Start of battle: the enemy front skips its first 1/2/3 attacks. | ranged lines |
 | JARVIS | tank | | End of shop turn: copies the ability of the friend ahead for the next battle, at its own level. Imported from 7TV, like PRSEK's first emotes. | anything strong ahead |
 | Cooked | tank | | Faint: the front 2/4/6 enemies get Cooked. | long fights |
@@ -205,6 +205,17 @@ holding Chatting repeats its knockout hit.
 best bot): 27 emotes and 4 items changed until the lab's spread of emote worth went from
 about 5.7 points to about 3.2, every emote within ±10 (`content/balance/lab-rules-3.md`).
 The tables above have the new numbers; the patch notes list them.
+
+**Rules 4** (17 Dec, owner: "any reason not to do all of them?" to the lab's five
+suggestions): the side that acts first when both act at once (the clash, hurt and faint
+triggers, ranged chip, end of turn, class bonuses) is drawn by lot each battle, as start
+of battle already was; side 0 had won 4.8 points more with the same lines and seed, now
+0.3. Pepe 4: +2/+3, Pepe 6: +3/+5. Items cost 2. BLICKY 8/12/16; GLIZZY every friend
++2/+2 to +4/+4; FISHIES scales with level. CPUs in rounds 1–3 shop with one emote's gold
+less (a CPU-level player wins 64–69% of those rounds, was 44–55%). Lab
+(`content/balance/lab-rules-4.md`): plan wins from 5.1 (holiday) to 3.9 (economy), was
+5.6 to 3.5; five of eight plans viable. Still out: Susge strong (+8.5); FISHIES −9 but
+its buy trigger isn't in the swap test; Holiday beats every other plan head to head.
 
 **Duos** (rules 2, 17 Dec; owner: "do 5"): emotes that combine in destiny.gg's CSS get a
 bonus standing side by side, either order. PARDNER and YEEHAW: both +2/+2. GIGACHAD and
