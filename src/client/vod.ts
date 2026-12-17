@@ -18,7 +18,7 @@ import type { Holiday } from '../sim/schema';
 import { emoteIcon } from './hud';
 import { frameX, preload, sprite } from './sprites';
 import { mirrorFor } from './facing';
-import { TREMBLE, tremble } from './visuals';
+import { TREMBLE, tremble, WALK_FRAMES } from './visuals';
 import { audio, ERA_TRACKS } from './audio';
 
 const SAVE_KEY = 'aoe-vod-run-v2';
@@ -431,8 +431,9 @@ export class VodScreen {
       let x = from + (p.x - from) * t;
       if (f.clash && p.i === 0) x += (p.side === 0 ? 1 : -1) * Math.sin(t * Math.PI) * 22;
       const acting = f.actor === p.v.id;
+      const walking = t < 1 && Math.abs(p.x - from) > 1;
       const hit = f.hits.find((hh) => hh.id === p.v.id);
-      this.drawFighter(c, p.v, x, ground - (acting ? Math.sin(t * Math.PI) * 10 : 0), unitH, p.side, now, 1, !!hit && hit.dmg > 0 && t < 0.5, acting);
+      this.drawFighter(c, p.v, x, ground - (acting ? Math.sin(t * Math.PI) * 10 : 0), unitH, p.side, now, 1, !!hit && hit.dmg > 0 && t < 0.5, acting, walking);
       if (hit) {
         c.globalAlpha = 1 - t * 0.6;
         c.fillStyle = hit.dmg > 0 ? '#ffffff' : '#9ad1ff';
@@ -456,7 +457,7 @@ export class VodScreen {
     c.fillText(b.name, w - 14, hgt - 12);
   }
 
-  private drawFighter(c: CanvasRenderingContext2D, v: FighterView, x: number, ground: number, unitH: number, side: 0 | 1, now: number, alpha: number, flash: boolean, acting = false) {
+  private drawFighter(c: CanvasRenderingContext2D, v: FighterView, x: number, ground: number, unitH: number, side: 0 | 1, now: number, alpha: number, flash: boolean, acting = false, walking = false) {
     const s = sprite(v.emote, v.look);
     let hh = v.role === 'heavy' ? unitH * 1.2 : unitH;
     if (s?.ready && s.frameW / s.h > 1.6) hh = hh * 1.6 * s.h / s.frameW;
@@ -470,7 +471,11 @@ export class VodScreen {
       if (j.rot) c.rotate(j.rot);
       // Yours face right (toward the enemy), theirs left.
       if (mirrorFor(v.emote, side === 1, s)) c.scale(-1, 1);
-      const fx = acting ? frameX(s, now, v.id) : (s.still ?? 0) * s.frameW;
+      // Attacks play the whole strip; strips that also hold a walk loop it while sliding forward.
+      const walk = WALK_FRAMES[v.emote];
+      const fx = acting ? frameX(s, now, v.id)
+        : walking && walk ? (walk[0] + (Math.floor(now / 100 + v.id) % (walk[1] - walk[0]))) * s.frameW
+        : (s.still ?? 0) * s.frameW;
       c.drawImage(s.img, fx, 0, s.frameW, s.h, -ww / 2, -hh, ww, hh);
       if (flash) {
         c.globalCompositeOperation = 'lighter';
