@@ -309,13 +309,13 @@
    "frames": 9
   },
   "3": {
-   "file": "66eb8a8b77761.png",
-   "w": 5310,
+   "file": "66eb8a8b77761-1770-59x60.png",
+   "w": 3540,
    "h": 32,
    "frameW": 59,
-   "frames": 90,
+   "frames": 60,
    "ms": 30,
-   "still": 52
+   "still": 22
   },
   "4": {
    "file": "665ad0fc694bf.png",
@@ -467,7 +467,7 @@
  },
  "MMMM": {
   "1": {
-   "file": "69712a13c9aed.png",
+   "file": "69712a13c9aed-0-28x1.png",
    "w": 28,
    "h": 28,
    "frameW": 28,
@@ -689,7 +689,7 @@
    "frames": 1
   },
   "2": {
-   "file": "5fcd75ebb1e39.png",
+   "file": "5fcd75ebb1e39-0-54x38.png",
    "w": 2052,
    "h": 32,
    "frameW": 54,
@@ -989,7 +989,7 @@
    "frames": 1
   },
   "2": {
-   "file": "5fceaf53e3d55.png",
+   "file": "5fceaf53e3d55-54-46x38.png",
    "w": 1748,
    "h": 32,
    "frameW": 46,
@@ -1055,7 +1055,7 @@
  },
  "Cabge": {
   "1": {
-   "file": "68b45a3ec6fe2.png",
+   "file": "68b45a3ec6fe2-0-42x1.png",
    "w": 42,
    "h": 30,
    "frameW": 42,
@@ -1533,28 +1533,28 @@
  },
  "glorp": {
   "1": {
-   "file": "691a4c80becd1.png",
+   "file": "691a4c80becd1-0-28x1.png",
    "w": 28,
    "h": 28,
    "frameW": 28,
    "frames": 1
   },
   "2": {
-   "file": "690591a912e39.png",
+   "file": "690591a912e39-0-28x1.png",
    "w": 28,
    "h": 28,
    "frameW": 28,
    "frames": 1
   },
   "3": {
-   "file": "68d2d0b4a7986.png",
+   "file": "68d2d0b4a7986-0-28x1.png",
    "w": 28,
    "h": 28,
    "frameW": 28,
    "frames": 1
   },
   "4": {
-   "file": "6a1d09c42c49f.png",
+   "file": "6a1d09c42c49f-110-28x1.png",
    "w": 28,
    "h": 28,
    "frameW": 28,

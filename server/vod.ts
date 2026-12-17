@@ -18,7 +18,7 @@ import { cachedDggProfile, DGG_NAME, profileUrl } from './dgg-profile';
 
 const TurnSchema = z.object({ round: z.number().int().min(1).max(200), actions: z.array(VodActionSchema).max(300) });
 
-type RunRow = { id: string; user_id: string; rules: number; run: string; faced: string };
+type RunRow = { id: string; user_id: string; rules: number; run: string; faced: string; last_turn: string | null };
 
 export function vodRoutes(db: Db) {
   const app = new Hono();
@@ -57,11 +57,15 @@ export function vodRoutes(db: Db) {
   app.post('/runs/:id/turn', async (c) => {
     const user = me(c);
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
-    const row = db.prepare(`SELECT id, user_id, rules, run, faced FROM vod_runs WHERE id = ?`).get(c.req.param('id')) as RunRow | undefined;
+    const row = db.prepare(`SELECT id, user_id, rules, run, faced, last_turn FROM vod_runs WHERE id = ?`).get(c.req.param('id')) as RunRow | undefined;
     if (!row || row.user_id !== user.id) return c.json({ error: 'No such run.' }, 404);
     const body = TurnSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'That turn makes no sense.' }, 400);
     const run = VodRunSchema.parse(JSON.parse(row.run));
+    // The same turn sent again (its reply was lost on the way, or End turn was pressed
+    // twice): the battle was already fought, so it gets the same reply.
+    const last = row.last_turn ? (JSON.parse(row.last_turn) as { round: number; actions: string; reply: unknown }) : null;
+    if (last && last.round === body.data.round && last.actions === JSON.stringify(body.data.actions)) return c.json(last.reply);
     const stale = (error: string) => c.json({ error, run }, 409);
     if (run.over) return stale('This run is over.');
     if (body.data.round !== run.round) return stale('That turn was already played.');
@@ -92,8 +96,10 @@ export function vodRoutes(db: Db) {
       .run(row.id, user.id, row.rules, record.round, record.wins, record.lives, JSON.stringify(run.team), now);
     db.prepare(`INSERT INTO vod_battles (run_id, line_id, against_line, outcome, created_at) VALUES (?, ?, ?, ?, ?)`)
       .run(row.id, Number(line.lastInsertRowid), foe?.id ?? null, result.outcome, now);
-    db.prepare(`UPDATE vod_runs SET run = ?, faced = ?, updated_at = ? WHERE id = ?`).run(JSON.stringify(run), JSON.stringify(faced), now, row.id);
-    return c.json({ run, them, profile, result, winner: battle.winner });
+    const reply = { run, them, profile, result, winner: battle.winner };
+    const lastTurn = JSON.stringify({ round: body.data.round, actions: JSON.stringify(body.data.actions), reply });
+    db.prepare(`UPDATE vod_runs SET run = ?, faced = ?, last_turn = ?, updated_at = ? WHERE id = ?`).run(JSON.stringify(run), JSON.stringify(faced), lastTurn, now, row.id);
+    return c.json(reply);
   });
 
   return app;

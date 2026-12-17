@@ -13,18 +13,27 @@ export class VodApiError extends Error {
   constructor(message: string, readonly stale: VodRun | null = null) { super(message); }
 }
 
+/** How long to wait for the server. While it restarts for an update, a request can hang until Cloudflare gives up (about 100 s). */
+const TIMEOUT_MS = 15_000;
+
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let r: Response;
+  let data: (T & { error?: string; run?: unknown }) | null;
   try {
     r = await fetch(`${API}/api/vod${path}`, {
       method: body === undefined ? 'GET' : 'POST', credentials: 'include',
       headers: body === undefined ? {} : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch {
-    throw new VodApiError("Couldn't reach the server. Check the connection and try again.");
+    data = (await r.json().catch(() => null)) as typeof data;
+  } catch (e) {
+    throw new VodApiError(e instanceof DOMException && e.name === 'TimeoutError'
+      ? 'The server is taking too long (it may be updating). Try again in a moment.'
+      : "Couldn't reach the server. Check the connection and try again.");
   }
-  const data = (await r.json().catch(() => null)) as (T & { error?: string; run?: unknown }) | null;
+  // Cloudflare's own error pages while the server is down aren't JSON.
+  if (!r.ok && !data) throw new VodApiError(`The server isn't answering right now (${r.status}). Try again in a moment.`);
   if (r.ok) return data as T;
   const stale = r.status === 409 ? VodRunSchema.safeParse(data?.run) : null;
   throw new VodApiError(data?.error ?? `The server said no (${r.status}).`, stale?.success ? stale.data : null);

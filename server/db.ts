@@ -48,6 +48,7 @@ export function openDb(dir: string) {
       rules INTEGER NOT NULL,
       run TEXT NOT NULL,            -- the VodRun as JSON, after the last battle
       faced TEXT NOT NULL,          -- JSON list of user ids already fought this run
+      last_turn TEXT,               -- JSON reply to the last turn, sent again if it's asked for again
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -86,6 +87,7 @@ export function openDb(dir: string) {
   const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
   if (!cols('users').includes('team')) db.exec('ALTER TABLE users ADD COLUMN team TEXT; ALTER TABLE users ADD COLUMN team_checked_at INTEGER;');
   if (!cols('matches').includes('winner_team')) db.exec('ALTER TABLE matches ADD COLUMN winner_team TEXT;');
+  if (!cols('vod_runs').includes('last_turn')) db.exec('ALTER TABLE vod_runs ADD COLUMN last_turn TEXT;');
   return db;
 }
 

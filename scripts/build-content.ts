@@ -99,7 +99,17 @@ function frameMs(name: string, at: string, imgW: number): number | undefined {
  * - a sheet of looks that never animates, of which one is shown (holiday glorp: the
  *   costume at its background position; Cabge).
  */
-type Window = { cell: number; x: number; w: number; frames: number; ms?: number };
+type Window = { cell: number; x: number; w: number; frames: number; ms?: number; still?: number };
+
+/**
+ * Pictures whose animation is a one-off transformation in chat rather than a loop, cut
+ * by hand to the part that loops well, standing still where chat ends up.
+ * Halloween GIGACHAD (90 frames of 59 px) turns from GIGACHAD into a dark masked hero who
+ * raises a hand, and stays on the last frame; the part from frame 30 is the masked one.
+ */
+const BY_HAND: Record<string, Window> = {
+  '66eb8a8b77761.png': { cell: 59, x: 30 * 59, w: 59, frames: 60, ms: 30, still: 59 },
+};
 const cssCache = new Map<string, string>();
 const cssText = (f: string) => cssCache.get(f) ?? (cssCache.set(f, readFileSync(join(hist, f), 'utf8')), cssCache.get(f)!);
 const noComments = (t: string) => t.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -164,9 +174,9 @@ for (const v of jsonVersions) {
     const img = e.image[0]!;
     const src = join(hist, 'img/emotes', img.name);
     if (!existsSync(src) || isOwn(img.name)) continue;
-    const win = windowOf(e.prefix, img.name, img.width);
+    const win = BY_HAND[img.name] ?? windowOf(e.prefix, img.name, img.width);
     if (win) {
-      (out[e.prefix] ??= {})[theme] = { file: img.name, w: win.w * win.frames, h: img.height, frameW: win.w, frames: win.frames, ...(win.ms && win.frames > 1 ? { ms: win.ms } : {}) };
+      (out[e.prefix] ??= {})[theme] = { file: img.name, w: win.w * win.frames, h: img.height, frameW: win.w, frames: win.frames, ...(win.ms && win.frames > 1 ? { ms: win.ms } : {}), ...(win.still ? { still: win.still } : {}) };
       cuts.set(img.name, win);
       continue;
     }
@@ -198,8 +208,11 @@ for (const themes of Object.values(out)) {
       Object.assign(s, { file: png, w: info.w, h: info.h, frameW: info.frameW, frames: info.frames, ...(info.frames > 1 && info.ms > 0 ? { ms: clampMs(info.ms) } : {}) });
     } else if (cuts.has(s.file)) {
       const c = cuts.get(s.file)!;
-      const r = spawnSync('python', [join(root, 'scripts/cut_strip.py'), join(hist, 'img/emotes', s.file), join(root, 'public/emotes', s.file), ...[c.cell, c.x, c.w, c.frames].map(String)], { encoding: 'utf8' });
+      // A cut gets its own name, so a cached copy of the whole picture (or an older cut) is never shown instead.
+      const cut = s.file.replace(/\.(\w+)$/, `-${c.x}-${c.w}x${c.frames}.png`);
+      const r = spawnSync('python', [join(root, 'scripts/cut_strip.py'), join(hist, 'img/emotes', s.file), join(root, 'public/emotes', cut), ...[c.cell, c.x, c.w, c.frames].map(String)], { encoding: 'utf8' });
       if (r.status !== 0) throw new Error(`cut_strip.py failed for ${s.file}: ${r.stderr}`);
+      s.file = cut;
     } else copyFileSync(join(hist, 'img/emotes', s.file), join(root, 'public/emotes', s.file));
   }
 }
@@ -207,7 +220,7 @@ for (const themes of Object.values(out)) {
 // The frame to show standing still (scripts/strip_still.py): some strips start blank.
 for (const themes of Object.values(out)) {
   for (const s of Object.values(themes)) {
-    if (s.frames <= 1) continue;
+    if (s.frames <= 1 || BY_HAND[s.file]?.still !== undefined) continue;
     const r = spawnSync('python', [join(root, 'scripts/strip_still.py'), join(root, 'public/emotes', s.file), String(s.frameW)], { encoding: 'utf8' });
     if (r.status !== 0) throw new Error(`strip_still.py failed for ${s.file}: ${r.stderr}`);
     const still = Number(r.stdout.trim());

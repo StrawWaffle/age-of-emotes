@@ -63,7 +63,7 @@ describe('VOD online', () => {
     expect(met.profile).toMatchObject({ cpu: false, name: 'alice', url: null });
   });
 
-  test('moves the rules refuse, replays and other players\' runs are turned away', async () => {
+  test('moves the rules refuse, other players\' runs and replayed rounds are turned away; a resent turn gets its battle again', async () => {
     const { as } = setup();
     const a = as('dev:alice', 'alice');
     const b = as('dev:bob', 'bob');
@@ -71,8 +71,14 @@ describe('VOD online', () => {
     const tooMuch: VodAction[] = [0, 1, 2, 3].map((slot) => ({ t: 'buy', offer: 0, slot }));
     expect((await a(`/runs/${ra.id}/turn`, { round: 1, actions: tooMuch })).status).toBe(409);
     expect((await b(`/runs/${ra.id}/turn`, { round: 1, actions: [] })).status).toBe(404);
-    expect((await a(`/runs/${ra.id}/turn`, { round: 1, actions: shopActions(ra.run) })).status).toBe(200);
-    expect((await a(`/runs/${ra.id}/turn`, { round: 1, actions: shopActions(ra.run) })).status).toBe(409);
+    const first = await a(`/runs/${ra.id}/turn`, { round: 1, actions: shopActions(ra.run) });
+    expect(first.status).toBe(200);
+    // The same turn again (its reply got lost): the same battle, not a second one.
+    const again = await a(`/runs/${ra.id}/turn`, { round: 1, actions: shopActions(ra.run) });
+    expect(again.status).toBe(200);
+    expect(await again.json()).toEqual(await first.json());
+    // A different turn for a round already played is refused.
+    expect((await a(`/runs/${ra.id}/turn`, { round: 1, actions: [] })).status).toBe(409);
     expect((await a(`/runs/${ra.id}/turn`, { round: 2, actions: [{ t: 'nope' }] })).status).toBe(400);
   });
 });
