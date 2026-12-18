@@ -34,9 +34,13 @@ export function randomPGenome(r: () => number): PGenome {
   };
 }
 
-/** A plan genome with a base genome's wants (the extra genes random). */
+/**
+ * A plan genome with a base genome's wants (the extra genes random). Emotes and items the
+ * base doesn't know yet (new in this rules version) get random wants, so they evolve too.
+ */
 export function fromGenome(g: Genome, r: () => number): PGenome {
-  return { ...randomPGenome(r), val: { ...g.val }, pos: { ...g.pos }, item: { ...g.item }, merge: g.merge, keep: g.keep, giga: g.giga, bar: g.bar };
+  const x = randomPGenome(r);
+  return { ...x, val: { ...x.val, ...g.val }, pos: { ...x.pos, ...g.pos }, item: { ...x.item, ...g.item }, merge: g.merge, keep: g.keep, giga: g.giga, bar: g.bar };
 }
 
 export function pmutate(g: PGenome, r: () => number, rate = 0.15, size = 0.6): PGenome {

@@ -191,6 +191,42 @@ describe('VOD duos', () => {
   });
 });
 
+describe('VOD rules 5 emotes', () => {
+  it('TRUMPED and MALARKEY side by side are a duo that JAQs the enemy front', () => {
+    const foe = team(unit('BOOMER', 6, { hp: 30 }));
+    const r = runBattle(team(unit('MALARKEY'), unit('TRUMPED')), foe, 1);
+    expect(r.duos[0]).toEqual(['TRUMPED and MALARKEY']);
+    expect(r.frames[1]!.lines[1][0]!.status).toBe('jaq');
+  });
+
+  it("TRUMPED won't concede: a knockout blow leaves it on 1 health, level times", () => {
+    const big = () => team(unit('GODSTINY', 1, { atk: 40, hp: 200 }));
+    const firstClash = (lv: number) => runBattle(team(unit('TRUMPED', lv)), big(), 2).frames.filter((x) => x.clash);
+    expect(firstClash(1)[0]!.lines[0][0]!.hp).toBe(1);
+    expect(firstClash(1)[1]!.lines[0][0]!.hp).toBe(0);
+    expect(firstClash(3)[1]!.lines[0][0]!.hp).toBe(1);
+  });
+
+  it('MALARKEY takes attack off whoever hits it', () => {
+    const foe = () => team(unit('GODSTINY', 1, { atk: 4, hp: 60 }));
+    const atk = (lv: number) => runBattle(team(unit('MALARKEY', lv, { hp: 60 })), foe(), 3).frames.filter((x) => x.clash)[1]!.lines[1][0]!.atk;
+    const start = baseStats('GODSTINY').atk + 4;
+    expect(atk(1)).toBe(start - 1);
+    expect(atk(3)).toBe(start - 2); // 3 copies is level 2
+  });
+
+  it('SOY grows per friend with an item, and holding Clap both work twice', () => {
+    const foe = team(unit('BOOMER', 6, { hp: 30 }));
+    const s = baseStats('SOY');
+    const soyAfterStart = (t: Team) => runBattle(t, foe, 1).frames.findLast((x) => x.turn === 0)!.lines[0].find((v) => v.emote === 'SOY')!;
+    expect(soyAfterStart(team(unit('SOY'), unit('GRUG', 1, { item: 'BLADE' }))).atk).toBe(s.atk + 1);
+    const withClap = soyAfterStart(team(unit('GRUG', 1, { item: 'BLADE' }), unit('SOY', 1, { item: 'Clap' })));
+    expect(withClap.atk).toBe(s.atk + 2);
+    const grug = runBattle(team(unit('GRUG'), unit('SOY', 1, { item: 'Clap' })), foe, 1).frames.findLast((x) => x.turn === 0)!.lines[0][0]!;
+    expect(grug.atk).toBe(baseStats('GRUG').atk + 4);
+  });
+});
+
 describe('VOD seats', () => {
   it('gives neither side an edge: the same lines and seed, fought from both seats', () => {
     let edge = 0;

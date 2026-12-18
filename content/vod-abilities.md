@@ -101,7 +101,7 @@ its bonuses are bigger and come sooner to make up for it.
 
 ## Roster
 
-The 36 Live units, plus 9 Yee and 12 Pepe emotes: 57. Live is unchanged.
+The 36 Live units, plus 9 Yee and 12 Pepe emotes: 57, and TRUMPED, SOY and MALARKEY since rules 5: 60. Live is unchanged.
 Ability numbers read L1/L2/L3. The last column says what it works with.
 
 ### Ancient (from round 1)
@@ -233,6 +233,24 @@ without the +2/+2: the lab put it at +1 to +2 points, so it got the stats; now +
 PARDNER and YEEHAW's +12). The card hides the partner until the player has seen the duo in
 a battle. Of the CSS's other pairs, SOY + Clap and TRUMPED + MALARKEY need emotes not in VOD. Looking is not a hand and ChokeDank is a unit
 (owner, 17 Dec).
+
+**Rules 5** (18 Dec, owner: "yes" to the last two destiny.gg pairs): three new emotes so the
+CSS's other two pairs can be built. Eras by first upload in emotegate's `emotes_clean.json`
+(TRUMPED 2019 Ancient; SOY 2021 and MALARKEY 2020-11 Igor).
+
+| Emote | Era | Role | Ability |
+|---|---|---|---|
+| TRUMPED | Ancient | melee | Won't concede: the first 1/2/3 hits that would knock it out leave it on 1 health. |
+| SOY | Igor | ranged | Start of battle: +1/+1 for each friend holding an item (L2 +2/+2, L3 +3/+3). Holding Clap, both work twice. |
+| MALARKEY | Igor | heavy | Hurt: whoever hit it −1/−2/−3 attack, at most 3 times. |
+
+TRUMPED and MALARKEY are a duo: side by side they JAQ the enemy front (first tried with
++2/+2 for both as well: the lab put that at +17 points, so it's the JAQ alone, +7). SOY
+first counted every item in the squad, its own included (+5.7, strong); now friends' items
+(+5.0). The item-heavy plan went from 3.9 to 5.2 wins. The SOY Halloween picture is a
+different character, so it's marked "own" in `content/emote-versions.json` (the other new
+pictures "same"); the facing of SOY and TRUMPED isn't sorted yet (default right).
+Lab: `content/balance/lab-rules-5.md`.
 
 ## Plan after the UI pass (owner, 17 Dec)
 

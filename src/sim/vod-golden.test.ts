@@ -12,7 +12,7 @@ import {
 import { ITEM_IDS, VOD_ROSTER } from './vod-roster';
 
 /** The hash of 40 CPU-played runs on these rules. Change it only together with VOD_RULES. */
-const PINNED = { rules: 4, hash: 'efa575c1995314c3' };
+const PINNED = { rules: 5, hash: 'c52f22839dcb6ff1' };
 
 function playedRuns() {
   const h = createHash('sha256');

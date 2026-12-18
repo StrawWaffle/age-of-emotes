@@ -31,7 +31,7 @@ export const ERA_ROUND = [1, 3, 5, 7];
  * The rules version. Bump it with every balance patch: saved lines only meet lines
  * from the same rules, and online runs started on older rules are left behind.
  */
-export const VOD_RULES = 4;
+export const VOD_RULES = 5;
 /** No attack or health goes over this. */
 export const STAT_CAP = 50;
 /** A battle still going after this many turns goes to the side with more health left. */
@@ -368,6 +368,7 @@ export function scoreRound(run: VodRun, outcome: RoundResult['outcome'], opponen
  */
 export const DUOS: { a: string; b: string; text: string }[] = [
   { a: 'PARDNER', b: 'YEEHAW', text: 'Pardners. Next to each other, both get +2/+2 at the start of battle.' },
+  { a: 'TRUMPED', b: 'MALARKEY', text: "Debate night. Next to each other, they JAQ the enemy front at the start of battle." },
   { a: 'GIGACHAD', b: 'ChokeDank', text: 'Next to each other, GIGACHAD holds ChokeDank up. ChokeDank gets +2/+2, and its hits take twice as much attack off.' },
 ];
 export const duoName = (d: (typeof DUOS)[number]) => `${d.a} and ${d.b}`;
@@ -434,7 +435,8 @@ export type BattleResult = {
   duos: [string[], string[]];
 };
 
-const GIGA = (f: Fighter) => (f.emote === 'GIGACHAD' ? 2 : 1);
+/** Items that work twice: anything GIGACHAD holds, and Clap held by SOY (their destiny.gg pair). */
+const GIGA = (f: Fighter) => (f.emote === 'GIGACHAD' || (f.emote === 'SOY' && f.item === 'Clap') ? 2 : 1);
 
 class Battle {
   lines: [Fighter[], Fighter[]] = [[], []];
@@ -538,6 +540,11 @@ class Battle {
     if (target.item === 'CheckEm' && this.capped(target, 'CheckEm', GIGA(target))) { this.hits.push({ id: target.id, dmg: 0, from: source?.id ?? null }); return 0; }
     if (target.status === 'sus') n += target.statusN;
     if (this.has(target, 'PepoTurtle')) n = Math.max(1, n - target.level);
+    // TRUMPED won't concede: a knockout blow leaves it on 1 health, level times a battle.
+    if (n >= target.hp && this.has(target, 'TRUMPED') && this.capped(target, 'TRUMPED', target.level)) {
+      n = target.hp - 1;
+      if (n <= 0) { this.hits.push({ id: target.id, dmg: 0, from: source?.id ?? null }); return 0; }
+    }
     target.hp -= n;
     if (target.hp <= 0 && !target.killer) target.killer = source;
     this.hits.push({ id: target.id, dmg: n, from: source?.id ?? null });
@@ -612,6 +619,7 @@ class Battle {
         const b = [mine[i - 1], mine[i + 1]].find((x) => x?.emote === d.b)!;
         if (d.a === 'PARDNER') { this.buff(a, 2, 2); this.buff(b, 2, 2); }
         if (d.a === 'GIGACHAD') { b.grip = true; this.buff(b, 2, 2); }
+        if (d.a === 'TRUMPED') this.setStatus(them.find(this.alive), 'jaq');
         notes.push(`${duoName(d)} duo`);
         this.duos[side].push(duoName(d));
       }
@@ -633,6 +641,12 @@ class Battle {
         case 'PARDNER': { const t = foes().at(-1); if (t) this.damage(t, L * (t.team === 'yee' ? 2 : 1), f); note = `${f.emote} shoots the last enemy.`; break; }
         case 'NAHH': for (const t of foes().slice(0, L)) this.setStatus(t, 'muted'); note = `${f.emote}: the enemy front is muted.`; break;
         case 'OBJECTION': { const t = this.most(foes(), 'atk'); if (t) t.atk = Math.max(0, t.atk - 3 * L); note = `${f.emote}! The strongest enemy −${3 * L} attack.`; break; }
+        case 'SOY': {
+          const n = this.friends(f).filter((x) => x.item).length;
+          const k = GIGA(f);
+          if (n) { this.buff(f, n * L * k, n * L * k); note = `${f.emote}: +${n * L * k}/+${n * L * k} for ${n} friend${n > 1 ? 's' : ''} with items.`; }
+          break;
+        }
         case 'GIGACHAD': this.buff(this.ahead(f), 2 * L, 2 * L); note = `${f.emote}: the friend ahead +${2 * L}/+${2 * L}.`; break;
         case 'MMMM': {
           const t = this.most(foes(), 'hp', true);
@@ -696,6 +710,7 @@ class Battle {
     }
     if (can('FeelsStrongMan') && this.alive(f) && this.capped(f, 'FeelsStrongMan', L)) this.fire(f, (lv) => { this.buff(f, 3 * lv, 0); });
     if (can('NAILS') && source && this.alive(source)) this.fire(f, (lv) => { this.damage(source, lv, f); });
+    if (can('MALARKEY') && source && this.alive(source) && this.capped(f, 'MALARKEY', 3)) this.fire(f, (lv) => { source.atk = Math.max(0, source.atk - lv); });
     if (can('monkaGun') && this.alive(f) && this.capped(f, 'run', 1)) {
       const l = this.line(f.side);
       l.splice(l.indexOf(f), 1);

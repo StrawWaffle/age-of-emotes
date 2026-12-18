@@ -15,6 +15,20 @@ const ENDED: Change = { kind: 'note', text: 'Runs started before this patch have
 
 export const PATCHES: Patch[] = [
   {
+    rules: 5,
+    date: '18 December 2026',
+    title: 'The debate',
+    changes: [
+      { kind: 'new', who: 'TRUMPED', text: "Ancient melee. Won't concede: the first hit that would knock it out leaves it on 1 health (L2 the first two, L3 three)." },
+      { kind: 'new', who: 'MALARKEY', text: 'Igor tank. When hurt, whoever hit it loses 1/2/3 attack, at most 3 times.' },
+      { kind: 'new', who: 'SOY', text: 'Igor ranged. At the start of battle, +1/+1 for each friend holding an item (L2 +2/+2, L3 +3/+3).' },
+      { kind: 'new', who: 'TRUMPED', label: 'Duo', text: 'Two of the new emotes are a duo, like they are on destiny.gg. Find out which in a battle.' },
+      { kind: 'new', who: 'Clap', text: 'SOY holding Clap works like it does in chat. Both effects happen twice.' },
+      { kind: 'note', text: 'CPUs relearned how to shop with the new emotes.' },
+      ENDED,
+    ],
+  },
+  {
     rules: 4,
     date: '17 December 2026',
     title: 'Fair seats, Pepe squads and cheaper items',

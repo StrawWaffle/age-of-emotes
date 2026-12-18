@@ -25,6 +25,7 @@ export const VOD_ROSTER: VodDef[] = [
   d('YEEHAW', 0, 'ranged', 'yee', 'Start of battle: 2/3/4 damage to the enemy front, double to a Pepe.'),
   d('PARDNER', 0, 'ranged', 'pepe', 'Start of battle: 1/2/3 damage to the last enemy, double to a Yee.'),
   d('PepeLaugh', 0, 'ranged', 'pepe', 'Enemy faints: +1/+2/+3 attack, at most 3 times.'),
+  d('TRUMPED', 0, 'melee', null, "Won't concede: the first 1/2/3 hits that would knock it out leave it on 1 health."),
   d('REE', 0, 'melee', 'pepe', 'Hurt: 1/2/3 damage to every other emote, both sides, once (L2 and L3 twice).'),
   // Igor
   d('PepoPunch', 1, 'melee', 'pepe', 'Its hits also deal 1/2/3 damage to the enemy behind the front, even if it falls in that clash.'),
@@ -42,6 +43,8 @@ export const VOD_ROSTER: VodDef[] = [
   d('PEPE', 1, 'heavy', 'pepe', 'Start of battle: JAQs the enemy front, just asking questions (L2 the front two, L3 three).'),
   d('NODDERS', 1, 'melee', 'pepe', 'Friend ahead attacks: +1/+1 (L2 +2/+2, L3 +3/+3).'),
   d('FeelsStrongMan', 1, 'melee', 'pepe', 'Hurt: +3/+6/+9 attack, once (L2 twice, L3 3 times).'),
+  d('SOY', 1, 'ranged', null, 'Start of battle: +1/+1 for each friend holding an item (L2 +2/+2, L3 +3/+3). Holding Clap, both work twice.'),
+  d('MALARKEY', 1, 'heavy', null, 'Hurt: whoever hit it −1/−2/−3 attack, at most 3 times. Calls malarkey.'),
   // cyver
   d('BONK', 2, 'melee', null, 'Knocks out: the next enemy −2/−3/−4 attack, even if it fell in that clash.'),
   d('NAILS', 2, 'melee', null, 'Hurt: 1/2/3 damage back to whoever hit it.'),

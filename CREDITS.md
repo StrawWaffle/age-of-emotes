@@ -8,7 +8,7 @@ Credits window (menu) and each emote's credit in the compendium.
 Every emote picture is destiny.gg's, made by its community, shown as destiny.gg shows it.
 The credits below are destiny.gg's own (its right-click menu on an emote), copied per
 picture from the emote history; that field can mean who drew it or who added it.
-33 of the 66 emotes and items have a credit there for at least one
+35 of the 69 emotes and items have a credit there for at least one
 picture. If you made one that isn't credited, say so (in the game's Feedback or an issue)
 and it gets added.
 
@@ -48,6 +48,8 @@ and it gets added.
 | PepeLaugh | Normal | (none on destiny.gg) |
 | PepeLaugh | Christmas | (none on destiny.gg) |
 | PepeLaugh | Halloween | Knightyyyyyyyyy |
+| TRUMPED | Normal | (none on destiny.gg) |
+| TRUMPED | Halloween | (none on destiny.gg) |
 | REE | Normal | (none on destiny.gg) |
 | REE | Halloween | (none on destiny.gg) |
 | PepoPunch | Normal | (none on destiny.gg) |
@@ -93,6 +95,13 @@ and it gets added.
 | FeelsStrongMan | Normal | (none on destiny.gg) |
 | FeelsStrongMan | Christmas | (none on destiny.gg) |
 | FeelsStrongMan | Halloween | The__Xeno - 7TV |
+| SOY | Normal | Vindelici |
+| SOY | Christmas | Vindelici |
+| SOY | Pride | StrawWaffle |
+| MALARKEY | Normal | (none on destiny.gg) |
+| MALARKEY | Christmas | cybervegan |
+| MALARKEY | Halloween | cybervegan |
+| MALARKEY | Pride | (none on destiny.gg) |
 | BONK | Normal | (none on destiny.gg) |
 | NAILS | Normal | (none on destiny.gg) |
 | NAILS | Christmas | cybervegan |

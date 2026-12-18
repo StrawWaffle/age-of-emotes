@@ -46,7 +46,7 @@ now; the live lane battle in the spirit of the flash game Age of War is on ice (
 The async mode, turn-based like Super Auto Pets: shop between rounds (10 gold, emotes
 3, roll 1, freeze, sell, three copies merge to level 2 and six to level 3, one held item
 per emote), then your line of six fights a line from the same round, front against
-front, until one side is empty. 57 emotes with one ability each; Yee, Pepe and the
+front, until one side is empty. 60 emotes with one ability each; Yee, Pepe and the
 holiday variants are classes with bonuses; Yee and Pepe deal +1 damage to each other.
 Signed out, the other side is a CPU line and the run lives in your browser. Design and the owner's notes:
 `content/vod-abilities.md`; rules in `src/sim/vod.ts` and `src/sim/vod-roster.ts`;
@@ -131,7 +131,9 @@ which: `PLAN_STYLE`), with the plan shopping code in `src/sim/vod-plans.ts`, sha
 lab; rounds 1–3 use the plain bot. Changing it changes CPU lines, so it goes
 with a rules bump. Rules 3 was tuned this way, four rounds of changes (17 Dec), and rules 4
 from the strategy bots (seat order by lot, Pepe tiers, items 2 gold, BLICKY, GLIZZY, Susge,
-Pride, easier CPUs in rounds 1–3; `CPU_EASY_ROUNDS`). The emote test credits FISHIES with
+Pride, easier CPUs in rounds 1–3; `CPU_EASY_ROUNDS`). Rules 5 (18 Dec) added TRUMPED, SOY and
+MALARKEY with their destiny.gg pairs; the lab now gives emotes the old genome doesn't know random
+wants, so the CPU learns them too. The emote test credits FISHIES with
 the cheers it gives in the shop. Two seeds agree
 closely on emote worth (correlation 0.93 on 17 Dec); which emotes the bots pick varies
 more from seed to seed. `runBattle(a, b, seed, false)` skips the frames for this.

@@ -241,6 +241,10 @@
   "christmas",
   "halloween"
  ],
+ "SOY": [
+  "christmas",
+  "pride"
+ ],
  "SoyPoint": [
   "christmas",
   "halloween"
@@ -264,6 +268,9 @@
  ],
  "temmieDank": [
   "christmas",
+  "halloween"
+ ],
+ "TRUMPED": [
   "halloween"
  ],
  "wcat": [
