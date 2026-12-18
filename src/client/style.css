@@ -550,10 +550,10 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 @keyframes board-out { 60% { opacity: 0; } to { transform: translateY(55%); opacity: 0; } }
 @keyframes board-in { from { transform: translateY(30%); opacity: 0; } }
 
-@media (orientation: landscape) {
-  .vod-linewrap { justify-content: center; padding-top: 44px; }
-  .vod-classes { position: absolute; top: 8px; left: 48px; right: 12px; }
-}
+/* Squad centered with the classes above it, in any window shape. (Portrait phones get the
+   turn-your-phone screen instead.) */
+.vod-linewrap { justify-content: center; padding-top: 44px; }
+.vod-classes { position: absolute; top: 8px; left: 48px; right: 12px; }
 @media (max-width: 640px) {
   .vod { padding: 6px; gap: 6px; }
   .vod-top .vs { display: none; }
