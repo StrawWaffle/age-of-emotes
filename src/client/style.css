@@ -1040,7 +1040,7 @@ body:has(dialog[open]) .vod-coach { visibility: hidden; }
 }
 
 /* The sound controls and theme button are added by script: hold their space so the menu doesn't jump. */
-.menu-head #menu-audio { min-height: 38px; }
+.menu-head #menu-audio { min-height: 38px; min-width: 182px; }
 /* On the menu the sliders are in the Volumes dialog: the mute and Volumes buttons fit on one row. */
 .menu .audio-controls .vol { display: none; }
 .menu-head #theme-slot { display: inline-block; min-width: 40px; min-height: 36px; }
