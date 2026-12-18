@@ -24,6 +24,8 @@ import { openCompendium } from './compendium';
 import { openCredits } from './credits';
 import { loadMyCard, openCardEditor } from './card';
 import { openHistory } from './history';
+import { tournamentCard } from './tournament';
+import type { TourMine } from './vod-online';
 import { dailyDay } from '../sim/daily';
 import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
@@ -58,12 +60,17 @@ type Session = { stop(): void };
 let session: Session | null = null;
 
 let vod: VodScreen | null = null;
+/** The tournament card (tournament.ts), and whether its game screen is up. */
+let tour: { refresh: () => void } | null = null;
+let inTournament = false;
 
 function showMenu() {
   session?.stop();
   session = null;
   vod?.dispose();
   vod = null;
+  inTournament = false;
+  tour?.refresh();
   audio.music('menu');
   showSavedVod();
   showDaily();
@@ -347,6 +354,7 @@ async function setupOnline() {
   $('login-link').hidden = true;
   signedIn = true;
   $('history').hidden = false;
+  tour?.refresh();
   void loadMyCard();
   void refreshOnlineRun();
   void refreshDaily();
@@ -547,6 +555,20 @@ $('patch-notes').onclick = openPatchNotes;
 $('compendium').onclick = () => openCompendium();
 $('credits').onclick = () => openCredits();
 $('my-card').onclick = () => openCardEditor();
+// Tournaments (tournament.ts): the menu card asks the server, and opens the game screen when one starts.
+function openTournament(mine: TourMine, now: number) {
+  vod?.dispose();
+  session?.stop();
+  session = null;
+  $('menu').hidden = true;
+  $('game').hidden = true;
+  $('tour-banner').hidden = true;
+  inTournament = true;
+  vod = new VodScreen($('vod'), () => showMenu(), { tournament: { mine, now } });
+}
+tour = tournamentCard({ signedIn: () => signedIn, onMenu: () => !$('menu').hidden, playing: () => inTournament, open: openTournament });
+tour.refresh();
+if (new URLSearchParams(location.search).get('tournament')) document.querySelector('.tour-card')?.scrollIntoView({ block: 'center' });
 $('history').onclick = () => openHistory((rep) => {
   $('menu').hidden = true;
   $('game').hidden = true;

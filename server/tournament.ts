@@ -1,0 +1,321 @@
+// Tournaments (src/sim/tournament.ts has the numbers). One lobby is open at a time; it
+// starts once TOURNAMENT_SIZE players are in it with the page open. Then every round:
+// everyone left shops against the clock and sends their moves; when all have, or the time
+// is up, the server plays the moves, pairs the players at random and fights each pair
+// once (on one seed, the second player from the other side), and the losers lose a life.
+// Out of lives is out; the last one left wins. Pages ask GET /tournament every few
+// seconds, which also moves things on; a timer here does it when nobody is asking.
+//
+// The runs, lines and battles are ordinary vod_ rows marked with the tournament, so the
+// battle history and replays work for them; they're kept out of the online pool and the
+// season board. Two accounts seen from one address can't both enter (server/ips.ts).
+import { randomBytes, randomInt } from 'node:crypto';
+import { Hono, type Context } from 'hono';
+import { getCookie } from 'hono/cookie';
+import { z } from 'zod';
+import { newlyOwned } from '../src/sim/cosmetics';
+import {
+  FIRST_SHOP_MS, GRACE_MS, LOBBY_SEEN_MS, MAX_ROUNDS, pairUp, placeLast, placeOut, SHOP_MS, TOURNAMENT_SIZE, WATCH_MS, type Standing,
+} from '../src/sim/tournament';
+import {
+  battleSeed, cpuTeam, endTurn, newRun, opponentSeed, runBattle, scoreRound, TeamSchema, VodActionSchema, VodRunSchema, vodApply, VOD_RULES,
+  type RoundResult, type Team, type VodProfile, type VodRun,
+} from '../src/sim/vod';
+import { SESSION_COOKIE, userForSession } from './auth';
+import type { Db } from './db';
+import { dropFor, progressFor } from './unlocks';
+import { parseCard, playerCard } from './vod';
+
+const TurnSchema = z.object({ round: z.number().int().min(1).max(200), actions: z.array(VodActionSchema).max(300) });
+
+type TRow = { id: string; rules: number; size: number; state: 'open' | 'running' | 'done'; created_at: number; started_at: number | null; round: number; deadline: number | null; finished_at: number | null };
+type ERow = { tournament_id: string; user_id: string; joined_at: number; seen_at: number; run_id: string | null; turn: string | null; turn_round: number | null; last_foe: string | null; out_round: number | null; place: number | null };
+
+/** What a page gets back for a tournament round: like an online turn's reply, plus the seed and side of the shared battle. */
+export type TournamentReply = {
+  run: VodRun; them: Team; profile: VodProfile; result: RoundResult; battle: number; seed: number; mirror: boolean;
+  unlocked: string[]; place: number | null; done: boolean;
+};
+
+export type TournamentOpts = {
+  /** Players needed to start (tests use fewer). */
+  size?: number;
+  /** A keyed hash of the request's address, or null when there's none (running locally). */
+  addressOf?: (c: Context) => string | null;
+  now?: () => number;
+};
+
+export function tournaments(db: Db, opts: TournamentOpts = {}) {
+  const size = opts.size ?? TOURNAMENT_SIZE;
+  const now = opts.now ?? Date.now;
+  const me = (c: Context) => userForSession(db, getCookie(c, SESSION_COOKIE));
+
+  const openOne = () => db.prepare(`SELECT * FROM tournaments WHERE state = 'open' ORDER BY created_at LIMIT 1`).get() as TRow | undefined;
+  const entries = (id: string) => db.prepare(`SELECT * FROM tournament_entries WHERE tournament_id = ? ORDER BY joined_at`).all(id) as ERow[];
+  /** The tournament a player is in that isn't over, else the last one they finished (for its result). */
+  const mineOf = (userId: string) => db.prepare(`
+    SELECT t.* FROM tournament_entries e JOIN tournaments t ON t.id = e.tournament_id
+    WHERE e.user_id = ? AND t.state != 'open' ORDER BY t.started_at DESC LIMIT 1`).get(userId) as TRow | undefined;
+  const entryOf = (id: string, userId: string) => db.prepare(`SELECT * FROM tournament_entries WHERE tournament_id = ? AND user_id = ?`).get(id, userId) as ERow | undefined;
+
+  /* ---------------------------------------------------------------- moving on */
+
+  let busy = false;
+  /** Starts a full lobby, and plays a round whose turns are all in or whose time is up. */
+  async function tick() {
+    if (busy) return;
+    busy = true;
+    try {
+      const t = now();
+      const open = openOne();
+      if (open) {
+        // Lobby places lapse when the page stops asking.
+        db.prepare(`DELETE FROM tournament_entries WHERE tournament_id = ? AND seen_at < ?`).run(open.id, t - LOBBY_SEEN_MS);
+        if (entries(open.id).length >= open.size) start(open, t);
+      }
+      for (const r of db.prepare(`SELECT * FROM tournaments WHERE state = 'running'`).all() as TRow[]) {
+        const left = entries(r.id).filter((e) => e.out_round === null);
+        const allIn = left.every((e) => e.turn_round === r.round);
+        if (allIn || t >= (r.deadline ?? 0) + GRACE_MS) await playRound(r, left, t);
+      }
+    } finally {
+      busy = false;
+    }
+  }
+
+  function start(t: TRow, at: number) {
+    db.exec('BEGIN');
+    try {
+      for (const e of entries(t.id)) {
+        const id = randomBytes(12).toString('base64url');
+        const run = newRun(randomInt(0, 2 ** 31));
+        db.prepare(`INSERT INTO vod_runs (id, user_id, rules, run, faced, created_at, updated_at, wins, lives, rounds, tournament) VALUES (?, ?, ?, ?, '[]', ?, ?, 0, ?, 0, ?)`)
+          .run(id, e.user_id, VOD_RULES, JSON.stringify(run), at, at, run.lives, t.id);
+        db.prepare(`UPDATE tournament_entries SET run_id = ? WHERE tournament_id = ? AND user_id = ?`).run(id, t.id, e.user_id);
+      }
+      db.prepare(`UPDATE tournaments SET state = 'running', started_at = ?, round = 1, deadline = ? WHERE id = ?`).run(at, at + FIRST_SHOP_MS, t.id);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  type User = { id: string; name: string; team: string | null; card: string | null; hidden: number };
+  const userRow = (id: string) => db.prepare(`SELECT id, name, team, card, hide_from_boards AS hidden FROM users WHERE id = ?`).get(id) as User;
+  const runOf = (runId: string) => VodRunSchema.parse(JSON.parse((db.prepare(`SELECT run FROM vod_runs WHERE id = ?`).get(runId) as { run: string }).run));
+
+  async function playRound(t: TRow, left: ERow[], at: number) {
+    const round = t.round;
+    // Each player's moves, then the end of their shop turn: the lines as they fight.
+    type P = { e: ERow; run: VodRun; before: { wins: number; lives: number }; profile: VodProfile; progress: ReturnType<typeof progressFor>; line?: number };
+    const ps: P[] = [];
+    for (const e of left) {
+      const run = runOf(e.run_id!);
+      if (e.turn_round === round && e.turn) for (const a of JSON.parse(e.turn) as unknown[]) {
+        const act = VodActionSchema.safeParse(a);
+        if (!act.success || vodApply(run, act.data)) break;
+      }
+      const before = { wins: run.wins, lives: run.lives };
+      endTurn(run);
+      const u = userRow(e.user_id);
+      const profile = await playerCard(u.id, u.name, u.team, u.card, u.hidden, run);
+      ps.push({ e, run, before, profile, progress: progressFor(db, e.user_id) });
+    }
+    const by = new Map(ps.map((p) => [p.e.user_id, p]));
+    const { pairs, odd } = pairUp(ps.map((p) => p.e.user_id), new Map(ps.map((p) => [p.e.user_id, p.e.last_foe ?? ''])), () => randomInt(0, 1_000_000) / 1_000_000);
+
+    // The one left over meets the last line of whoever went out most recently, or a CPU line.
+    const ghost = odd ? db.prepare(`
+      SELECT l.id, l.team, l.user_id FROM tournament_entries e JOIN vod_lines l ON l.run_id = e.run_id
+      WHERE e.tournament_id = ? AND e.out_round IS NOT NULL ORDER BY e.out_round DESC, l.round DESC, l.id DESC LIMIT 1`).get(t.id) as { id: number; team: string; user_id: string } | undefined : undefined;
+    let ghostProfile: VodProfile | null = null;
+    if (ghost) {
+      const u = userRow(ghost.user_id);
+      const gRun = runOf((db.prepare(`SELECT run_id FROM tournament_entries WHERE tournament_id = ? AND user_id = ?`).get(t.id, u.id) as { run_id: string }).run_id);
+      ghostProfile = await playerCard(u.id, u.name, u.team, u.card, u.hidden, gRun);
+    }
+
+    const replies = new Map<string, Omit<TournamentReply, 'unlocked' | 'place' | 'done'>>();
+    db.exec('BEGIN');
+    try {
+      const addLine = (p: P) => {
+        const r = db.prepare(`INSERT INTO vod_lines (run_id, user_id, rules, round, wins, lives, team, created_at, tournament) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(p.e.run_id, p.e.user_id, t.rules, round, p.before.wins, p.before.lives, JSON.stringify(p.run.team), at, t.id);
+        p.line = Number(r.lastInsertRowid);
+      };
+      ps.forEach(addLine);
+      const fought = (p: P, against: number | null, outcome: RoundResult['outcome'], seed: number, mirror: boolean) => Number(db.prepare(`
+        INSERT INTO vod_battles (run_id, line_id, against_line, outcome, created_at, seed, mirror) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(p.e.run_id, p.line!, against, outcome, at, seed, mirror ? 1 : 0).lastInsertRowid);
+      const settle = (p: P, them: Team, foe: VodProfile, against: number | null, outcome: RoundResult['outcome'], seed: number, mirror: boolean) => {
+        const result = scoreRound(p.run, outcome, foe.name, true);
+        const battle = fought(p, against, outcome, seed, mirror);
+        replies.set(p.e.user_id, { run: p.run, them, profile: foe, result, battle, seed, mirror });
+      };
+      for (const [x, y] of pairs) {
+        const a = by.get(x)!;
+        const b = by.get(y)!;
+        const seed = battleSeed(a.run.seed, round);
+        const them = { a: structuredClone(a.run.team), b: structuredClone(b.run.team) };
+        const won = runBattle(them.a, them.b, seed, false).winner;
+        settle(a, them.b, b.profile, b.line!, won === 0 ? 'win' : won === 1 ? 'loss' : 'draw', seed, false);
+        settle(b, them.a, a.profile, a.line!, won === 1 ? 'win' : won === 0 ? 'loss' : 'draw', seed, true);
+        db.prepare(`UPDATE tournament_entries SET last_foe = ? WHERE tournament_id = ? AND user_id = ?`).run(y, t.id, x);
+        db.prepare(`UPDATE tournament_entries SET last_foe = ? WHERE tournament_id = ? AND user_id = ?`).run(x, t.id, y);
+      }
+      if (odd) {
+        const p = by.get(odd)!;
+        const seed = battleSeed(p.run.seed, round);
+        let them: Team;
+        let foe: VodProfile;
+        if (ghost && ghostProfile) {
+          them = TeamSchema.parse(JSON.parse(ghost.team));
+          foe = ghostProfile;
+        } else {
+          // The same CPU line a replay of this battle works out (server/vod.ts replayFrom).
+          const cpu = cpuTeam(opponentSeed(p.run), round);
+          them = cpu.team;
+          foe = cpu.profile;
+        }
+        const won = runBattle(p.run.team, them, seed, false).winner;
+        settle(p, them, foe, ghost?.id ?? null, won === 0 ? 'win' : won === 1 ? 'loss' : 'draw', seed, false);
+        db.prepare(`UPDATE tournament_entries SET last_foe = NULL WHERE tournament_id = ? AND user_id = ?`).run(t.id, odd);
+      }
+
+      // Who's out, and the places.
+      const st = (p: P): Standing => ({ id: p.e.user_id, lives: p.run.lives, wins: p.run.wins, joined: p.e.joined_at });
+      const out = ps.filter((p) => p.run.lives <= 0);
+      const still = ps.filter((p) => p.run.lives > 0);
+      const places = placeOut(out.map(st), still.length);
+      const done = still.length <= 1 || round >= MAX_ROUNDS;
+      if (done) for (const [id, place] of placeLast(still.map(st))) places.set(id, place);
+      for (const [id, place] of places) {
+        db.prepare(`UPDATE tournament_entries SET place = ?, out_round = CASE WHEN ? THEN ? ELSE out_round END WHERE tournament_id = ? AND user_id = ?`)
+          .run(place, by.get(id)!.run.lives <= 0 ? 1 : 0, round, t.id, id);
+        // The top three earn the tournament's card pieces.
+        const give = place === 1 ? ['win:trophy', 'bg:podium'] : place <= 3 ? ['bg:podium'] : [];
+        for (const item of give) db.prepare(`INSERT OR IGNORE INTO user_unlocks (user_id, item, reason, created_at) VALUES (?, ?, 'tournament', ?)`).run(id, item, at);
+      }
+
+      for (const p of ps) {
+        const reply = replies.get(p.e.user_id)!;
+        const finished = places.has(p.e.user_id);
+        db.prepare(`UPDATE vod_runs SET run = ?, updated_at = ?, wins = ?, lives = ?, rounds = ?, finished_at = ? WHERE id = ?`)
+          .run(JSON.stringify(p.run), at, p.run.wins, p.run.lives, p.run.history.length, finished ? at : null, p.e.run_id);
+        if (finished) dropFor(db, p.e.user_id, progressFor(db, p.e.user_id), p.run.wins);
+        const full: TournamentReply = { ...reply, unlocked: newlyOwned(p.progress, progressFor(db, p.e.user_id)), place: places.get(p.e.user_id) ?? null, done };
+        db.prepare(`UPDATE vod_runs SET last_turn = ? WHERE id = ?`).run(JSON.stringify({ round, reply: full }), p.e.run_id);
+      }
+      db.prepare(`UPDATE tournament_entries SET turn = NULL, turn_round = NULL WHERE tournament_id = ?`).run(t.id);
+      if (done) db.prepare(`UPDATE tournaments SET state = 'done', finished_at = ?, deadline = NULL WHERE id = ?`).run(at, t.id);
+      else db.prepare(`UPDATE tournaments SET round = ?, deadline = ? WHERE id = ?`).run(round + 1, at + WATCH_MS + SHOP_MS, t.id);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  /* ---------------------------------------------------------------- what a page sees */
+
+  function standings(t: TRow, userId: string | null) {
+    const rows = db.prepare(`
+      SELECT e.user_id, e.out_round, e.place, e.turn_round, u.name, u.team, u.card, u.hide_from_boards AS hidden, r.lives, r.wins
+      FROM tournament_entries e JOIN users u ON u.id = e.user_id LEFT JOIN vod_runs r ON r.id = e.run_id
+      WHERE e.tournament_id = ?`).all(t.id) as { user_id: string; out_round: number | null; place: number | null; turn_round: number | null; name: string; team: string | null; card: string | null; hidden: number; lives: number | null; wins: number | null }[];
+    const list = rows.map((r) => ({
+      name: r.hidden && r.user_id !== userId ? 'A player' : r.name,
+      photo: parseCard(r.card).photo ?? (r.team === 'yee' ? 'YEE' : r.team === 'pepe' ? 'PEPE' : 'Chatting'),
+      lives: r.lives ?? 0, wins: r.wins ?? 0, out: r.out_round, place: r.place, ready: r.turn_round === t.round, you: r.user_id === userId,
+    }));
+    return list.sort((a, b) => (a.place ?? 0) - (b.place ?? 0) || (a.out === null ? 0 : 1) - (b.out === null ? 0 : 1) || b.lives - a.lives || b.wins - a.wins);
+  }
+
+  function view(userId: string | null) {
+    const t = now();
+    const open = openOne();
+    const lobby = open ? { id: open.id, size: open.size, count: entries(open.id).length, joined: !!(userId && entryOf(open.id, userId)) } : { id: null, size, count: 0, joined: false };
+    let mine = null;
+    const m = userId ? mineOf(userId) : undefined;
+    // A finished tournament stays on show for an hour, for its result.
+    if (m && (m.state === 'running' || (m.finished_at ?? 0) > t - 3_600_000)) {
+      const e = entryOf(m.id, userId!)!;
+      const row = db.prepare(`SELECT run, last_turn FROM vod_runs WHERE id = ?`).get(e.run_id) as { run: string; last_turn: string | null };
+      const last = row.last_turn ? (JSON.parse(row.last_turn) as { round: number; reply: TournamentReply }) : null;
+      mine = {
+        id: m.id, state: m.state, round: m.round, deadline: m.deadline, runId: e.run_id, run: JSON.parse(row.run) as VodRun,
+        sent: e.turn_round === m.round, out: e.out_round, place: e.place, last: last?.reply ?? null, standings: standings(m, userId),
+      };
+    }
+    return { now: t, lobby, mine };
+  }
+
+  /* ---------------------------------------------------------------- routes */
+
+  const app = new Hono();
+
+  app.get('/', async (c) => {
+    await tick();
+    const user = me(c);
+    if (user) db.prepare(`UPDATE tournament_entries SET seen_at = ? WHERE user_id = ? AND tournament_id IN (SELECT id FROM tournaments WHERE state = 'open')`).run(now(), user.id);
+    return c.json(view(user?.id ?? null));
+  });
+
+  app.post('/join', async (c) => {
+    const user = me(c);
+    if (!user) return c.json({ error: 'Sign in first.' }, 401);
+    const m = mineOf(user.id);
+    if (m?.state === 'running' && entryOf(m.id, user.id)!.out_round === null) return c.json({ error: 'You\u2019re still in a tournament.' }, 409);
+    let open = openOne();
+    if (!open) {
+      const id = randomBytes(9).toString('base64url');
+      db.prepare(`INSERT INTO tournaments (id, rules, size, state, created_at) VALUES (?, ?, ?, 'open', ?)`).run(id, VOD_RULES, size, now());
+      open = openOne()!;
+    }
+    if (!entryOf(open.id, user.id)) {
+      // One person, one place: an account seen from the same address as one already in is turned away.
+      const here = opts.addressOf?.(c) ?? null;
+      const twin = here && db.prepare(`
+        SELECT 1 FROM tournament_entries e JOIN user_ips i ON i.user_id = e.user_id
+        WHERE e.tournament_id = ? AND e.user_id != ? AND i.ip_hash = ?`).get(open.id, user.id, here);
+      if (twin) return c.json({ error: 'Someone playing from your address is already in this tournament. One place per person.' }, 409);
+      db.prepare(`INSERT INTO tournament_entries (tournament_id, user_id, joined_at, seen_at) VALUES (?, ?, ?, ?)`).run(open.id, user.id, now(), now());
+    }
+    await tick();
+    return c.json(view(user.id));
+  });
+
+  app.post('/leave', (c) => {
+    const user = me(c);
+    if (!user) return c.json({ error: 'Sign in first.' }, 401);
+    const open = openOne();
+    if (open) db.prepare(`DELETE FROM tournament_entries WHERE tournament_id = ? AND user_id = ?`).run(open.id, user.id);
+    return c.json(view(user.id));
+  });
+
+  /** This round's moves. They can be sent again (replacing the last) until the round is played. */
+  app.post('/turn', async (c) => {
+    const user = me(c);
+    if (!user) return c.json({ error: 'Sign in first.' }, 401);
+    const m = mineOf(user.id);
+    const e = m && entryOf(m.id, user.id);
+    if (!m || !e || m.state !== 'running' || e.out_round !== null) return c.json({ error: 'You\u2019re not playing in a tournament.' }, 409);
+    const body = TurnSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'That turn makes no sense.' }, 400);
+    const run = runOf(e.run_id!);
+    const stale = (error: string) => c.json({ error, run }, 409);
+    if (body.data.round !== m.round) return stale('That round has been played.');
+    const copy = structuredClone(run);
+    for (const a of body.data.actions) {
+      const refused = vodApply(copy, a);
+      if (refused) return stale(`The server refused a move: ${refused}`);
+    }
+    db.prepare(`UPDATE tournament_entries SET turn = ?, turn_round = ? WHERE tournament_id = ? AND user_id = ?`)
+      .run(JSON.stringify(body.data.actions), m.round, m.id, user.id);
+    await tick();
+    return c.json(view(user.id));
+  });
+
+  return { app, tick };
+}

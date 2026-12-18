@@ -327,21 +327,33 @@ export function endTurn(run: VodRun) {
 /** The seed of a round's battle (who acts first when both can, and other draws). */
 export const battleSeed = (runSeed: number, round: number) => (runSeed ^ Math.imul(round, 2654435761)) >>> 0;
 
-export function finishRound(run: VodRun, them: Team, opponent: string, record = true): { result: RoundResult; battle: BattleResult } {
+/**
+ * How a round's battle is fought when it isn't the run's own: a tournament pair fights one
+ * battle on one seed, the second player from the other side (`mirror`), and a tournament
+ * run doesn't end at 10 wins (`endless`), only when the lives run out.
+ */
+export type RoundOpts = { seed?: number; mirror?: boolean; endless?: boolean };
+
+export function finishRound(run: VodRun, them: Team, opponent: string, record = true, opts: RoundOpts = {}): { result: RoundResult; battle: BattleResult } {
   endTurn(run);
-  const battle = runBattle(run.team, them, battleSeed(run.seed, run.round), record);
-  const outcome = battle.winner === 0 ? 'win' : battle.winner === 1 ? 'loss' : 'draw';
+  const battle = runBattle(run.team, them, opts.seed ?? battleSeed(run.seed, run.round), record, opts.mirror);
+  const result = scoreRound(run, battle.winner === 0 ? 'win' : battle.winner === 1 ? 'loss' : 'draw', opponent, opts.endless);
+  return { result, battle };
+}
+
+/** Counts a fought round (after endTurn) and opens the next shop. */
+export function scoreRound(run: VodRun, outcome: RoundResult['outcome'], opponent: string, endless = false): RoundResult {
   const result: RoundResult = { round: run.round, outcome, opponent };
   run.history.push(result);
   if (outcome === 'win') run.wins += 1;
   if (outcome === 'loss') run.lives -= 1;
-  if (run.wins >= VOD_WINS) run.over = 'won';
+  if (run.wins >= VOD_WINS && !endless) run.over = 'won';
   else if (run.lives <= 0) run.over = 'lost';
   run.round += 1;
   run.gold = VOD_GOLD;
   run.sold = false;
   restock(run);
-  return { result, battle };
+  return result;
 }
 
 /* ---------------------------------------------------------------- the battle */
@@ -434,7 +446,7 @@ class Battle {
   seats: [0 | 1, 0 | 1] = [0, 1];
 
   /** `record` false skips the frames, for simulations that only need the outcome. */
-  constructor(a: Team, b: Team, seed: number, readonly record = true) {
+  constructor(a: Team, b: Team, seed: number, readonly record = true, readonly mirror = false) {
     this.rng = { rng: seed >>> 0 };
     ([a, b] as const).forEach((team, side) => {
       for (const u of team) if (u) this.lines[side]!.push(this.fighter(u, side as 0 | 1));
@@ -540,7 +552,8 @@ class Battle {
   startOfBattle() {
     this.frame('The lines face off.');
     // Wherever both sides act at once, the side that goes first is drawn by lot for each battle.
-    const first = next(this.rng) < 0.5 ? 0 : 1;
+    // `mirror` turns the lot over, so the same battle can be fought with the sides swapped.
+    const first = (next(this.rng) < 0.5 ? 0 : 1) ^ (this.mirror ? 1 : 0);
     this.seats = [first, 1 - first] as [0 | 1, 0 | 1];
     this.classes();
     // Items that set things up, then abilities, front to back.
@@ -793,8 +806,8 @@ class Battle {
 }
 
 /** Fights a whole battle. Side 0 is `a`. Same teams and seed, same battle. `record` false skips the frames. */
-export function runBattle(a: Team, b: Team, seed: number, record = true): BattleResult {
-  return new Battle(structuredClone(a), structuredClone(b), seed, record).run();
+export function runBattle(a: Team, b: Team, seed: number, record = true, mirror = false): BattleResult {
+  return new Battle(structuredClone(a), structuredClone(b), seed, record, mirror).run();
 }
 
 /* ---------------------------------------------------------------- CPU lines */
@@ -874,9 +887,9 @@ function cpuSignature(seed: number): VodProfile['signature'] {
 export function cpuProfile(seed: number): VodProfile {
   const { plan, ...p } = CPU_PROFILES[seed % CPU_PROFILES.length]!;
   const team = plan === 'yee' ? 'Team YEE' : plan === 'pepe' ? 'Team PEPE' : seed % 3 === 0 ? 'Team YEE' : seed % 3 === 1 ? 'Team PEPE' : null;
-  // CPUs dress up too, from everything but the pieces only first places get (gold).
+  // CPUs dress up too, from everything but the pieces only first places and tournaments give.
   const pick = <T extends string>(list: readonly T[], k: number) => {
-    const open = list.filter((x) => x !== 'gold');
+    const open = list.filter((x) => x !== 'gold' && x !== 'podium' && x !== 'trophy');
     return open[(Math.imul(seed ^ (k * 0x9e3779b1), 0x85ebca6b) >>> 7) % open.length]!;
   };
   const bg = pick(CARD_BGS, 1);

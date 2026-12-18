@@ -253,6 +253,24 @@ your lines, outcomes from your side, hidden players as "A player". Watch loads t
 from `GET /api/vod/battles/:id`, which only its player and the owner of the line it met can
 read; battles from older rules can't be watched.
 
+**Tournaments** (`src/sim/tournament.ts` for the numbers, `server/tournament.ts`,
+`/api/vod/tournament`; the menu card in `src/client/tournament.ts`): one lobby at a time,
+starting when 12 signed-in players are in it with the page open (no schedule; a place lapses
+after 3 minutes without the page asking). Each round has a 75 s shop clock (105 s for the
+first, which names the team; 30 s more to watch each battle). When everyone left has sent
+their moves (`POST /tournament/turn`), or the clock runs out (the page sends them 3 s
+before), the server plays the moves, pairs the players left at random (keeping last
+round's pairs apart when it can; an odd one out meets the last line of whoever went out
+most recently, or a CPU) and fights each pair once: one seed, the second player from the
+other side (`runBattle(..., mirror)` turns the first-to-act lot over, which makes it the
+same battle mirrored). A loss costs a life; out of lives is out, placed by wins; the last
+one left wins, or after round 30 the most lives. First place earns the Trophy win mark and
+the top three the Podium ribbon card background (`user_unlocks`, reason `tournament`). The
+runs, lines and battles are ordinary `vod_` rows marked with the tournament, so history and
+replays work, and they stay out of the online pool and the season board. A second account
+seen from the same address as one already in the lobby can't join (`server/ips.ts`).
+Locally, `AOE_TOURNAMENT_SIZE=2` with `DEV_LOGIN=1` makes a lobby of two to try it.
+
 Fullscreen on a phone, Android shows its bars for a few seconds on an edge swipe and
 Chrome shrinks the page meanwhile; `src/client/viewport.ts` keeps the game at full size
 so the bars cover an edge instead of the board reflowing.

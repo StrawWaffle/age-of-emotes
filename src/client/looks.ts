@@ -327,6 +327,36 @@ export function winMark(c: CanvasRenderingContext2D, kind: Looks['win'], x: numb
     c.lineWidth = Math.max(2.5, fs * 0.1);
     c.strokeRect(-tw / 2 - 10, -fs * 0.75, tw + 20, fs * 1.5);
     c.fillText('APPROVED', 0, 1);
+  } else if (kind === 'trophy') {
+    // A gold cup with handles on a dark base, a glint sweeping over it.
+    c.rotate(-0.08);
+    c.lineWidth = 2;
+    c.strokeStyle = '#7a5a08';
+    c.fillStyle = '#e8b931';
+    const w = size * 0.75;
+    for (const sx of [-1, 1]) {
+      c.beginPath();
+      c.ellipse(sx * w * 0.95, -size * 0.35, w * 0.35, size * 0.3, 0, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.beginPath();
+    c.moveTo(-w, -size * 0.75);
+    c.lineTo(w, -size * 0.75);
+    c.quadraticCurveTo(w * 0.9, size * 0.15, size * 0.12, size * 0.3);
+    c.lineTo(size * 0.12, size * 0.55);
+    c.lineTo(-size * 0.12, size * 0.55);
+    c.lineTo(-size * 0.12, size * 0.3);
+    c.quadraticCurveTo(-w * 0.9, size * 0.15, -w, -size * 0.75);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.fillStyle = '#3a2f22';
+    c.fillRect(-w * 0.6, size * 0.55, w * 1.2, size * 0.28);
+    c.fillStyle = '#ffffffaa';
+    const gx = -w + ((age / 6) % (w * 3));
+    c.beginPath();
+    c.ellipse(gx, -size * 0.3, size * 0.08, size * 0.32, 0.3, 0, Math.PI * 2);
+    c.fill();
   }
   c.restore();
 }

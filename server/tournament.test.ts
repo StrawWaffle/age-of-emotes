@@ -1,0 +1,138 @@
+// Tournaments against a throwaway database, with a hand-moved clock and a lobby of 3.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Hono } from 'hono';
+import { describe, expect, test, vi } from 'vitest';
+import { finishRound, vodApply, type VodAction, type VodRun } from '../src/sim/vod';
+import { FIRST_SHOP_MS, GRACE_MS, LOBBY_SEEN_MS } from '../src/sim/tournament';
+import { createSession, SESSION_COOKIE } from './auth';
+import { openDb } from './db';
+import { tournaments, type TournamentReply } from './tournament';
+import { vodRoutes } from './vod';
+
+vi.mock('./dgg-profile', async (orig) => ({ ...(await orig<typeof import('./dgg-profile')>()), cachedDggProfile: async () => null }));
+
+type View = {
+  lobby: { id: string | null; size: number; count: number; joined: boolean };
+  mine: null | { id: string; state: string; round: number; deadline: number; runId: string; run: VodRun; sent: boolean; out: number | null; place: number | null; last: TournamentReply | null; standings: { name: string; lives: number; you: boolean; place: number | null }[] };
+};
+
+function setup(address: (name: string) => string | null = () => null) {
+  const db = openDb(mkdtempSync(join(tmpdir(), 'aoe-tour-')));
+  let clock = 1_000_000;
+  const t = tournaments(db, { size: 3, now: () => clock, addressOf: (c) => address(c.req.header('x-who') ?? '') });
+  // Mounted as the real server does: next to the VOD routes, under their rules check.
+  const app = new Hono().route('/api/vod', vodRoutes(db)).route('/api/vod/tournament', t.app);
+  const as = (name: string) => {
+    const cookie = `${SESSION_COOKIE}=${createSession(db, `dev:${name}`, name)}`;
+    return async (path: string, body?: unknown) => {
+      const r = await app.request(`/api/vod${path}`, {
+        method: body === undefined ? 'GET' : 'POST', headers: { cookie, 'content-type': 'application/json', 'x-who': name },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return { status: r.status, body: (await r.json()) as View & { error?: string } };
+    };
+  };
+  return { db, t, as, at: (ms: number) => { clock = ms; }, now: () => clock };
+}
+
+/** Buy what the gold allows into the first slots. */
+function shopActions(run: VodRun): VodAction[] {
+  const n = Math.min(3, Math.floor(run.gold / 3), run.shop.length);
+  const copy = structuredClone(run);
+  return Array.from({ length: n }, (_, slot) => ({ t: 'buy', offer: 0, slot }) as VodAction).filter((a) => !vodApply(copy, a));
+}
+
+describe('tournaments', () => {
+  test('a full lobby starts, a round is played once everyone sent their turn, and both sides of a pair see one battle', async () => {
+    const { as } = setup();
+    const ps = ['ann', 'bea', 'cat'].map(as);
+    expect((await ps[0]!('/tournament/join', {})).body.lobby).toMatchObject({ count: 1, joined: true, size: 3 });
+    await ps[1]!('/tournament/join', {});
+    const started = (await ps[2]!('/tournament/join', {})).body;
+    expect(started.mine).toMatchObject({ state: 'running', round: 1 });
+    // Tournament runs aren't the player's online run.
+    expect((await ps[0]!('/current')).body).toBeNull();
+
+    const sent: Record<string, { run: VodRun; actions: VodAction[] }> = {};
+    for (const [i, p] of ps.entries()) {
+      const v = (await p('/tournament')).body.mine!;
+      const actions = shopActions(v.run);
+      sent[i] = { run: v.run, actions };
+      const after = (await p('/tournament/turn', { round: 1, actions })).body.mine!;
+      if (i < 2) expect(after).toMatchObject({ round: 1, sent: true });
+    }
+    const views = await Promise.all(ps.map(async (p) => (await p('/tournament')).body.mine!));
+    expect(views.every((v) => v.round === 2 && v.last?.result.round === 1)).toBe(true);
+    // Each browser plays the same battle from its own side and gets the server's run.
+    for (const [i, v] of views.entries()) {
+      const local = structuredClone(sent[i]!.run);
+      for (const a of sent[i]!.actions) expect(vodApply(local, a)).toBeNull();
+      const r = v.last!;
+      const mine = finishRound(local, r.them, r.profile.name, true, { seed: r.seed, mirror: r.mirror, endless: true });
+      expect(mine.result.outcome).toBe(r.result.outcome);
+      expect(local).toEqual(r.run);
+    }
+    // Two of them met each other (one mirrored) with opposite outcomes; the third met a CPU.
+    const paired = views.filter((v) => !v.last!.profile.cpu);
+    expect(paired).toHaveLength(2);
+    expect(paired.map((v) => v.last!.mirror).sort()).toEqual([false, true]);
+    const flip = { win: 'loss', loss: 'win', draw: 'draw' } as const;
+    expect(paired[0]!.last!.result.outcome).toBe(flip[paired[1]!.last!.result.outcome]);
+    expect(paired[0]!.last!.seed).toBe(paired[1]!.last!.seed);
+    // A turn for a round already played is turned away.
+    expect((await ps[0]!('/tournament/turn', { round: 1, actions: [] })).status).toBe(409);
+    // Normal turns can't be sent on a tournament run.
+    expect((await ps[0]!(`/runs/${views[0]!.runId}/turn`, { round: 2, actions: [] })).status).toBe(409);
+    // Both sides can watch the battle again from history.
+    const hist = (await ps[0]!('/history')).body as unknown as { mine: { battle: number; tournament: boolean }[] };
+    expect(hist.mine[0]!.tournament).toBe(true);
+    const rep = (await ps[0]!(`/battles/${hist.mine[0]!.battle}`)).body as unknown as { seed: number; mirror: boolean };
+    expect(rep.seed).toBe(views[0]!.last!.seed);
+    expect(rep.mirror).toBe(views[0]!.last!.mirror);
+  });
+
+  test('time running out plays the round with the moves that came in; the tournament ends with one place each and the winner\u2019s pieces', async () => {
+    const { as, at, now, db } = setup();
+    const ps = ['ann', 'bea', 'cat'].map(as);
+    for (const p of ps) await p('/tournament/join', {});
+    // Only ann shops in round 1; the clock runs out on the others.
+    const v = (await ps[0]!('/tournament')).body.mine!;
+    await ps[0]!('/tournament/turn', { round: 1, actions: shopActions(v.run) });
+    expect((await ps[1]!('/tournament')).body.mine!.round).toBe(1);
+    at(now() + FIRST_SHOP_MS + GRACE_MS + 1);
+    expect((await ps[1]!('/tournament')).body.mine!.round).toBe(2);
+    // Then everyone shops each round until it's over.
+    for (let k = 0; k < 80; k++) {
+      const views = await Promise.all(ps.map(async (p) => (await p('/tournament')).body.mine!));
+      if (views[0]!.state === 'done') break;
+      for (const [i, p] of ps.entries()) if (views[i]!.out === null && views[i]!.state === 'running') await p('/tournament/turn', { round: views[i]!.round, actions: shopActions(views[i]!.run) });
+      at(now() + 1000);
+    }
+    const end = (await ps[0]!('/tournament')).body.mine!;
+    expect(end.state).toBe('done');
+    expect(end.standings.map((s) => s.place).sort()).toEqual([1, 2, 3]);
+    const winner = (db.prepare(`SELECT user_id FROM tournament_entries WHERE place = 1`).get() as { user_id: string }).user_id;
+    const got = (db.prepare(`SELECT item FROM user_unlocks WHERE user_id = ? AND reason = 'tournament'`).all(winner) as { item: string }[]).map((r) => r.item).sort();
+    expect(got).toEqual(['bg:podium', 'win:trophy']);
+    // Tournament lines never turn up in the online pool.
+    const b = as('dee');
+    const run = (await b('/runs', {})).body as unknown as { id: string; run: VodRun };
+    const met = (await b(`/runs/${run.id}/turn`, { round: 1, actions: shopActions(run.run) })).body as unknown as { profile: { cpu: boolean } };
+    expect(met.profile.cpu).toBe(true);
+  });
+
+  test('a lobby place lapses when the page stops asking, and a second account from one address is turned away', async () => {
+    const { as, at, now, db } = setup((who) => (who === 'ann' || who === 'alt' ? 'same-address' : null));
+    const ann = as('ann');
+    const alt = as('alt');
+    await ann('/tournament/join', {});
+    db.prepare(`INSERT INTO user_ips (user_id, ip_hash, first_seen, last_seen) VALUES ('dev:ann', 'same-address', 0, 0)`).run();
+    const refused = await alt('/tournament/join', {});
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toMatch(/address/);
+    at(now() + LOBBY_SEEN_MS + 1);
+    expect((await alt('/tournament')).body.lobby.count).toBe(0);
+  });
+});

@@ -11,7 +11,11 @@ const KEY = 'aoe-vod-online-v1';
 export type OnlineRun = { id: string; run: VodRun };
 /** Where a finished daily run placed on the day's board (only on the reply that finishes it). */
 export type DailyPlace = { day: string; rank: number; of: number };
-export type TurnReply = { run: VodRun; them: Team; profile: VodProfile; result: RoundResult; daily?: DailyPlace | null; battle?: number; unlocked?: string[] };
+export type TurnReply = {
+  run: VodRun; them: Team; profile: VodProfile; result: RoundResult; daily?: DailyPlace | null; battle?: number; unlocked?: string[];
+  /** A tournament round: the pair's one battle seed, whether this side is the mirrored one, and a place once out (or over). */
+  seed?: number; mirror?: boolean; place?: number | null; done?: boolean;
+};
 
 /** Why a call failed: `stale` carries the server's run to adopt. */
 export class VodApiError extends Error {
@@ -129,7 +133,7 @@ export const hideFromBoards = (hide: boolean) => call<{ hidden: boolean }>('/boa
 
 /** Who was on the other side of a battle in your history. */
 export type HistoryFoe = { name: string; url: string | null; cpu: boolean; photo: string; runName: string };
-export type HistoryRow = { battle: number; outcome: 'win' | 'loss' | 'draw'; at: number; round: number; rules: number; daily: boolean; vs: HistoryFoe };
+export type HistoryRow = { battle: number; outcome: 'win' | 'loss' | 'draw'; at: number; round: number; rules: number; daily: boolean; tournament?: boolean; vs: HistoryFoe };
 /** Your last 50 battles, and the last 50 other players fought against your lines (outcomes from your side). */
 export const fetchHistory = () => call<{ rules: number; mine: HistoryRow[]; theirs: HistoryRow[] }>('/history');
 /** A battle from your history, to watch again. */
@@ -137,3 +141,18 @@ export async function fetchBattle(id: number): Promise<Replay> {
   const r = await call<Replay>(`/battles/${id}`);
   return { ...r, a: TeamSchema.parse(r.a), b: TeamSchema.parse(r.b) };
 }
+
+/** One player in a tournament's standings. */
+export type TourStanding = { name: string; photo: string; lives: number; wins: number; out: number | null; place: number | null; ready: boolean; you: boolean };
+/** The tournament you're in (running, or finished in the last hour). */
+export type TourMine = {
+  id: string; state: 'running' | 'done'; round: number; deadline: number | null; runId: string; run: VodRun;
+  sent: boolean; out: number | null; place: number | null; last: TurnReply | null; standings: TourStanding[];
+};
+export type TourView = { now: number; lobby: { id: string | null; size: number; count: number; joined: boolean }; mine: TourMine | null };
+
+const tourView = (v: TourView): TourView => (v.mine ? { ...v, mine: { ...v.mine, run: VodRunSchema.parse(v.mine.run) } } : v);
+export const tournamentState = async () => tourView(await call<TourView>('/tournament'));
+export const joinTournament = async () => tourView(await call<TourView>('/tournament/join', {}));
+export const leaveTournament = async () => tourView(await call<TourView>('/tournament/leave', {}));
+export const sendTournamentTurn = async (round: number, actions: VodAction[]) => tourView(await call<TourView>('/tournament/turn', { round, actions }));

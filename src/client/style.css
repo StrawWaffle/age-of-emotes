@@ -929,6 +929,19 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
   border-radius: 6px 4px 7px 5px; box-shadow: none; transform: rotate(-3deg); cursor: help;
 }
 .vod-result .daily-note { font-family: var(--hand); color: var(--blue-ink); }
+/* Tournaments (tournament.ts): the menu card, the tag and clock in the run's top bar,
+   the banner when one starts during a run, and the standings. */
+.menu .tour-card .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.menu .tour-card #tour-status { min-height: 2.6em; }
+.vod .vod-top button.tour-tag { cursor: pointer; }
+.vod .vod-top .tour-clock { font-family: var(--num); font-weight: 800; font-size: 18px; min-width: 4ch; }
+.vod .vod-top .tour-clock.urgent { color: var(--them-ink); }
+.tour-banner { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 50; background: var(--hi); color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 8px; padding: 8px 12px; display: flex; gap: 10px; align-items: center; font-size: 18px; }
+.tour-banner[hidden] { display: none; }
+.standings .board.tour li { grid-template-columns: 30px 24px minmax(0, 1fr) 56px 40px 70px; }
+.standings .board.tour li.out { color: var(--soft); }
+.standings .board.tour .st { text-align: right; }
 @media (orientation: landscape) and (max-height: 520px) {
   .menu .go-card + .go-card { margin-top: 10px; }
   .menu .daily-card { padding: 10px 16px; }
@@ -1155,6 +1168,7 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .vod-foe.bg-rose { background: color-mix(in srgb, #f0a3b6 45%, var(--card)); }
 .vod-foe.bg-night { background: #1d2230; color: #ecebe6; }
 .vod-foe.bg-gold { background: linear-gradient(135deg, #f3dc8c, #e2b84f 45%, #f6e7a8 60%, #d6a93c); }
+.vod-foe.bg-podium { background: repeating-linear-gradient(90deg, color-mix(in srgb, #3b5bb5 22%, var(--card)) 0 18px, color-mix(in srgb, #d9342b 18%, var(--card)) 18px 36px); }
 .vod-foe.bg-night .tags { color: #b8b6ae; }
 .vod-foe.bg-night .run-name { color: #ecebe6; }
 .vod-foe.bg-night .taunt { color: #161616; }
@@ -1190,6 +1204,7 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .card-editor .swatch.bg-kraft, .card-editor .swatch.bg-kraft:hover { background: color-mix(in srgb, #c49a6c 55%, var(--card)); }
 .card-editor .swatch.bg-mint, .card-editor .swatch.bg-mint:hover { background: color-mix(in srgb, #8fd6b0 45%, var(--card)); }
 .card-editor .swatch.bg-rose, .card-editor .swatch.bg-rose:hover { background: color-mix(in srgb, #f0a3b6 45%, var(--card)); }
+.card-editor .swatch.bg-podium, .card-editor .swatch.bg-podium:hover { background: repeating-linear-gradient(90deg, color-mix(in srgb, #3b5bb5 22%, var(--card)) 0 8px, color-mix(in srgb, #d9342b 18%, var(--card)) 8px 16px); }
 .card-editor .swatch.bg-night, .card-editor .swatch.bg-night:hover { background: #1d2230; }
 .card-editor .swatch.bg-emote, .card-editor .swatch.bg-emote:hover { background: var(--card); }
 .card-editor .swatch.bg-gold, .card-editor .swatch.bg-gold:hover { background: linear-gradient(135deg, #f3dc8c, #e2b84f 45%, #f6e7a8 60%, #d6a93c); }

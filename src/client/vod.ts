@@ -29,7 +29,8 @@ import { audio, audioControls, ERA_TRACKS } from './audio';
 import { reportError } from './errors';
 import { openFeedback, paperDialog } from './dialogs';
 import { update } from './update';
-import { pendingFor, playTurn, savePending, shareBattle, startOnlineRun, VodApiError, type DailyPlace, type OnlineRun, type TurnReply } from './vod-online';
+import { pendingFor, playTurn, savePending, sendTournamentTurn, shareBattle, startOnlineRun, tournamentState, VodApiError, type DailyPlace, type OnlineRun, type TourMine, type TourStanding, type TourView, type TurnReply } from './vod-online';
+import { openStandings, ordinal } from './tournament';
 import { dailySeed } from '../sim/daily';
 import { nameIndex, nameText, RUN_FIRST, RUN_SECOND, seedName } from '../sim/run-names';
 import { crumpleBall, DEFAULT_LOOKS, drawArena, eraserCrumbs, inkColor, koLabel, winMark } from './looks';
@@ -44,6 +45,8 @@ const DAILY_KEY = 'aoe-vod-daily-v1';
 
 /** A daily challenge run (online when `start.online` is given too); `onBoards` opens the boards. */
 export type DailyOpts = { day: string; onBoards: () => void };
+/** A tournament being played: the server's view when the screen opened, and its clock then. */
+export type TourOpts = { mine: TourMine; now: number };
 export const ROLE_NAME = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' } as const;
 /** Marker colours on paper, the same as the board's CSS. */
 const COLORS = {
@@ -220,6 +223,14 @@ export class VodScreen {
    * moves made on top of it this turn (sent with End turn). Null for an offline run.
    */
   private online: { id: string; base: VodRun; log: VodAction[] } | null = null;
+  /**
+   * A tournament (server/tournament.ts): its clock (`skew` from the server's), the round
+   * whose moves were sent and what they were, the standings, and the place once out or over.
+   */
+  private tour: {
+    id: string; deadline: number | null; skew: number; sent: number | null; sentLog: VodAction[]; standings: TourStanding[]; round: number;
+    place: number | null; done: boolean; poll: number; tick: number; clock: HTMLElement | null;
+  } | null = null;
   /** A daily challenge run, and where it placed once it's over (signed in). */
   private daily: DailyOpts | null = null;
   private dailyPlace: DailyPlace | null = null;
@@ -269,12 +280,21 @@ export class VodScreen {
   };
   private resize = () => { this.sizeCanvas(); this.draw(); };
 
-  constructor(private root: HTMLElement, private onExit: () => void, start: { fresh?: boolean; online?: OnlineRun; round?: number; daily?: DailyOpts; replay?: Replay } = {}) {
+  constructor(private root: HTMLElement, private onExit: () => void, start: { fresh?: boolean; online?: OnlineRun; round?: number; daily?: DailyOpts; replay?: Replay; tournament?: TourOpts } = {}) {
     this.daily = start.daily ?? null;
     this.replayOf = start.replay ?? null;
     if (start.replay) {
       // Watching a shared battle: a stand-in run that's never saved.
       this.run = newRun(1);
+    } else if (start.tournament) {
+      const m = start.tournament.mine;
+      const log = pendingFor(m.runId, m.run);
+      this.run = this.adopt(m.runId, m.run, log);
+      this.tour = {
+        id: m.id, deadline: m.deadline, skew: start.tournament.now - Date.now(), sent: m.sent ? m.round : null, sentLog: m.sent ? log : [],
+        standings: m.standings, round: m.round, place: m.place, done: m.state === 'done', poll: 0, tick: 0, clock: null,
+      };
+      if (m.sent) this.busy = true;
     } else if (start.online) {
       this.run = this.adopt(start.online.id, start.online.run, pendingFor(start.online.id, start.online.run));
     } else if (start.daily) {
@@ -370,11 +390,17 @@ export class VodScreen {
     this.draw();
     if (this.replayOf) this.watchReplay(this.replayOf);
     else if (this.phase === 'shop') playIcons(this.els.board);
+    if (this.tour) {
+      this.tour.poll = window.setInterval(() => void this.askTour(), 2500);
+      this.tour.tick = window.setInterval(() => this.tickTour(), 500);
+      if (this.tour.sent !== null) this.toast('Waiting for the others\u2026', 5000);
+    }
     this.loop();
   }
 
   dispose() {
     cancelAnimationFrame(this.raf);
+    if (this.tour) { window.clearInterval(this.tour.poll); window.clearInterval(this.tour.tick); }
     this.endPress();
     window.removeEventListener('keydown', this.keyHandler);
     window.removeEventListener('resize', this.resize);
@@ -386,6 +412,8 @@ export class VodScreen {
   /* ------------------------------------------------------------ actions */
 
   private act(a: VodAction, at?: HTMLElement | null) {
+    // A tournament turn that's been sent is settled: it waits for the others.
+    if (this.tour && (this.tour.sent === this.run.round || this.tour.done)) { this.refuse(this.tour.done ? 'The tournament is over.' : 'Your turn is in. Waiting for the others.', at ?? null); return false; }
     const before = snapshot(this.run);
     const rects = this.rects();
     // A sold card is gone after the redraw: keep a copy to crumple.
@@ -606,9 +634,100 @@ export class VodScreen {
       while (COACH[this.coach] && COACH[this.coach]!.round <= this.run.round) this.coach++;
       this.nextCoach(false, true);
     }
+    if (this.tour) { void this.fightTournament(); return; }
     if (this.online) { void this.fightOnline(this.online); return; }
     const { team: them, name, profile } = cpuTeam(opponentSeed(this.run), this.run.round);
     this.watch(them as Team, name, profile, null);
+  }
+
+  /* ------------------------------------------------------------ tournament */
+
+  private tourNow() { return Date.now() + (this.tour?.skew ?? 0); }
+
+  /** Sends this round's moves; the battle comes once everyone's are in, or the time is up (askTour). */
+  private async fightTournament() {
+    const t = this.tour;
+    const o = this.online;
+    if (!t || !o || t.sent === this.run.round || t.done || this.run.over || this.busy) return;
+    const round = this.run.round;
+    this.busy = true;
+    this.pick = null;
+    this.hidePop();
+    this.drawBar();
+    try {
+      const v = await sendTournamentTurn(round, o.log);
+      t.sent = round;
+      t.sentLog = [...o.log];
+      this.toast('Waiting for the others\u2026', 5000);
+      this.onTour(v);
+    } catch (e) {
+      this.busy = false;
+      if (e instanceof VodApiError && e.update) { this.toast('The game has been updated. Reloading\u2026', 4000); window.setTimeout(update, 1500); return; }
+      if (e instanceof VodApiError && e.stale) { this.run = this.adopt(o.id, e.stale, []); this.persist(); }
+      this.toast(e instanceof Error ? e.message : 'Something went wrong. Try again.', 4000);
+      this.draw();
+    }
+  }
+
+  private async askTour() {
+    if (!this.tour || document.hidden && this.phase !== 'shop') return;
+    try { this.onTour(await tournamentState()); } catch { /* asked again in a moment */ }
+  }
+
+  /** What the server says: the clock and standings, and the round's battle once it's been fought. */
+  private onTour(v: TourView) {
+    const t = this.tour;
+    const m = v.mine;
+    if (!t || !m || m.id !== t.id) return;
+    t.skew = v.now - Date.now();
+    t.deadline = m.deadline;
+    t.standings = m.standings;
+    t.round = m.round;
+    const o = this.online!;
+    if (this.phase === 'shop' && m.last && m.last.result.round === this.run.round) {
+      // The round has been fought: play it from the moves the server had (none if the time ran out first).
+      const sent = t.sent === this.run.round ? t.sentLog : [];
+      const run = structuredClone(o.base);
+      for (const a of sent) vodApply(run, a);
+      this.run = run;
+      this.busy = false;
+      this.els.toast.classList.remove('on');
+      if (sent !== t.sentLog || t.sent !== this.run.round) this.toast('Time ran out: your line fought as it was when the round began.', 4000);
+      this.watch(m.last.them, m.last.profile.name, m.last.profile, m.last);
+      return;
+    }
+    if (this.phase === 'shop' && m.run.round > this.run.round + 1) {
+      // Rounds went by while this page was away.
+      this.run = this.adopt(o.id, m.run, []);
+      this.busy = false;
+      this.draw();
+    }
+    if (m.state === 'done' && this.phase === 'shop') { t.done = true; t.place = m.place; this.draw(); }
+    this.drawTourClock();
+  }
+
+  /** The clock in the top bar, and the moves sent for you a moment before it runs out. */
+  private tickTour() {
+    const t = this.tour;
+    if (!t) return;
+    this.drawTourClock();
+    const left = (t.deadline ?? Infinity) - this.tourNow();
+    if (this.phase === 'shop' && !this.busy && t.sent !== this.run.round && !t.done && !this.run.over && left < 3000) {
+      // Naming the team when the time ran out: the words picked so far go in.
+      const naming = document.querySelector<HTMLFormElement>('dialog[open] form.rename');
+      if (naming) naming.requestSubmit(); else void this.fightTournament();
+    }
+  }
+
+  private drawTourClock() {
+    const t = this.tour;
+    const c = t?.clock;
+    if (!t || !c || !c.isConnected) return;
+    if (t.done || t.deadline === null || this.run.over) { c.textContent = ''; return; }
+    const left = Math.max(0, Math.ceil((t.deadline - this.tourNow()) / 1000));
+    const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    c.textContent = this.phase === 'shop' ? (t.sent === this.run.round ? `Sent, ${text}` : text) : `Shop in ${text}`;
+    c.classList.toggle('urgent', this.phase === 'shop' && t.sent !== this.run.round && left <= 10);
   }
 
   /** Sends the turn; the server picks the opponent and counts the battle, then it plays here the same way. */
@@ -649,7 +768,10 @@ export class VodScreen {
     const runSeed = this.run.seed;
     const cpu = opponentSeed(this.run);
     // The round is scored now (so a reload can't undo it); the board then plays it back.
-    let { result, battle } = finishRound(this.run, them, name);
+    // A tournament battle is the pair's one battle, on its seed and from this player's side.
+    const opts = server?.seed !== undefined ? { seed: server.seed, mirror: server.mirror, endless: true } : {};
+    let { result, battle } = finishRound(this.run, them, name, true, opts);
+    if (this.tour && server) { this.tour.place = server.place ?? null; this.tour.done = !!server.done; }
     const share: Watching['share'] = server
       ? (server.battle ? { battle: server.battle } : null)
       : { offline: { round, seed: battleSeed(runSeed, round), a: structuredClone(this.run.team), cpu } };
@@ -692,7 +814,7 @@ export class VodScreen {
 
   /** Plays a shared battle: the same lineup and battle as its player saw, from their side. */
   private watchReplay(rep: Replay) {
-    const battle = runBattle(rep.a, rep.b, rep.seed);
+    const battle = runBattle(rep.a, rep.b, rep.seed, true, rep.mirror);
     const outcome = battle.winner === 0 ? 'win' : battle.winner === 1 ? 'loss' : 'draw';
     const speed = savedSpeed();
     const now = performance.now();
@@ -903,10 +1025,16 @@ export class VodScreen {
       this.draw();
       return;
     }
-    const head = run.over === 'won' ? 'Highlight run!' : run.over === 'lost' ? 'Run over' : r.outcome === 'win' ? 'Win' : r.outcome === 'loss' ? 'Loss' : 'Draw';
+    let head = run.over === 'won' ? 'Highlight run!' : run.over === 'lost' ? 'Run over' : r.outcome === 'win' ? 'Win' : r.outcome === 'loss' ? 'Loss' : 'Draw';
     let more = r.outcome === 'win' ? `${run.wins}/${VOD_WINS} wins` : r.outcome === 'loss' ? `${run.lives} ${run.lives === 1 ? 'life' : 'lives'} left` : 'nobody loses a life';
     if (run.over === 'won') more = `${VOD_WINS} wins`;
     else if (run.over === 'lost') more = `out of lives, ${run.wins} ${run.wins === 1 ? 'win' : 'wins'}`;
+    if (this.tour) {
+      const place = this.tour.place;
+      head = place === 1 ? 'Tournament won!' : place !== null ? `Out in ${ordinal(place)} place` : head;
+      more = place !== null ? `${run.wins} ${run.wins === 1 ? 'win' : 'wins'} in ${run.history.length} rounds`
+        : r.outcome === 'win' ? `${run.wins} ${run.wins === 1 ? 'win' : 'wins'}` : r.outcome === 'loss' ? `${run.lives} ${run.lives === 1 ? 'life' : 'lives'} left` : 'nobody loses a life';
+    }
     const era = ERA_ROUND.includes(run.round) && !run.over ? `the ${AGES[topEra(run.round)]!.name} era opens` : '';
     const res = this.els.result;
     res.className = `vod-result ${r.outcome}`;
@@ -1284,13 +1412,15 @@ export class VodScreen {
     // In the battle the shop's gold and "?" are put away; the opponent's name is on its tag and the field.
     top.replaceChildren(
       h('button', { type: 'button', className: 'back', textContent: 'Menu', onclick: () => this.onExit() }),
+      ...(this.tour ? this.tourTags() : []),
       ...(this.daily ? [tipped(h('button', { type: 'button', className: 'daily-tag' }, 'Daily'), this.online ? TIPS.daily : `${TIPS.daily} Played signed out, it isn't on the board.`)] : []),
       tipped(h('button', { type: 'button', className: 'round' }, `Round ${watching ? this.battle!.round : run.round}`), TIPS.round),
       ...(watching ? [] : [tipped(h('button', { type: 'button', className: 'help', textContent: '?' }), TIPS.help, 'How to play'),
         h('button', { type: 'button', className: 'book', textContent: 'Compendium', title: 'Every emote, item, class and duo (C)', onclick: () => openCompendium() })]),
       ...(this.replayOf ? [h('span', { className: 'replay-tag' }, 'Replay')] : [
         stat('lives', 'Lives', `${shown.lives}`, `${shown.lives} of ${VOD_LIVES} lives left`, TIPS.lives),
-        stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`, TIPS.wins)]),
+        this.tour ? stat('wins', 'Wins', `${shown.wins}`, `${shown.wins} wins`, 'Battles won in this tournament.')
+          : stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`, TIPS.wins)]),
       ...(watching ? [] : [stat('gold', 'Gold', `${shown.gold}`, `${shown.gold} gold`, TIPS.gold)]),
       // The team's name, once it's been picked before the first battle.
       ...(watching || !run.name ? [] : [h('span', { className: 'team-name' }, runName(run))]),
@@ -1301,6 +1431,19 @@ export class VodScreen {
     this.drawBar();
     if (watching) this.sizeCanvas();
     this.drawCoach();
+  }
+
+  /** The tournament's tag (it opens the standings) and its clock. */
+  private tourTags(): HTMLElement[] {
+    const t = this.tour!;
+    const left = t.standings.filter((s) => s.out === null && s.place === null).length;
+    const tag = h('button', { type: 'button', className: 'daily-tag tour-tag', title: 'Standings', onclick: () => openStandings(t.standings, t.round, t.done) },
+      t.done ? 'Tournament over' : `Tournament: ${left} left`);
+    t.clock = h('span', { className: 'tour-clock' });
+    t.clock.setAttribute('role', 'timer');
+    t.clock.title = 'Time left to shop. Your moves are sent for you just before it runs out.';
+    window.setTimeout(() => this.drawTourClock());
+    return [tag, t.clock];
   }
 
   /* ------------------------------------------------------------ first-run tips */
@@ -1450,6 +1593,14 @@ export class VodScreen {
     const run = this.run;
     const bar = this.els.bar;
     if (this.phase !== 'shop') { this.drawBattleBar(); return; }
+    if (this.tour && (run.over || this.tour.done)) {
+      const t = this.tour;
+      bar.replaceChildren(
+        h('span', { className: 'zone idle' }),
+        h('button', { type: 'button', className: 'big', textContent: 'Standings', onclick: () => openStandings(t.standings, t.round, t.done) }),
+        h('button', { type: 'button', className: 'big primary end', textContent: 'Menu', onclick: () => this.onExit() }));
+      return;
+    }
     const roll = h('button', { type: 'button', className: 'big roll', disabled: run.gold < ROLL_COST || !!run.over },
       'Roll', h('span', { className: 'coin' }, String(ROLL_COST)));
     roll.onclick = () => { this.pick = null; this.hidePop(); if (this.act({ t: 'roll' })) this.animateShop(); };

@@ -138,6 +138,38 @@ export function openDb(dir: string) {
     CREATE INDEX IF NOT EXISTS user_ips_hash ON user_ips(ip_hash);
   `);
   if (fresh) db.exec('UPDATE users SET card = NULL;');
+  // Tournaments (18 Dec, server/tournament.ts). A tournament's runs, lines and battles are
+  // ordinary vod_ rows marked with its id, so history and replays work for them too; a
+  // tournament battle is fought on one seed for both players (the second one mirrored).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS tournaments (
+      id TEXT PRIMARY KEY,
+      rules INTEGER NOT NULL,
+      size INTEGER NOT NULL,        -- players needed to start
+      state TEXT NOT NULL,          -- open, running or done
+      created_at INTEGER NOT NULL,
+      started_at INTEGER,
+      round INTEGER NOT NULL DEFAULT 0,
+      deadline INTEGER,             -- when the current shop's time is up
+      finished_at INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS tournament_entries (
+      tournament_id TEXT NOT NULL REFERENCES tournaments(id),
+      user_id TEXT NOT NULL REFERENCES users(id),
+      joined_at INTEGER NOT NULL,
+      seen_at INTEGER NOT NULL,     -- the page last asked; a lobby place lapses without it
+      run_id TEXT,                  -- the vod_runs row once it starts
+      turn TEXT,                    -- this round's moves as JSON, once sent
+      turn_round INTEGER,
+      last_foe TEXT,                -- last round's opponent, kept apart next round when possible
+      out_round INTEGER,            -- the round they ran out of lives
+      place INTEGER,
+      PRIMARY KEY (tournament_id, user_id)
+    );
+  `);
+  if (!cols('vod_runs').includes('tournament')) db.exec('ALTER TABLE vod_runs ADD COLUMN tournament TEXT;');
+  if (!cols('vod_lines').includes('tournament')) db.exec('ALTER TABLE vod_lines ADD COLUMN tournament TEXT;');
+  if (!cols('vod_battles').includes('seed')) db.exec('ALTER TABLE vod_battles ADD COLUMN seed INTEGER; ALTER TABLE vod_battles ADD COLUMN mirror INTEGER;');
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS vod_battles_share ON vod_battles(share) WHERE share IS NOT NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS vod_runs_daily_once ON vod_runs(user_id, daily) WHERE daily IS NOT NULL;

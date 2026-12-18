@@ -13,6 +13,7 @@ import { vodRoutes } from './vod';
 import { feedbackRoutes } from './feedback';
 import { adminRoutes } from './admin';
 import { ipLog } from './ips';
+import { tournaments } from './tournament';
 
 const env = loadEnv();
 const db = openDb(env.DATA_DIR);
@@ -41,6 +42,13 @@ app.get('/api/health', (c) => c.json({ ok: true, ...lobby.stats }));
 app.get('/api/me', (c) => c.json({ user: userForSession(db, getCookie(c, SESSION_COOKIE)) }));
 
 app.route('/api/vod', vodRoutes(db));
+// Tournaments (server/tournament.ts): pages ask every few seconds, and this clock plays a
+// round whose time is up when nobody is asking.
+// Locally (dev sign-in only) AOE_TOURNAMENT_SIZE makes a smaller lobby to try it with.
+const devSize = env.DEV_LOGIN === '1' && process.env.AOE_TOURNAMENT_SIZE ? Number(process.env.AOE_TOURNAMENT_SIZE) : undefined;
+const tourney = tournaments(db, { size: devSize, addressOf: (c) => { const ip = c.req.header('cf-connecting-ip'); return ip ? ips.hash(ip) : null; } });
+app.route('/api/vod/tournament', tourney.app);
+setInterval(() => void tourney.tick().catch((e: unknown) => console.error('tournament tick', e)), 3000).unref();
 app.route('/api/feedback', feedbackRoutes(db));
 app.route('/api/admin', adminRoutes(db));
 

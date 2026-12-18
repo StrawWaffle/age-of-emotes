@@ -55,7 +55,7 @@ export function seasonBoard(db: Db, rules: number, viewer: string | null): Board
     SELECT b.user_id, u.name, u.team, u.hide_from_boards AS hidden, b.wins, b.lives, b.rounds, b.t FROM (
       SELECT user_id, wins, lives, rounds, updated_at AS t,
         ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY wins DESC, lives DESC, updated_at ASC) AS k
-      FROM vod_runs WHERE rules = ? AND daily IS NULL AND rounds > 0
+      FROM vod_runs WHERE rules = ? AND daily IS NULL AND tournament IS NULL AND rounds > 0
     ) b JOIN users u ON u.id = b.user_id
     WHERE b.k = 1
     ORDER BY b.wins DESC, b.lives DESC, b.t ASC`).all(rules) as Entry[];

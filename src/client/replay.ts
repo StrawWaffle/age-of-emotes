@@ -9,7 +9,8 @@ import { z } from 'zod';
 import { CardSchema, looksOf } from '../sim/card';
 import { cpuTeam, TeamSchema, VOD_RULES, type Team, type VodProfile } from '../sim/vod';
 
-export type Replay = { rules: number; round: number; seed: number; a: Team; b: Team; left: VodProfile; right: VodProfile };
+/** `mirror`: a tournament battle seen from the second player's side (the sim's lot turned over). */
+export type Replay = { rules: number; round: number; seed: number; mirror?: boolean; a: Team; b: Team; left: VodProfile; right: VodProfile };
 
 const OfflineSchema = z.object({
   v: z.literal(1), rules: z.number().int(), round: z.number().int().min(1).max(200), seed: z.number().int(),

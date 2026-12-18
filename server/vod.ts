@@ -29,7 +29,7 @@ import { cachedDggProfile, DGG_NAME, profileUrl } from './dgg-profile';
 
 const TurnSchema = z.object({ round: z.number().int().min(1).max(200), actions: z.array(VodActionSchema).max(300) });
 
-type RunRow = { id: string; user_id: string; rules: number; run: string; faced: string; last_turn: string | null; daily: string | null };
+type RunRow = { id: string; user_id: string; rules: number; run: string; faced: string; last_turn: string | null; daily: string | null; tournament: string | null };
 
 export function vodRoutes(db: Db) {
   const app = new Hono();
@@ -48,7 +48,7 @@ export function vodRoutes(db: Db) {
   app.get('/current', (c) => {
     const user = me(c);
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
-    const row = db.prepare(`SELECT id, rules, run FROM vod_runs WHERE user_id = ? AND daily IS NULL ORDER BY updated_at DESC LIMIT 1`)
+    const row = db.prepare(`SELECT id, rules, run FROM vod_runs WHERE user_id = ? AND daily IS NULL AND tournament IS NULL ORDER BY updated_at DESC LIMIT 1`)
       .get(user.id) as { id: string; rules: number; run: string } | undefined;
     const run = row ? (JSON.parse(row.run) as VodRun) : null;
     if (!row || !run || run.over) return c.json(null);
@@ -170,14 +170,14 @@ export function vodRoutes(db: Db) {
   /** The replay of a battle: both lines, the seed and both cards, as its player saw it. */
   const replayFrom = async (where: string, arg: string | number) => {
     const r = db.prepare(`
-      SELECT b.id, b.outcome, l.team AS a, l.round, l.rules, ru.run, ru.user_id, u.name, u.team AS user_team, u.card, u.hide_from_boards AS hidden,
+      SELECT b.id, b.outcome, b.seed, b.mirror, l.team AS a, l.round, l.rules, ru.run, ru.user_id, u.name, u.team AS user_team, u.card, u.hide_from_boards AS hidden,
         al.team AS b, al.user_id AS foe_id, fu.name AS foe_name, fu.team AS foe_team, fu.card AS foe_card, fu.hide_from_boards AS foe_hidden, fr.run AS foe_run
       FROM vod_battles b JOIN vod_lines l ON l.id = b.line_id JOIN vod_runs ru ON ru.id = b.run_id JOIN users u ON u.id = ru.user_id
       LEFT JOIN vod_lines al ON al.id = b.against_line LEFT JOIN users fu ON fu.id = al.user_id LEFT JOIN vod_runs fr ON fr.id = al.run_id
       WHERE ${where}`).get(arg) as ReplayRow | undefined;
     if (!r) return null;
     const run = JSON.parse(r.run) as VodRun;
-    const seed = battleSeed(run.seed, r.round);
+    const seed = r.seed ?? battleSeed(run.seed, r.round);
     const left = await playerCard(r.user_id, r.name, r.user_team, r.card, r.hidden, run);
     let right: VodProfile;
     let b: Team;
@@ -189,7 +189,7 @@ export function vodRoutes(db: Db) {
       b = cpu.team;
       right = cpu.profile;
     }
-    return { reply: { rules: r.rules, round: r.round, seed, a: JSON.parse(r.a) as Team, b, left, right, outcome: r.outcome }, player: r.user_id, foe: r.foe_id };
+    return { reply: { rules: r.rules, round: r.round, seed, mirror: !!r.mirror, a: JSON.parse(r.a) as Team, b, left, right, outcome: r.outcome }, player: r.user_id, foe: r.foe_id };
   };
 
   app.get('/replays/:token', async (c) => {
@@ -215,13 +215,13 @@ export function vodRoutes(db: Db) {
   app.get('/history', (c) => {
     const user = me(c);
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
-    type Row = { id: number; outcome: string; at: number; round: number; rules: number; daily: string | null; run: string; foe_id: string | null; foe_name: string | null; foe_hidden: number | null; foe_card: string | null; foe_run_name: string | null; foe_seed: number | null };
+    type Row = { id: number; outcome: string; at: number; round: number; rules: number; daily: string | null; tournament: string | null; run: string; foe_id: string | null; foe_name: string | null; foe_hidden: number | null; foe_card: string | null; foe_run_name: string | null; foe_seed: number | null };
     const who = (id: string, name: string | null, hidden: number | null, card: string | null, runName: string | null, seed: number | null) => ({
       name: hidden ? 'A player' : name ?? '', url: hidden || !name || id.startsWith('dev:') || !DGG_NAME.test(name) ? null : profileUrl(name), cpu: false,
       photo: parseCard(card).photo ?? 'Chatting', runName: runName ? nameText(JSON.parse(runName) as [number, number]) : nameText(seedName(seed ?? 0)),
     });
     const mine = (db.prepare(`
-      SELECT b.id, b.outcome, b.created_at AS at, l.round, l.rules, r.daily, r.run,
+      SELECT b.id, b.outcome, b.created_at AS at, l.round, l.rules, r.daily, r.tournament, r.run,
         al.user_id AS foe_id, fu.name AS foe_name, fu.hide_from_boards AS foe_hidden, fu.card AS foe_card,
         json_extract(fr.run, '$.name') AS foe_run_name, json_extract(fr.run, '$.seed') AS foe_seed
       FROM vod_battles b JOIN vod_lines l ON l.id = b.line_id JOIN vod_runs r ON r.id = b.run_id
@@ -234,18 +234,18 @@ export function vodRoutes(db: Db) {
         const p = cpuProfile(opponentSeed({ ...run, round: x.round }));
         vs = { name: p.name, url: null, cpu: true, photo: p.photo, runName: p.runName };
       }
-      return { battle: x.id, outcome: x.outcome, at: x.at, round: x.round, rules: x.rules, daily: !!x.daily, vs };
+      return { battle: x.id, outcome: x.outcome, at: x.at, round: x.round, rules: x.rules, daily: !!x.daily, tournament: !!x.tournament, vs };
     });
     // Battles against your lines: the other player's outcome turned round to your line's.
     const flip: Record<string, string> = { win: 'loss', loss: 'win', draw: 'draw' };
     const theirs = (db.prepare(`
-      SELECT b.id, b.outcome, b.created_at AS at, l.round, l.rules, NULL AS daily, r.run,
+      SELECT b.id, b.outcome, b.created_at AS at, l.round, l.rules, NULL AS daily, r.tournament, r.run,
         r.user_id AS foe_id, u.name AS foe_name, u.hide_from_boards AS foe_hidden, u.card AS foe_card,
         json_extract(r.run, '$.name') AS foe_run_name, json_extract(r.run, '$.seed') AS foe_seed
       FROM vod_battles b JOIN vod_lines al ON al.id = b.against_line JOIN vod_lines l ON l.id = b.line_id
       JOIN vod_runs r ON r.id = b.run_id JOIN users u ON u.id = r.user_id
       WHERE al.user_id = ? AND r.user_id != ? ORDER BY b.id DESC LIMIT 50`).all(user.id, user.id) as Row[]).map((x) => ({
-      battle: x.id, outcome: flip[x.outcome] ?? x.outcome, at: x.at, round: x.round, rules: x.rules, daily: false,
+      battle: x.id, outcome: flip[x.outcome] ?? x.outcome, at: x.at, round: x.round, rules: x.rules, daily: false, tournament: !!x.tournament,
       vs: who(x.foe_id!, x.foe_name, x.foe_hidden, x.foe_card, x.foe_run_name, x.foe_seed),
     }));
     return c.json({ rules: VOD_RULES, mine, theirs });
@@ -255,8 +255,9 @@ export function vodRoutes(db: Db) {
   app.post('/runs/:id/turn', async (c) => {
     const user = me(c);
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
-    const row = db.prepare(`SELECT id, user_id, rules, run, faced, last_turn, daily FROM vod_runs WHERE id = ?`).get(c.req.param('id')) as RunRow | undefined;
+    const row = db.prepare(`SELECT id, user_id, rules, run, faced, last_turn, daily, tournament FROM vod_runs WHERE id = ?`).get(c.req.param('id')) as RunRow | undefined;
     if (!row || row.user_id !== user.id) return c.json({ error: 'No such run.' }, 404);
+    if (row.tournament) return c.json({ error: 'A tournament\u2019s turns go through the tournament.' }, 409);
     const body = TurnSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'That turn makes no sense.' }, 400);
     const run = VodRunSchema.parse(JSON.parse(row.run));
@@ -315,7 +316,7 @@ export function vodRoutes(db: Db) {
 }
 
 type ReplayRow = {
-  outcome: string; a: string; round: number; rules: number; run: string; user_id: string; name: string; user_team: string | null; card: string | null; hidden: number;
+  outcome: string; seed: number | null; mirror: number | null; a: string; round: number; rules: number; run: string; user_id: string; name: string; user_team: string | null; card: string | null; hidden: number;
   b: string | null; foe_id: string | null; foe_name: string | null; foe_team: string | null; foe_card: string | null; foe_hidden: number | null; foe_run: string | null;
 };
 
@@ -323,7 +324,7 @@ type ReplayRow = {
  * A player's card on a shared battle: their profile, card picks and team name. Someone
  * who hides from the boards is "A player" there too, with only their picks showing.
  */
-async function playerCard(id: string, name: string, team: string | null, card: string | null, hidden: number, run: VodRun | null): Promise<VodProfile> {
+export async function playerCard(id: string, name: string, team: string | null, card: string | null, hidden: number, run: VodRun | null): Promise<VodProfile> {
   const picks = parseCard(card);
   const runName = run ? nameText(run.name ?? seedName(run.seed)) : undefined;
   if (hidden) {
@@ -335,7 +336,7 @@ async function playerCard(id: string, name: string, team: string | null, card: s
 type LineRow = { id: number; user_id: string; team: string; name: string; team_name: string | null; card: string | null; run_name: string | null; run_seed: number | null };
 
 /** A stored card, or the plain one when there's none (or it no longer parses). */
-function parseCard(json: string | null): Card {
+export function parseCard(json: string | null): Card {
   const p = json ? CardSchema.safeParse(JSON.parse(json)) : null;
   return p?.success ? p.data : DEFAULT_CARD;
 }
@@ -356,7 +357,7 @@ function pickLine(db: Db, userId: string, rec: { wins: number; lives: number; ro
     SELECT l.id, l.user_id, l.team, u.name, u.team AS team_name, u.card,
       json_extract(r.run, '$.name') AS run_name, json_extract(r.run, '$.seed') AS run_seed
     FROM vod_lines l JOIN users u ON u.id = l.user_id LEFT JOIN vod_runs r ON r.id = l.run_id
-    WHERE l.rules = ? AND l.round = ? AND l.user_id != ? AND l.daily IS NULL
+    WHERE l.rules = ? AND l.round = ? AND l.user_id != ? AND l.daily IS NULL AND l.tournament IS NULL
     ORDER BY ABS(l.wins - ?) * 2 + ABS(l.lives - ?), l.created_at DESC
     LIMIT 40`).all(VOD_RULES, rec.round, userId, rec.wins, rec.lives) as LineRow[];
   const seen = new Set<string>();

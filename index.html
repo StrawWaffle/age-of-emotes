@@ -91,6 +91,15 @@
               <button id="boards" type="button">Boards</button>
             </div>
           </div>
+          <div class="go-card tour-card" aria-labelledby="tour-h">
+            <h2 id="tour-h">Tournament</h2>
+            <p class="muted">12 players at once, no schedule: it starts when the lobby is full. Each round the shop has a clock, everyone left meets someone else left, and a loss costs a life. Last one standing wins, and the top three get card pieces you can't get anywhere else.</p>
+            <p id="tour-status" class="small muted" aria-live="polite">Sign in with destiny.gg to join. It starts when 12 have signed up.</p>
+            <div class="row">
+              <button id="tour-join" type="button" hidden>Join</button>
+              <button id="tour-share" type="button">Copy link</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -170,6 +179,7 @@
       <p id="toast" class="toast" role="status" aria-live="polite"></p>
     </div>
     <div id="vod" class="vod" hidden></div>
+    <div id="tour-banner" class="tour-banner" role="status" hidden>The tournament has started. <button type="button" class="primary">Go to it</button></div>
     <script type="module" src="/src/client/main.ts"></script>
   </body>
 </html>

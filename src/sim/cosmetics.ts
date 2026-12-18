@@ -43,6 +43,8 @@ export type Kind = 'bg' | 'photo' | 'arena' | 'entrance' | 'ko' | 'ink' | 'win' 
 export type Cosmetic = { id: string; kind: Kind; name: string; rarity: Rarity } & Way;
 const first = (n: number) => (p: Progress) => p.dailyFirsts >= n;
 const exclusive = (how: string, has: (p: Progress) => boolean): Way => ({ how, has, exclusive: true });
+/** Given for a tournament placing (server/tournament.ts keeps it in user_unlocks). */
+const placing = (how: string, id: string): Way => exclusive(how, (p) => p.given.includes(id));
 
 /** Card backgrounds. */
 const BG_WAYS: Record<CardBg, [Rarity, Way]> = {
@@ -57,6 +59,7 @@ const BG_WAYS: Record<CardBg, [Rarity, Way]> = {
   night: ['epic', goal('Win a run.', (p) => p.runWins >= 1)],
   emote: ['legendary', goal('Win 5 runs.', (p) => p.runWins >= 5)],
   gold: ['legendary', exclusive('Finish first on a day\u2019s daily board.', first(1))],
+  podium: ['epic', placing('Finish in the top 3 of a tournament.', 'bg:podium')],
 };
 
 /** The battle and desk pieces: kind -> value -> how it's earned. */
@@ -101,6 +104,7 @@ const LOOK_WAYS: { [K in 'arena' | 'entrance' | 'ko' | 'ink' | 'win' | 'toy' | '
     aplus: ['rare', goal('Reach 6 wins in one run.', (p) => p.bestWins >= 6)],
     stamp: ['epic', drop('win:stamp')],
     confetti: ['legendary', goal('Finish the daily 7 days in a row.', (p) => p.dailyStreak >= 7)],
+    trophy: ['legendary', placing('Win a tournament.', 'win:trophy')],
   },
   toy: {
     die: ['common', start],
