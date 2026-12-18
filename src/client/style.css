@@ -596,7 +596,9 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 }
 .vod-turn { display: none; }
 @media (orientation: portrait) and (max-width: 760px) {
-  .vod-turn { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--paper); text-align: center; font-size: 24px; }
+  .vod-turn { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; padding: 24px; background: var(--paper); text-align: center; font-size: 24px; }
+  .vod-turn p { margin: 0; }
+  .vod-turn .small { font-size: 17px; color: var(--soft); }
 }
 @media (prefers-reduced-motion: reduce) {
   .fig.pop, .fig.merged, .fig .float, .vod-top .stat b { animation: none !important; }
@@ -955,6 +957,8 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .lobby .seat.you { background: var(--hi); }
 .lobby .seat .mark { margin-left: auto; flex: none; font-size: 18px; color: var(--soft); }
 .lobby .seat.ready .mark { color: var(--ink); font-weight: bold; }
+.lobby .check-clock { margin: 4px 0; font-family: var(--num); font-size: 22px; font-weight: 700; }
+.lobby .check-clock .check-secs { font-size: 40px; }
 .lobby .rules ul { margin: 0; padding-left: 1.2em; }
 .lobby .rules li + li { margin-top: 4px; }
 .vod .vod-top button.tour-tag { cursor: pointer; }

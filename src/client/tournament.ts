@@ -137,13 +137,13 @@ export function tournamentCard(hooks: Hooks) {
       lead = `Your tournament is on: round ${m.round}.`;
       buttons.push(el('button', { type: 'button', className: 'primary big', textContent: 'Back to the tournament', onclick: () => hooks.open(m, v!.now) }));
     } else if (l.joined && l.check && !l.ready) {
-      lead = `The lobby is full! Press Ready within ${checkSecs(l.check.until)} seconds to keep your seat.`;
+      lead = 'The lobby is full! Press Ready to keep your seat.';
       const b = el('button', { type: 'button', className: 'primary big', textContent: 'I\u2019m ready' });
       b.onclick = () => void act(b, readyTournament);
       buttons.push(b);
     } else if (l.joined && l.check) {
       const more = l.size - l.check.ready;
-      lead = `The lobby is full and you\u2019re ready. Waiting ${checkSecs(l.check.until)} more seconds for ${more} ${more === 1 ? 'player' : 'players'} to press Ready; anyone who doesn\u2019t loses their seat, and it fills again.`;
+      lead = `The lobby is full and you\u2019re ready. Waiting for ${more} ${more === 1 ? 'player' : 'players'} to press Ready; anyone who doesn\u2019t loses their seat, and it fills again.`;
     } else if (l.joined) {
       lead = `You\u2019re in. ${left === 0 ? 'Starting\u2026' : `${left} more to go.`} Keep this page open, in the background is fine: you\u2019ll hear when it fills, and may be asked to press Ready.`;
       const b = el('button', { type: 'button', className: 'big', textContent: 'Leave' });
@@ -170,6 +170,9 @@ export function tournamentCard(hooks: Hooks) {
         el('h2', {}, `${l.count} of ${l.size}`),
         el('p', { textContent: lead }),
         seats,
+        // The check's countdown, big; only its number changes each second (tickCheck), so the
+        // Ready button isn't rebuilt under a press or a keyboard focus.
+        ...(l.joined && l.check ? [el('p', { className: 'check-clock', role: 'timer' }, el('span', { className: 'check-secs' }, String(checkSecs(l.check.until))), ' s left')] : []),
         el('div', { className: 'row' }, ...buttons),
         ...alert,
         msg,
@@ -177,7 +180,7 @@ export function tournamentCard(hooks: Hooks) {
       el('div', { className: 'go-card rules' },
         el('h2', { textContent: 'How it works' }),
         el('ul', {},
-          el('li', { textContent: `It starts once ${l.size} players are in. There's no schedule, so share the link to fill it.` }),
+          el('li', { textContent: `It starts once ${l.size} players are in. There's no schedule, so share the link to fill it. On a phone, the game plays sideways.` }),
           el('li', { textContent: `When it fills, everyone has ${Math.round(READY_MS / 1000)} seconds to press Ready (anyone who joined in the last ${Math.round(READY_KEEP_MS / 60000)} minutes already counts). Whoever doesn't loses their seat, and it fills again.` }),
           el('li', { textContent: `Every round the shop has a clock: ${Math.round(SHOP_MS / 1000)} seconds (${Math.round(FIRST_SHOP_MS / 1000)} for the first, which names your team). Your moves are sent for you as it runs out.` }),
           el('li', { textContent: 'Everyone still in is paired with another player still in, at random, and both watch the same battle. A loss costs a life.' }),
@@ -243,7 +246,11 @@ export function tournamentCard(hooks: Hooks) {
   const tickCheck = () => {
     window.clearInterval(ticker);
     if (!view?.lobby.check || !onPage) return;
-    ticker = window.setInterval(() => { if (view?.lobby.check) drawPage(); else window.clearInterval(ticker); }, 1000);
+    ticker = window.setInterval(() => {
+      const c = view?.lobby.check;
+      if (!c) { window.clearInterval(ticker); return; }
+      page.querySelectorAll('.check-secs').forEach((x) => { x.textContent = String(checkSecs(c.until)); });
+    }, 1000);
   };
 
   const got = (v: TourView) => {

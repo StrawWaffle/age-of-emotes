@@ -515,6 +515,11 @@ class Battle {
     if (!this.record) { this.hits = []; return; }
     // Say whose emote it was: "Their PARDNER shoots the last enemy."
     if (actor && note.startsWith(actor.emote)) note = `${actor.side === 0 ? 'Your' : 'Their'} ${note}`;
+    // And whose the target was: "Their YEEHAW shoots your front", not "the enemy front".
+    if (actor) {
+      const o = actor.side === 0 ? 'their' : 'your';
+      note = note.replace(/\bthe enemy front\b/g, `${o} front`).replace(/\bthe (last|biggest|weakest) enemy\b/g, `${o} $1 emote`);
+    }
     this.frames.push({ lines: this.view(), note, actor: actor?.id ?? null, hits: this.hits, clash, turn: this.turn, ...(last ? { last } : {}) });
     this.hits = [];
   }

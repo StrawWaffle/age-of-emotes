@@ -32,7 +32,7 @@ import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
 import { holdViewport } from './viewport';
 import { checkForUpdate, COMMIT, update, VERSION, watchForUpdates } from './update';
-import { openFeedback, openPatchNotes, patchNotesIfNew } from './dialogs';
+import { el, openFeedback, openPatchNotes, paperDialog, patchNotesIfNew } from './dialogs';
 import { cpuProfile, VOD_RULES } from '../sim/vod';
 import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
 
@@ -600,7 +600,20 @@ watchForUpdates({
   onNewer: (v) => { $('update-note').hidden = false; $('update-now').title = `Version ${v}`; },
 });
 $('play-vod').onclick = () => playVod(false);
-$('new-vod').onclick = () => playVod(true);
+// A new run ends the one in progress: ask first (it sits next to Continue run).
+$('new-vod').onclick = () => {
+  const r = signedIn ? onlineRun?.run ?? null : savedRun();
+  if (!r || (r.round <= 1 && r.wins === 0)) { playVod(true); return; }
+  const give = el('button', { type: 'button', className: 'primary', textContent: 'Give it up and start over' });
+  const keep = el('button', { type: 'button', textContent: 'Keep playing it' });
+  const d = paperDialog('Start a new run?',
+    el('p', { textContent: `Your ${signedIn ? 'online' : 'offline'} run ends: round ${r.round}, ${r.wins} ${r.wins === 1 ? 'win' : 'wins'}, ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left. It can't be picked up again.` }),
+    el('div', { className: 'row' }, keep, give));
+  d.classList.add('confirm');
+  keep.onclick = () => d.close();
+  give.onclick = () => { d.close(); playVod(true); };
+  keep.focus();
+};
 $('offline-vod').onclick = () => playVod(false, true);
 showSavedVod();
 

@@ -255,7 +255,9 @@ export class VodScreen {
   private onTheme = () => readPalette();
 
   private keyHandler = (e: KeyboardEvent) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
+    // Enter or Space on a focused button (Roll, "?", an emote, a spot) is that button's, not End turn's.
+    if ((e.key === 'Enter' || e.key === ' ') && e.target instanceof Element && e.target !== document.body && e.target.closest('button, a, [role=button], [tabindex]')) return;
     // A dialog (the battle log, patch notes) has the keys while it's open.
     if (document.querySelector('dialog[open]')) return;
     if ((this.phase === 'battle' || this.phase === 'result') && e.key === 'l') { this.openLog(); return; }
@@ -357,7 +359,11 @@ export class VodScreen {
     const stage = h('div', { className: 'vod-stage' }, board, canvas, foe, mine, lineup, result, toast, pop);
     const bar = h('div', { className: 'vod-bar' });
     // Like Super Auto Pets there is no portrait layout: an upright phone is asked to turn.
-    const turn = h('div', { className: 'vod-turn' }, h('p', {}, 'Turn your phone sideways to play.'));
+    // With a way back, and a hint for a phone whose rotation is locked.
+    const turn = h('div', { className: 'vod-turn' },
+      h('p', {}, 'Turn your phone sideways to play.'),
+      h('p', { className: 'small' }, 'If it doesn\u2019t turn, switch off rotation lock.'),
+      h('button', { type: 'button', textContent: 'Back to the menu', onclick: () => this.onExit() }));
     this.coachEl.setAttribute('role', 'note');
     root.append(top, stage, bar, turn, this.tip, this.coachEl);
     // Notes: tap (or hover with a mouse) anything with data-tip to see what it means.
@@ -726,7 +732,7 @@ export class VodScreen {
     if (t.done || t.deadline === null || this.run.over) { c.textContent = ''; return; }
     const left = Math.max(0, Math.ceil((t.deadline - this.tourNow()) / 1000));
     const text = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-    c.textContent = this.phase === 'shop' ? (t.sent === this.run.round ? `Sent, ${text}` : text) : `Shop in ${text}`;
+    c.textContent = this.phase === 'shop' ? (t.sent === this.run.round ? `Sent, ${text}` : text) : `Next turn ends in ${text}`;
     c.classList.toggle('urgent', this.phase === 'shop' && t.sent !== this.run.round && left <= 10);
   }
 
