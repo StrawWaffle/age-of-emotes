@@ -6,7 +6,7 @@ import { HolidaySchema, type Holiday } from './schema';
 import cpuGenome from './cpu-genome.json';
 import cpuPlans from './cpu-plans.json';
 import { PLAN_RULES, planLineup, planShop, type PGenome, type PlanId } from './vod-plans';
-import { baseStats, ITEM_IDS, ITEMS, VOD_BY_NAME, VOD_ROSTER, vodDef, type ItemId, type VodTeam } from './vod-roster';
+import { baseStats, isTough, ITEM_IDS, ITEMS, VOD_BY_NAME, VOD_ROSTER, vodDef, type ItemId, type VodTeam } from './vod-roster';
 
 /**
  * VOD mode: the async one, turn-based like Super Auto Pets. Each round you shop for
@@ -31,7 +31,7 @@ export const ERA_ROUND = [1, 3, 5, 7];
  * The rules version. Bump it with every balance patch: saved lines only meet lines
  * from the same rules, and online runs started on older rules are left behind.
  */
-export const VOD_RULES = 5;
+export const VOD_RULES = 6;
 /** No attack or health goes over this. */
 export const STAT_CAP = 50;
 /** A battle still going after this many turns goes to the side with more health left. */
@@ -289,7 +289,7 @@ export function cheer(run: VodRun, at: number) {
   for (let k = 0; k < 2 && others.length; k++) {
     const i = others.splice(Math.floor(next(run) * others.length), 1)[0]!;
     run.team[i]!.atk += g;
-    run.team[i]!.hp += g + 1;
+    run.team[i]!.hp += g;
   }
 }
 
@@ -305,7 +305,7 @@ export function endTurn(run: VodRun) {
         for (let k = 1; k <= L; k++) { const f = team[i - k]; if (f) { f.atk += 1; f.hp += 1; } }
         break;
       case 'YAM':
-        { const k = yee - 1 >= 1 ? 2 : 1; u.atk += L * k; u.hp += (L + 1) * k; }
+        { const k = yee - 1 >= 1 ? 2 : 1; u.atk += L * k; u.hp += L * k; }
         break;
       case 'LETHIMCOOK':
         if (!run.sold) { u.atk += L + 1; u.hp += L; }
@@ -367,7 +367,7 @@ export function scoreRound(run: VodRun, outcome: RoundResult['outcome'], opponen
  * The card keeps it secret until the player has seen it in a battle.
  */
 export const DUOS: { a: string; b: string; text: string }[] = [
-  { a: 'PARDNER', b: 'YEEHAW', text: 'Pardners. Next to each other, both get +2/+2 at the start of battle.' },
+  { a: 'PARDNER', b: 'YEEHAW', text: 'Pardners. Next to each other, both get +1/+1 at the start of battle.' },
   { a: 'TRUMPED', b: 'MALARKEY', text: "Debate night. Next to each other, they JAQ the enemy front at the start of battle." },
   { a: 'GIGACHAD', b: 'ChokeDank', text: 'Next to each other, GIGACHAD holds ChokeDank up. ChokeDank gets +2/+2, and its hits take twice as much attack off.' },
 ];
@@ -392,7 +392,10 @@ export type Fighter = {
   team: VodTeam;
   look: Holiday | null;
   item: ItemId | null;
-  role: 'melee' | 'ranged' | 'heavy';
+  /** Chips the enemy front from behind every turn. */
+  shoots: boolean;
+  /** Drawn bigger: built to take hits (isTough). */
+  big: boolean;
   atk: number;
   hp: number;
   maxHp: number;
@@ -412,7 +415,7 @@ export type Fighter = {
 };
 
 /** What the screen shows of a fighter. */
-export type FighterView = Pick<Fighter, 'id' | 'emote' | 'look' | 'item' | 'level' | 'atk' | 'hp' | 'status' | 'role'>;
+export type FighterView = Pick<Fighter, 'id' | 'emote' | 'look' | 'item' | 'level' | 'atk' | 'hp' | 'status' | 'big'>;
 export type Frame = {
   lines: [FighterView[], FighterView[]];
   /** What just happened, as a line of text. */
@@ -464,7 +467,7 @@ class Battle {
     const level = levelOf(u.copies);
     const ability = u.emote === 'JARVIS' ? u.copy : u.emote;
     return {
-      id: this.nextId++, side, emote: u.emote, ability, level, team: def.team, look: u.look, item: u.item, role: def.role,
+      id: this.nextId++, side, emote: u.emote, ability, level, team: def.team, look: u.look, item: u.item, shoots: def.shoots, big: isTough(u.emote),
       atk: st.atk, hp: st.hp, maxHp: st.hp, status: null, statusN: 0, used: {},
       ducks: ability === 'DuckerZ' ? level : 0, skips: 0, repeat: null, grip: false, gone: false, killer: null,
     };
@@ -473,7 +476,7 @@ class Battle {
   token(emote: string, side: 0 | 1, atk: number, hp: number, like?: Fighter): Fighter {
     const def = vodDef(emote);
     return {
-      id: this.nextId++, side, emote, ability: emote, level: 1, team: def.team, look: like?.look ?? null, item: null, role: def.role,
+      id: this.nextId++, side, emote, ability: emote, level: 1, team: def.team, look: like?.look ?? null, item: null, shoots: def.shoots, big: isTough(emote),
       atk: cap(atk), hp: cap(hp), maxHp: cap(hp), status: null, statusN: 0, used: {}, ducks: 0, skips: 0, repeat: null, grip: false, gone: false, killer: null,
     };
   }
@@ -513,7 +516,7 @@ class Battle {
     return best;
   }
   view(): [FighterView[], FighterView[]] {
-    const v = (f: Fighter): FighterView => ({ id: f.id, emote: f.emote, look: f.look, item: f.item, level: f.level, atk: f.atk, hp: Math.max(0, f.hp), status: f.status, role: f.role });
+    const v = (f: Fighter): FighterView => ({ id: f.id, emote: f.emote, look: f.look, item: f.item, level: f.level, atk: f.atk, hp: Math.max(0, f.hp), status: f.status, big: f.big });
     return [this.lines[0].filter((f) => !f.gone).map(v), this.lines[1].filter((f) => !f.gone).map(v)];
   }
   frame(note: string, actor: Fighter | null = null, clash = false, last = false) {
@@ -617,7 +620,7 @@ class Battle {
         if (i < 0) continue;
         const a = mine[i]!;
         const b = [mine[i - 1], mine[i + 1]].find((x) => x?.emote === d.b)!;
-        if (d.a === 'PARDNER') { this.buff(a, 2, 2); this.buff(b, 2, 2); }
+        if (d.a === 'PARDNER') { this.buff(a, 1, 1); this.buff(b, 1, 1); }
         if (d.a === 'GIGACHAD') { b.grip = true; this.buff(b, 2, 2); }
         if (d.a === 'TRUMPED') this.setStatus(them.find(this.alive), 'jaq');
         notes.push(`${duoName(d)} duo`);
@@ -670,9 +673,9 @@ class Battle {
         case 'Susge': this.setStatus(this.most(foes(), 'hp'), 'sus', L === 3 ? 2 : 1); note = `${f.emote} finds the biggest enemy sus.`; break;
         case 'SCHIZO': for (let i = 0; i < L; i++) { const t = foes(); if (t.length) this.damage(pickOf(this.rng, t), Math.floor(f.atk / 3), f); } note = `${f.emote} lashes out.`; break;
         case 'SNIFFA': { const n = this.friends(f).filter((x) => x.look === 'halloween').length; if (n) { this.buff(f, n * (L + 1), n * L); note = `${f.emote} sniffs out ${n} Halloween friend${n > 1 ? 's' : ''}.`; } break; }
-        case 'BLICKY': this.damage(foes().at(-1), [10, 15, 20][L - 1]!, f); note = `${f.emote} hits the last enemy.`; break;
+        case 'BLICKY': this.damage(foes().at(-1), [6, 9, 12][L - 1]!, f); note = `${f.emote} hits the last enemy.`; break;
         case 'Skip': { const t = foes()[0]; if (t) { t.skips += L; note = `${f.emote}: the enemy front skips ${L === 1 ? 'its first attack' : `${L} attacks`}.`; } break; }
-        case 'GLIZZY': for (const x of this.friends(f)) this.buff(x, L + 1, L + 1); note = `${f.emote} shares snacks.`; break;
+        case 'GLIZZY': for (const x of this.friends(f)) this.buff(x, L, L); note = `${f.emote} shares snacks.`; break;
         case 'peepoHug': this.buff(this.ahead(f), 0, 2 * L); this.buff(this.behind(f), 0, 2 * L); note = `${f.emote} hugs its neighbours.`; break;
         default: return false;
       }
@@ -770,7 +773,7 @@ class Battle {
     }
   }
 
-  /** One turn: before-attack effects, the clash, ranged chip, end of turn. */
+  /** One turn: before-attack effects, the clash, shooters' chip, end of turn. */
   turnStep() {
     this.turn += 1;
     const fronts = [this.lines[0][0], this.lines[1][0]] as [Fighter, Fighter];
@@ -797,9 +800,9 @@ class Battle {
       if (this.hasDead(f, 'PepoPunch')) this.damage(this.lines[t.side].filter((x) => x !== t && this.alive(x))[0], f.level, f);
       if (this.hasDead(f, 'ChokeDank')) t.atk = Math.max(0, t.atk - (f.level + 2) * (t.team === 'yee' ? 2 : 1) * (f.grip ? 2 : 1));
     }
-    // Ranged emotes behind the front chip the enemy front.
+    // Shooters behind the front chip the enemy front.
     for (const s of this.seats) {
-      for (const f of this.lines[s].slice(1)) if (f.role === 'ranged' && this.alive(f)) this.damage(this.foes(f)[0], f.level, f);
+      for (const f of this.lines[s].slice(1)) if (f.shoots && this.alive(f)) this.damage(this.foes(f)[0], 1, f);
     }
     this.frame('', null, true);
     this.settle();

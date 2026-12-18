@@ -115,11 +115,11 @@ where it puts each emote, when it merges, sells or rolls; `scripts/lab/bot.ts`),
 runs against the lines the generation before left, matched as the server matches. They line
 up by trying swaps against a few of those lines. The bots that win most are kept, crossed
 and mutated, 30 generations. Then paired tests over the last generation's lines
-(`scripts/lab/tests.ts`): one emote swapped for another of its era and role in the same
+(`scripts/lab/tests.ts`): one emote swapped for another of its era in the same
 place, an item given or not, a duo side by side or one slot apart, each fought against the
 same opponents with the same seeds, 2000 battles a test. The report goes to
 `content/balance/lab-rules-<VOD_RULES>.md` (and `.json`): each emote's worth against the
-average of its era and role, how often the bots pick it, items and duos (`--workers`,
+average of its era, how often the bots pick it, items and duos (`--workers`,
 `--scale`, `--pop`, `--gens`, `--runs`, `--samples`, `--seed`).
 To try a balance change: change the rules, run it again and compare. Each emote swap gets
 one end of shop turn on both lines, so emotes that grow in the shop (Abathur, YAM,

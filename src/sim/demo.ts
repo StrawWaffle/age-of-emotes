@@ -8,4 +8,4 @@ const u = (emote: string, copies: number, hp = 0) => ({ emote, copies, look: nul
 export const DEMO_SEED = 1;
 export const DEMO_ROUND = 2;
 export const DEMO_MINE: Team = [u('Abathur', 3), u('YEEHAW', 1, 1), null, null, null, null];
-export const DEMO_THEIRS: Team = [u('Abathur', 3), null, null, null, null, null];
+export const DEMO_THEIRS: Team = [u('GRUG', 3), null, null, null, null, null];

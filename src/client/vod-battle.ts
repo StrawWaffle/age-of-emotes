@@ -635,7 +635,7 @@ export class BattleCanvas {
     const { unitH, slotW } = L;
     const alpha = o.alpha ?? 1;
     const s = sprite(v.emote, v.look);
-    let hh = v.role === 'heavy' ? unitH * 1.15 : unitH;
+    let hh = v.big ? unitH * 1.15 : unitH;
     // Wide pictures are kept to about one slot, so neighbours don't pile on each other.
     if (s?.ready) { const maxW = slotW * 1.2; if (hh * s.frameW / s.h > maxW) hh = maxW * s.h / s.frameW; }
     c.save();

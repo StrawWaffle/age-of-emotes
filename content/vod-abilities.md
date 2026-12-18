@@ -29,7 +29,11 @@ to what the emote means in destiny.gg chat (wiki/culture.md, emotes.md, people.m
 - One line of up to 6 emotes per side. Each turn the two front emotes hit each other at
   the same time: each loses health equal to the other's attack. At 0 health it faints
   and the next one steps up. The side with emotes left wins; both gone is a draw.
-- **Ranged** emotes that are not in front chip the enemy front each turn: 1 damage
+- **Since rules 6 there are no roles.** Each emote has its own attack and health (in
+  `src/sim/vod-roster.ts`). Only the six emotes that really shoot (Klappa, GameOfThrows,
+  YEEHAW, PARDNER, monkaGun, BLICKY) have the **Shoots** keyword: from behind the front
+  they chip the enemy front for 1 damage a turn. The role notes below are from before.
+- Before rules 6: **Ranged** emotes that are not in front chip the enemy front each turn: 1 damage
   (2 at level 2, 3 at level 3). In front they hit normally.
 - **Tanks** have the most health, **melee** the most attack for their size.
 - Starting stats (attack/health) by era and role, then ±1 from chat use like Live (more
@@ -251,6 +255,18 @@ first counted every item in the squad, its own included (+5.7, strong); now frie
 different character, so it's marked "own" in `content/emote-versions.json` (the other new
 pictures "same"); the facing of SOY and TRUMPED isn't sorted yet (default right).
 Lab: `content/balance/lab-rules-5.md`.
+
+**Rules 6** (18 Dec, owner: "yes drop them" to dropping melee/ranged/tank, which came from
+Live and didn't fit what many emotes do, e.g. Abathur, a shop buffer, was ranged). Every
+emote kept the stats its role gave it, then four lab rounds: the chip went to the six real
+shooters only and down to 1 damage at every level (shooters measured about +8 points);
+stats moved for 26 emotes; BLICKY 6/9/12, GLIZZY +1/+1 to +3/+3, FISHIES +1/+1 (L3 +2/+2),
+YAM +1/+1 to +3/+3 a turn, PARDNER and YEEHAW duo +1/+1. Emote worth is now measured
+against the whole era, stats included: every emote within about ±5 points (only DCOLON
+marked weak, −5.6), against ±10 within role in rules 4. Plans 4.5 (items) to 7.0 (Yee).
+The bots sort emotes by kind instead (`kindOf`: shooter, tough = health at least twice
+attack, hitter) for item fit and placing; tough emotes are drawn bigger and the tall-front
+plan's tank is the tough emote with the most stats. Lab: `content/balance/lab-rules-6.md`.
 
 ## Plan after the UI pass (owner, 17 Dec)
 

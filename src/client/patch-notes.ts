@@ -15,13 +15,31 @@ const ENDED: Change = { kind: 'note', text: 'Runs started before this patch have
 
 export const PATCHES: Patch[] = [
   {
+    rules: 6,
+    date: '18 December 2026',
+    title: 'No more melee, ranged and tank',
+    changes: [
+      { kind: 'note', text: 'Emotes no longer have a melee, ranged or tank type. Each one is just its attack, health and ability. Most kept their stats.' },
+      { kind: 'new', who: 'YEEHAW', label: 'Shoots', text: 'Only emotes that really shoot still chip the enemy front from behind, for 1 damage a turn: Klappa, GameOfThrows, YEEHAW, PARDNER, monkaGun and BLICKY. Abathur, FISHIES, Skip and the other old ranged emotes no longer do.' },
+      { kind: 'up', label: 'Stats up', who: 'Abathur', text: 'Abathur 4/5, DCOLON 3/4, OBJECTION 3/3, RaveDoge 4/5, YeeLaugh 3/3, PepeLaugh 4/4, GRUG 5/3, SWEATSTINY 4/4, TRUMPED 3/3, BONK 6/5, GAGAGA 6/6, ChokeDank 5/5, LETHIMCOOK 3/10, SNIFFA 8/9, smolguh 6/8.' },
+      { kind: 'down', label: 'Stats down', who: 'Skip', text: 'Skip 4/3, GLIZZY 4/4, FISHIES 4/3, guh 4/7, GIGACHAD 3/6, OMEGALUL 2/4, SOY 3/3, GameOfThrows 3/2, PARDNER 1/2, monkaGun 3/1, BLICKY 4/3.' },
+      { kind: 'down', who: 'BLICKY', text: '6/9/12 damage to the last enemy.' },
+      { kind: 'down', who: 'GLIZZY', text: 'Every friend +1/+1 at the start of battle (L2 +2/+2, L3 +3/+3).' },
+      { kind: 'down', who: 'FISHIES', text: 'Two random friends +1/+1 (L3 +2/+2).' },
+      { kind: 'down', who: 'YAM', text: '+1/+1 a shop turn (L2 +2/+2, L3 +3/+3), twice that with another Yee.' },
+      { kind: 'down', who: 'PARDNER', label: 'Duo', text: 'PARDNER and YEEHAW side by side: both +1/+1.' },
+      { kind: 'note', text: 'CPUs relearned how to shop for these rules.' },
+      ENDED,
+    ],
+  },
+  {
     rules: 5,
     date: '18 December 2026',
     title: 'The debate',
     changes: [
-      { kind: 'new', who: 'TRUMPED', text: "Ancient melee. Won't concede: the first hit that would knock it out leaves it on 1 health (L2 the first two, L3 three)." },
-      { kind: 'new', who: 'MALARKEY', text: 'Igor tank. When hurt, whoever hit it loses 1/2/3 attack, at most 3 times.' },
-      { kind: 'new', who: 'SOY', text: 'Igor ranged. At the start of battle, +1/+1 for each friend holding an item (L2 +2/+2, L3 +3/+3).' },
+      { kind: 'new', who: 'TRUMPED', text: "From the Ancient era. Won't concede: the first hit that would knock it out leaves it on 1 health (L2 the first two, L3 three)." },
+      { kind: 'new', who: 'MALARKEY', text: 'From the Igor era. When hurt, whoever hit it loses 1/2/3 attack, at most 3 times.' },
+      { kind: 'new', who: 'SOY', text: 'From the Igor era. At the start of battle, +1/+1 for each friend holding an item (L2 +2/+2, L3 +3/+3).' },
       { kind: 'new', who: 'TRUMPED', label: 'Duo', text: 'Two of the new emotes are a duo, like they are on destiny.gg. Find out which in a battle.' },
       { kind: 'new', who: 'Clap', text: 'SOY holding Clap works like it does in chat. Both effects happen twice.' },
       { kind: 'note', text: 'CPUs relearned how to shop with the new emotes.' },

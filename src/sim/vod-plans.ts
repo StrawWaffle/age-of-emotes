@@ -5,12 +5,12 @@
  * opponents play them as personalities (`cpuTeam` in vod.ts, genomes in cpu-plans.json).
  *
  * `planShop` is `botShop` with three additions: it freezes offers it wants before a roll
- * and at the end of the turn, it judges an item by who would hold it (role and place),
+ * and at the end of the turn, it judges an item by who would hold it (its kind and place),
  * and it can value holiday looks.
  */
 import type { Holiday } from './schema';
 import { BUY_COST, ITEM_COST, MAX_COPIES, ROLL_COST, VOD_SLOTS, levelOf, unitStats, vodApply, type Genome, type Team, type VodRun, type VodUnit } from './vod';
-import { vodDef, type ItemId } from './vod-roster';
+import { isTough, kindOf, vodDef, type ItemId } from './vod-roster';
 
 export const HOLIDAYS: Holiday[] = ['christmas', 'halloween', 'pride'];
 
@@ -18,7 +18,7 @@ export const HOLIDAYS: Holiday[] = ['christmas', 'halloween', 'pride'];
 export type PGenome = Genome & {
   /** Want at or above which an offer is frozen before a roll and at the end of the turn. */
   freeze: number;
-  /** How well an item suits its holder: `${item}:${role}` and `${item}:front`. */
+  /** How well an item suits its holder: `${item}:${kind}` (kindOf) and `${item}:front`. */
   fit: Record<string, number>;
   /** Extra want for an offer in each holiday look. */
   hol: Record<string, number>;
@@ -57,10 +57,10 @@ export const TANK_SUPPORT = new Set(['GIGACHAD', 'peepoHug', 'Abathur', 'DCOLON'
 export const unitSize = (u: VodUnit) => { const s = unitStats(u); return s.atk + s.hp; };
 export const lookCount = (t: Team, h: Holiday) => units(t).filter((u) => u.look === h).length;
 
-/** The one big tank: the heavy unit with the most attack plus health, or -1. */
+/** The one big tank: the tough unit with the most attack plus health, or -1. */
 export function tankOf(t: Team) {
   let at = -1;
-  t.forEach((u, k) => { if (u && vodDef(u.emote).role === 'heavy' && (at < 0 || unitSize(u) > unitSize(t[at]!))) at = k; });
+  t.forEach((u, k) => { if (u && isTough(u.emote) && (at < 0 || unitSize(u) > unitSize(t[at]!))) at = k; });
   return at;
 }
 
@@ -116,7 +116,7 @@ export const PLAN_RULES: Record<PlanId, PlanRules> = {
     id: 'tall',
     bias: (e, _l, c, onto) => {
       let v = TANK_SUPPORT.has(e) ? 1 : 0;
-      if (c.tank < 0 && vodDef(e).role === 'heavy') v += 1.5;
+      if (c.tank < 0 && isTough(e)) v += 1.5;
       if (onto && c.tank >= 0 && c.run.team[c.tank] === onto) v += 3;
       return v;
     },
@@ -178,7 +178,7 @@ function itemOption(run: VodRun, g: PGenome, p: PlanRules, c: PlanCtx): { score:
   const id = run.item.id;
   const front = frontOf(run, g, c);
   const fit = (item: ItemId, u: VodUnit, k: number) =>
-    (g.item[item] ?? 1) + (g.fit[`${item}:${vodDef(u.emote).role}`] ?? 0) + (k === front ? g.fit[`${item}:front`] ?? 0 : 0)
+    (g.item[item] ?? 1) + (g.fit[`${item}:${kindOf(u.emote)}`] ?? 0) + (k === front ? g.fit[`${item}:front`] ?? 0 : 0)
     + (u.emote === 'GIGACHAD' ? g.giga : 0) + 0.2 * (levelOf(u.copies) - 1);
   let best: { score: number; act: () => void } | null = null;
   let bestPick = -Infinity;

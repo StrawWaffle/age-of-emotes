@@ -16,14 +16,13 @@ import {
   HOLIDAYS, PLAN_RULES, SCALING, lookCount, newStats, planShop, tankOf, unitSize as size,
   type PGenome, type PlanId, type PlanRules, type ShopStats,
 } from '../../src/sim/vod-plans';
-import { ITEM_IDS, VOD_ROSTER, vodDef } from '../../src/sim/vod-roster';
+import { isTough, ITEM_IDS, KINDS, VOD_ROSTER, vodDef } from '../../src/sim/vod-roster';
 import { botArrange, cross, matchLine, mutate, randomGenome, type Line, type Pool, rng } from './bot';
 
 export { HOLIDAYS, newStats, planShop, type PGenome, type PlanId, type ShopStats };
-const ROLES = ['melee', 'ranged', 'heavy'] as const;
 
 const gauss = (r: () => number) => Math.sqrt(-2 * Math.log(r() || 1e-9)) * Math.cos(2 * Math.PI * r());
-const FIT_KEYS = ITEM_IDS.flatMap((i) => [...ROLES.map((role) => `${i}:${role}`), `${i}:front`]);
+const FIT_KEYS = ITEM_IDS.flatMap((i) => [...KINDS.map((k) => `${i}:${k}`), `${i}:front`]);
 
 export function randomPGenome(r: () => number): PGenome {
   return {
@@ -118,7 +117,7 @@ export const PLANS: Plan[] = [
     goal: 'a heavy front with twice the attack plus health of any other emote (3 or more emotes)',
     matches: (t) => {
       const us = units(t);
-      if (us.length < 3 || vodDef(us[0]!.emote).role !== 'heavy') return false;
+      if (us.length < 3 || !isTough(us[0]!.emote)) return false;
       return us.slice(1).every((u) => size(us[0]!) >= 2 * size(u));
     },
   },

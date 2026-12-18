@@ -7,7 +7,7 @@ import { BUY_COST, DUOS, duoName, ERA_ROUND, ITEM_COST, MAX_COPIES, ROLL_COST, V
 import { baseStats, ITEMS, VOD_ROSTER, type VodDef } from '../sim/vod-roster';
 import { emoteCreditLine, openCredits } from './credits';
 import { paperDialog } from './dialogs';
-import { abilityText, CLASSES, eraDie, fitIcon, KEYWORDS, ROLE_NAME, seenDuos } from './vod';
+import { abilityText, CLASSES, eraDie, fitIcon, KEYWORDS, seenDuos } from './vod';
 
 /** The ability line alone; the keywords are explained once, on the Basics tab. */
 const ability = (text: string) => abilityText(text)[0]!;
@@ -29,7 +29,7 @@ const credit = (emote: string) => {
 function emoteRow(d: VodDef) {
   const st = baseStats(d.emote);
   const looks = variantsOf(d.emote).map((l) => lookDef(l).name);
-  const tags = [ROLE_NAME[d.role], d.team === 'yee' ? 'Yee' : d.team === 'pepe' ? 'Pepe' : null].filter(Boolean).join(' · ');
+  const tags = [d.team === 'yee' ? 'Yee' : d.team === 'pepe' ? 'Pepe' : null].filter(Boolean).join(' · ');
   const row = h('div', { className: 'entry' },
     h('span', { className: 'pic' }, fitIcon(d.emote, null, 40, 64)),
     h('div', { className: 'body' },
@@ -112,7 +112,7 @@ function basicsTab() {
     p('Cards:', `the die in a card's corner is its era, 1 to ${AGES.length}: ${AGES.map((a) => a.name).join(', ')}. Later eras open in the shop on rounds ${ERA_ROUND.slice(1).join(', ')} and hit harder. A taped stripe is a holiday look.`),
     p('Classes:', 'two or more Yee, Pepe, Christmas, Halloween or Pride emotes in your squad switch on a bonus. The Classes and duos tab lists them.'),
     p('Help on the board:', 'tap or hover anything to see what it does. Hold a card to see all of it.'),
-    p('Battle:', 'the two front emotes hit each other at the same time, every turn, until one squad is empty. Other abilities, ranged ones too, go off when their text says. If both sides would act at once, a coin flip decides who goes first.'),
+    p('Battle:', 'the two front emotes hit each other at the same time, every turn, until one squad is empty. Abilities go off when their text says, and shooters chip the enemy front from behind. If both sides would act at once, a coin flip decides who goes first.'),
     h('h3', {}, 'Keywords and statuses'),
     ...KEYWORDS.map(([, name, text]) => p(`${name}:`, text)),
   )];

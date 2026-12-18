@@ -31,7 +31,7 @@ import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { CPU_GENOME, DUOS, ERA_ROUND, MAX_TURNS, VOD_RULES, duoName } from '../src/sim/vod';
-import { ITEM_IDS, ITEMS, VOD_ROSTER } from '../src/sim/vod-roster';
+import { baseStats, ITEM_IDS, ITEMS, VOD_ROSTER } from '../src/sim/vod-roster';
 import { EMOTES, rng, type Line, type RunOut } from './lab/bot';
 import { LATE, PLANS, fixPlan, fromGenome, pcross, pmutate, randomPGenome, type PGenome, type Plan, type PlanId, type PlanRunOut } from './lab/plans';
 import type { Delta, Versus } from './lab/tests';
@@ -327,13 +327,12 @@ for (const e of EMOTES) {
   pickRate.set(e, open.length ? has.length / open.length : 0);
 }
 
-/* ---- worth against the average emote of the same era and role */
-const ROLE = { melee: 'melee', ranged: 'ranged', heavy: 'tank' } as const;
+/* ---- worth against the average emote of the same era */
 const relative = emotes.map((d) => {
   const def = VOD_ROSTER.find((x) => x.emote === d.key)!;
-  const peers = emotes.filter((x) => { const p = VOD_ROSTER.find((y) => y.emote === x.key)!; return p.era === def.era && p.role === def.role; });
+  const peers = emotes.filter((x) => { const p = VOD_ROSTER.find((y) => y.emote === x.key)!; return p.era === def.era; });
   const m = peers.reduce((n, x) => n + x.diff, 0) / peers.length;
-  return { ...d, era: def.era, role: def.role, raw: d.diff, diff: d.diff - m };
+  return { ...d, era: def.era, shoots: def.shoots, raw: d.diff, diff: d.diff - m };
 });
 
 /* ---- the report */
@@ -406,13 +405,13 @@ for (const x of health.seat) md += `| ${x.era} | ${x.n} | ${pct1(x.side0)} | ${p
 md += `\n### Dead shops\n\nAll archetypes together: ${pct(health.deadShops.open)} of opening shops and ${pct(health.deadShops.view)} of all shops seen with gold to buy offered nothing above the bot's bar (per archetype in the table above). `;
 md += `The bar is evolved, so a bot that learned to wait for better offers sees more dead shops.\n\n`;
 
-md += `## Emotes\n\n*Worth*: percentage points of battles won when this emote takes the place of another emote of its era and role in an evolved line `;
-md += `(same place, copies, item and gains), against the same opponents with the same seeds, then compared with the average of its era and role: `;
-md += `0 is an average emote of its kind. ± is two standard errors. *Picked*: the share of final-generation lines, from the round its era opens, that hold it. `;
+md += `## Emotes\n\n*Worth*: percentage points of battles won when this emote takes the place of another emote of its era in an evolved line `;
+md += `(same place, copies, item and gains), against the same opponents with the same seeds, then compared with the average of its era: `;
+md += `0 is an average emote of its era. ± is two standard errors. *Picked*: the share of final-generation lines, from the round its era opens, that hold it. `;
 md += `A *strong* or *weak* mark means the worth is more than 4 points from 0 even at the edge of ±. Lines come from every archetype, so plan emotes are picked more than a single meta would.\n\n`;
 for (let era = 0; era < 4; era++) {
-  md += `### ${ERA_NAMES[era]}\n\n| Emote | Role | Worth | ± | Picked | |\n|---|---|---|---|---|---|\n`;
-  for (const d of relative.filter((d) => d.era === era).sort((a, b) => b.diff - a.diff)) md += `| ${d.key} | ${ROLE[d.role]} | ${signed(d.diff)} | ${(2 * d.se * 100).toFixed(1)} | ${pct(pickRate.get(d.key)!)} | ${verdict(d)} |\n`;
+  md += `### ${ERA_NAMES[era]}\n\n| Emote | Stats | Worth | ± | Picked | |\n|---|---|---|---|---|---|\n`;
+  for (const d of relative.filter((d) => d.era === era).sort((a, b) => b.diff - a.diff)) md += `| ${d.key} | ${baseStats(d.key).atk}/${baseStats(d.key).hp}${d.shoots ? ', shoots' : ''} | ${signed(d.diff)} | ${(2 * d.se * 100).toFixed(1)} | ${pct(pickRate.get(d.key)!)} | ${verdict(d)} |\n`;
   md += '\n';
 }
 md += `## Items\n\n*Worth*: points gained when a random emote of an evolved line holds the item instead of nothing.\n\n| Item | Effect | Worth | ± |\n|---|---|---|---|\n`;

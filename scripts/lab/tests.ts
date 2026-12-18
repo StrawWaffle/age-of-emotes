@@ -4,7 +4,7 @@
  * the same seeds, so the difference is that one thing's worth (a paired test).
  */
 import { cheer, endTurn, ERA_ROUND, levelOf, runBattle, VOD_SLOTS, type Team, type VodRun, type VodUnit } from '../../src/sim/vod';
-import { ITEMS, vodDef, type ItemId } from '../../src/sim/vod-roster';
+import { ITEMS, type ItemId } from '../../src/sim/vod-roster';
 import { eraOf, rng, type Line, type Pool } from './bot';
 
 /** a's share of the points against b over both seats: 1 always wins, 0.5 even. */
@@ -38,13 +38,12 @@ const pickIn = <T>(r: () => number, l: T[]) => l[Math.floor(r() * l.length)]!;
 const oppFor = (pool: Pool, round: number, r: () => number) => { const l = pool.get(round); return l?.length ? pickIn(r, l).team : null; };
 
 /**
- * Swap one emote of X's era and role in a line for X, keeping copies, item, gains and
- * place, so only the ability (and chat's ±1 stat nudges) differ.
+ * Swap one emote of X's era in a line for X, keeping copies, item, gains and place, so
+ * only the emote itself (its stats and ability) differs.
  */
 export function emoteWorth(lines: Line[], pool: Pool, X: string, n: number, seed: number): Delta {
   const era = eraOf(X);
-  const role = vodDef(X).role;
-  const like = (u: VodUnit) => u.emote !== X && eraOf(u.emote) === era && vodDef(u.emote).role === role;
+  const like = (u: VodUnit) => u.emote !== X && eraOf(u.emote) === era;
   const cands = lines.filter((l) => l.round >= ERA_ROUND[era]! && l.team.some((u) => u && like(u)));
   return paired(X, n, (r) => {
     if (!cands.length) return null;

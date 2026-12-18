@@ -7,7 +7,7 @@ import {
   VOD_SLOTS, arrangeBy, botShop, cpuShop, cpuTeam, finishRound, newRun, opponentSeed, runBattle,
   type Genome, type Team, type VodRun, type VodUnit,
 } from '../../src/sim/vod';
-import { ITEM_IDS, VOD_ROSTER, vodDef, type ItemId } from '../../src/sim/vod-roster';
+import { ITEM_IDS, kindOf, VOD_ROSTER, vodDef, type ItemId } from '../../src/sim/vod-roster';
 
 export const EMOTES = VOD_ROSTER.map((d) => d.emote);
 
@@ -26,14 +26,14 @@ export function rng(seed: number) {
 }
 const gauss = (r: () => number) => Math.sqrt(-2 * Math.log(r() || 1e-9)) * Math.cos(2 * Math.PI * r());
 
-const ROLE_POS = { heavy: 0, melee: 1, ranged: 2 } as const;
+const KIND_POS = { tough: 0, hitter: 1, shooter: 2 } as const;
 
 export function randomGenome(r: () => number): Genome {
   const val: Record<string, number> = {};
   const pos: Record<string, number> = {};
   for (const d of VOD_ROSTER) {
     val[d.emote] = d.era * 1.5 + gauss(r);
-    pos[d.emote] = ROLE_POS[d.role] + gauss(r) * 0.8;
+    pos[d.emote] = KIND_POS[kindOf(d.emote)] + gauss(r) * 0.8;
   }
   const item = Object.fromEntries(ITEM_IDS.map((i) => [i, 1 + gauss(r)])) as Record<ItemId, number>;
   return { val, pos, item, merge: 1 + gauss(r), keep: 1 + gauss(r) * 0.5, giga: gauss(r), bar: -1 + gauss(r) };

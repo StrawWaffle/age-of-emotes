@@ -53,7 +53,6 @@ import {
 export type DailyOpts = { day: string; onBoards: () => void };
 /** A tournament being played: the server's view when the screen opened, and its clock then. */
 export type TourOpts = { mine: TourMine; now: number };
-export const ROLE_NAME = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' } as const;
 /** How long the lineup holds before the first blow at 1× (longer while the names are called). */
 const LINEUP_MS = 3200;
 /** Skip and Continue ignore presses this soon after they appear, so a double tap on End turn doesn't throw the fight away. */
@@ -66,6 +65,7 @@ const DRAG_PX = 8;
 
 /** What the words that start an ability mean, for the card. */
 export const KEYWORDS: [RegExp, string, string][] = [
+  [/^shoots\b/i, 'Shoots', 'every turn, from anywhere behind the front, it deals 1 damage to the enemy front'],
   [/start of battle/i, 'Start of battle', 'once, before the first clash, front to back'],
   [/\bhurt\b/i, 'Hurt', 'when it takes damage and lives'],
   [/faint/i, 'Faint', 'when it is knocked out'],
@@ -2195,10 +2195,14 @@ function snapshot(run: VodRun): Snap {
 
 /** An ability's text with its trigger in bold, plus what the keywords in it mean. */
 export function abilityText(text: string): HTMLElement[] {
-  const m = /^([^:]{2,40}):\s*(.*)$/.exec(text);
   const p = h('p', { className: 'ability' });
+  // "Shoots." leads a shooter's text, before its own trigger.
+  const shoots = /^Shoots\.\s*/.exec(text);
+  if (shoots) p.append(h('b', {}, 'Shoots.'), ' ');
+  const rest = shoots ? text.slice(shoots[0].length) : text;
+  const m = /^([^:]{2,40}):\s*(.*)$/.exec(rest);
   if (m) p.append(h('b', {}, `${m[1]}:`), ' ', ...numbered(m[2]!));
-  else p.append(...numbered(text));
+  else p.append(...numbered(rest));
   const words = KEYWORDS.filter(([re]) => re.test(text));
   if (!words.length) return [p];
   return [p, h('ul', { className: 'gloss' }, ...words.map(([, name, mean]) => h('li', {}, h('b', {}, name), `: ${mean}.`)))];
@@ -2208,7 +2212,7 @@ function popUnit(u: VodUnit, offer: boolean, round = 1): HTMLElement[] {
   const d = vodDef(u.emote);
   const st = unitStats(u);
   const level = levelOf(u.copies);
-  const tags = [AGES[d.era]!.name, ROLE_NAME[d.role], teamName(d.team), u.look ? lookDef(u.look).name : null].filter(Boolean).join(' · ');
+  const tags = [AGES[d.era]!.name, teamName(d.team), u.look ? lookDef(u.look).name : null].filter(Boolean).join(' · ');
   const out: HTMLElement[] = [
     h('div', { className: 'head' }, fitIcon(u.emote, u.look, 44, 72),
       h('div', {}, h('b', { className: 'title' }, u.emote), h('span', { className: 'tags' }, tags)),
