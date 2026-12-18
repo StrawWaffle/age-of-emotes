@@ -253,7 +253,6 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 
 /* ---- Sound: mute and volume (audio.ts) ---- */
 .channel { flex-wrap: wrap; }
-#menu-audio { flex-basis: 100%; }
 .audio-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
 .audio-controls button { min-height: 30px; padding: 4px 10px; }
 .audio-controls button[aria-pressed='false'] { color: var(--muted); }
@@ -689,7 +688,6 @@ body:has(#game:not([hidden])) { background: var(--bg); }
   .menu-title { min-width: 0; flex: 1 1 200px; }
   .menu-title h1 { font-size: 32px; }
   .menu-title p { font-size: 15px; }
-  #menu-audio { flex-basis: auto; order: 3; }
   .account { grid-column: 1; grid-row: 2; align-self: start; margin: 4px 0 0; padding: 8px 12px; }
   .account p { min-width: 0; font-size: 15px; }
   /* Taller than the screen now (Play, Daily, Tournament): it scrolls, from the top. */
@@ -700,7 +698,9 @@ body:has(#game:not([hidden])) { background: var(--bg); }
   .menu .go-card { padding: 14px 16px; gap: 8px; }
   .menu .go-card h2 { font-size: 28px; }
   .menu .go-card p { font-size: 15px; line-height: 1.25; }
-  .menu .go-card .big { font-size: 21px; min-height: 44px; }
+  .menu .go-card .big { font-size: 19px; min-height: 40px; padding: 4px 16px; }
+  .menu .go-card .row { gap: 8px; }
+  .menu .go-card .row button:not(.big), .menu .go-card .row .button:not(.big) { min-height: 36px; padding: 4px 12px; }
   .menu-foot { grid-column: 1; grid-row: 4; margin: 0; font-size: 14px; }
 }
 
@@ -1044,6 +1044,14 @@ body:has(dialog[open]) .vod-coach { visibility: hidden; }
 /* On the menu the sliders are in the Volumes dialog: the mute and Volumes buttons fit on one row. */
 .menu .audio-controls .vol { display: none; }
 .menu-head #theme-slot { display: inline-block; min-width: 40px; min-height: 36px; }
+/* Sound and theme sit together at the top right, or on one row under the title when it's narrow. */
+.menu-tools { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+@media (orientation: landscape) and (max-height: 520px) { .menu-tools { margin-left: 0; } }
+/* The smallest phones on their side: the Play buttons a size down, so each row of them fits on one line. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 720px) {
+  .menu .go-card .row button:not(.big), .menu .go-card .row .button:not(.big) { font-size: 15px; padding: 3px 9px; }
+  .menu .go-card .big { font-size: 17px; padding: 3px 12px; }
+}
 
 /* ---- Moving emotes (emoteIcon and playIcons in hud.ts). A card's picture plays once when it
    appears, lands or merges (.play) and loops while hovered or picked; strips step through

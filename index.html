@@ -29,13 +29,15 @@
           <h1>Age of Emotes</h1>
           <p>Shop for destiny.gg emotes, line them up, and watch them fight.</p>
         </div>
-        <div id="menu-audio"></div>
-        <span id="theme-slot"></span>
+        <div class="menu-tools">
+          <div id="menu-audio"></div>
+          <span id="theme-slot"></span>
+        </div>
       </header>
 
       <section class="account" aria-label="Your account">
         <!-- Most visitors are signed out: start that way so the menu doesn't jump when the check returns. -->
-        <p id="online-status">Sign in with destiny.gg to play other players' lines and show your profile on yours.</p>
+        <p id="online-status">Sign in with destiny.gg to meet other players' lines and play the ranked daily.</p>
         <a id="login-link" class="button" href="#">Sign in with destiny.gg</a>
         <button id="sign-out" type="button" hidden>Sign out</button>
       </section>
@@ -76,7 +78,9 @@
             <div class="row">
               <button id="play-vod" type="button" class="primary big">Start a run</button>
               <button id="new-vod" type="button" hidden>New run</button>
-              <button id="offline-vod" type="button" title="A run against CPU lines only, kept in this browser" hidden>Practice vs CPUs</button>
+              <button id="offline-vod" type="button" title="A run against CPU lines only, kept in this browser" hidden>Practice</button>
+            </div>
+            <div class="row">
               <button id="compendium" type="button">Compendium</button>
               <button id="my-card" type="button">Your card</button>
               <button id="history" type="button" hidden>History</button>

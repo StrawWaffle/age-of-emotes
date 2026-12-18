@@ -389,7 +389,7 @@ export class VodScreen {
     const record = `${w} ${w === 1 ? 'win' : 'wins'}, ${l} ${l === 1 ? 'loss' : 'losses'}${d ? `, ${d} ${d === 1 ? 'draw' : 'draws'}` : ''}`;
     return h('div', { className: 'run-summary' },
       h('span', { className: 'team-name' }, runName(run)), line, h('span', { className: 'record' }, record),
-      ...(this.online || this.replayOf ? [] : [h('a', { className: 'link sign-in', href: loginUrl() }, 'Sign in to keep your runs and play the daily board')]));
+      ...(this.online || this.replayOf ? [] : [h('a', { className: 'link sign-in', href: loginUrl() }, 'Sign in to meet other players and get on the boards')]));
   }
 
   private act(a: VodAction, at?: HTMLElement | null) {

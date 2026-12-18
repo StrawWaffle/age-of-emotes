@@ -130,7 +130,7 @@ export function tournamentCard(hooks: Hooks) {
     let lead: string;
     const buttons: HTMLElement[] = [];
     if (!hooks.signedIn()) {
-      lead = 'Sign in with destiny.gg to join. Once you\u2019re in, you\u2019ll see who else is.';
+      lead = 'Sign in with destiny.gg to join and see who\u2019s in the lobby.';
       buttons.push(el('a', { className: 'button primary big', href: hooks.login(), textContent: 'Sign in to join' }));
     } else if (running(v)) {
       const m = running(v)!;

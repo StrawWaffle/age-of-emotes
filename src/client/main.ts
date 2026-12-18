@@ -348,7 +348,7 @@ async function setupOnline() {
   $<HTMLAnchorElement>('login-link').href = loginUrl();
   const me = await fetchMe();
   if (me === 'offline') {
-    status.textContent = "Sign-in isn't reachable right now. Runs still work.";
+    status.textContent = "Can't reach the server to sign in. Practice runs still work.";
     $('login-link').hidden = true;
     return;
   }
@@ -362,9 +362,9 @@ async function setupOnline() {
   void refreshDaily();
   const mine = teamEmote(me.team);
   status.replaceChildren(`Signed in as ${me.name}. `, ...(mine
-    ? ['Chat says you are ', emoteIcon(mine, null, 22), ` Team ${mine}.`]
-    : ['Chat says you are on neither team.']));
-  status.title = 'From how often you said yee or pepe in Destiny chat over the last 12 months (3 out of 4 picks a side).';
+    ? ['Team ', emoteIcon(mine, null, 22), ` ${mine}, going by your chat.`]
+    : ['No team: your chat doesn\u2019t lean yee or pepe.']));
+  status.title = 'Counted from your yee and pepe messages in Destiny chat over the last 12 months. 3 in 4 for one side gets you that team.';
   $('sign-out').onclick = async () => {
     // The online turn's moves stay on the server's side of things, not on a shared phone.
     try { await logout(); clearPending(); location.reload(); } catch { toast('Could not sign out. Try again.'); }
