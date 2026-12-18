@@ -508,7 +508,7 @@ function showDaily() {
   const status = $('daily-status');
   const play = $<HTMLButtonElement>('play-daily');
   // Once played, the main button opens the board, so the second one would say the same.
-  const set = (text: string, button: string) => { status.textContent = text; play.textContent = button; $('boards').hidden = button === 'See the board'; };
+  const set = (text: string, button: string) => { status.textContent = text; play.textContent = button; };
   if (!signedIn) {
     const s = savedDaily(day);
     if (s?.over) set(`Played signed out: ${record(s)}. Sign in to get on the board.`, 'See the board');

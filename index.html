@@ -42,6 +42,13 @@
         <button id="sign-out" type="button" hidden>Sign out</button>
       </section>
 
+      <nav class="menu-nav" aria-label="Look things up">
+        <button id="compendium" type="button">Compendium</button>
+        <button id="my-card" type="button">Your card</button>
+        <button id="history" type="button" hidden>History</button>
+        <button id="boards" type="button">Boards</button>
+      </nav>
+
       <section class="menu-play" aria-labelledby="vod-h">
         <div class="go-cards">
           <div class="go-card" hidden>
@@ -70,20 +77,15 @@
               <button id="join-match" type="button">Join</button>
             </div>
           </div>
-          <div class="go-card" aria-labelledby="vod-h">
+          <div class="go-card play-card" aria-labelledby="vod-h">
             <h2 id="vod-h">Play</h2>
             <p class="muted">Buy emotes between rounds and line them up. Then watch them fight another squad from the same round, turn by turn. Yee and Pepe emotes boost their own team, and so do holiday variants.</p>
             <p id="update-note" class="update-note" hidden>A new version of the game is out. <button id="update-now" type="button" class="link">Update now</button></p>
             <p id="vod-saved" class="muted" hidden></p>
-            <div class="row">
+            <div class="row go-actions">
               <button id="play-vod" type="button" class="primary big">Start a run</button>
               <button id="new-vod" type="button" hidden>New run</button>
               <button id="offline-vod" type="button" title="A run against CPUs only, saved in this browser" hidden>Practice</button>
-            </div>
-            <div class="row">
-              <button id="compendium" type="button">Compendium</button>
-              <button id="my-card" type="button">Your card</button>
-              <button id="history" type="button" hidden>History</button>
             </div>
           </div>
           <div class="go-card daily-card" aria-labelledby="daily-h">
@@ -92,7 +94,6 @@
             <p id="daily-next" class="small muted" title="A new daily opens at midnight US Eastern time.">A new daily every midnight US Eastern</p>
             <div class="row">
               <button id="play-daily" type="button" class="primary">Play today's daily</button>
-              <button id="boards" type="button">Boards</button>
             </div>
           </div>
           <div class="go-card tour-card" aria-labelledby="tour-h">

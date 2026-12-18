@@ -1046,9 +1046,36 @@ body:has(dialog[open]) .vod-coach { visibility: hidden; }
 .menu-head #theme-slot { display: inline-block; min-width: 40px; min-height: 36px; }
 /* Sound and theme sit together at the top right, or on one row under the title when it's narrow. */
 .menu-tools { display: flex; align-items: center; gap: 10px; margin-left: auto; }
-@media (orientation: landscape) and (max-height: 520px) { .menu-tools { margin-left: 0; } }
+/* Things to look up, not modes: a row of their own under the sign-in note. */
+.menu-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 18px; }
+.menu-nav button { min-height: 36px; padding: 4px 14px; }
+/* The modes: Play across the top, its text on the left and its buttons stacked on the right;
+   Daily and Tournament side by side under it, their buttons along the bottom. */
+.menu .go-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
+.menu .go-cards .go-card { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.menu .go-cards .go-card > .row:last-child { margin-top: auto; }
+.menu .go-cards .play-card { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; row-gap: 10px; align-items: start; }
+.menu .play-card > * { grid-column: 1; margin: 0; }
+.menu .play-card > .go-actions { grid-column: 2; grid-row: 1 / span 6; align-self: center; flex-direction: column; align-items: stretch; margin: 0; }
+.menu .play-card > .go-actions button { justify-content: center; text-align: center; }
+@media (max-width: 640px) {
+  .menu .go-cards { grid-template-columns: minmax(0, 1fr); }
+  .menu .go-cards .play-card { display: flex; }
+  .menu .play-card > .go-actions { flex-direction: row; align-items: center; align-self: flex-start; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .menu-tools { margin-left: 0; }
+  /* A phone on its side: the look-up buttons fill the left column under the sign-in note,
+     and the modes stack in the right one. */
+  .menu-nav { grid-column: 1; grid-row: 3; align-self: start; margin: 12px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .menu-nav button { justify-content: center; }
+  .menu .go-cards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .menu .go-cards .go-card { gap: 8px; }
+}
 /* The smallest phones on their side: the Play buttons a size down, so each row of them fits on one line. */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 720px) {
+  .menu .go-cards .play-card { display: flex; }
+  .menu .play-card > .go-actions { flex-direction: row; align-items: center; align-self: flex-start; }
   .menu .go-card .row button:not(.big), .menu .go-card .row .button:not(.big) { font-size: 15px; padding: 3px 9px; }
   .menu .go-card .big { font-size: 17px; padding: 3px 12px; }
 }
