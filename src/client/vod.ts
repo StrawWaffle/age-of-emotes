@@ -2595,7 +2595,7 @@ function tipped<T extends HTMLElement>(el: T, tip: string, label?: string) {
 
 /** Plain-words notes for the parts of the board, shown when you tap or hover them. */
 const TIPS = {
-  daily: `Today's daily challenge: everyone starts from the same shop and meets the same CPU lines, round by round. One go a day, ranked by wins, then lives left, then fewer rounds. A new one opens at midnight UTC.`,
+  daily: `Today's daily challenge: everyone starts from the same shop and meets the same CPU lines, round by round. One go a day, ranked by wins, then lives left, then fewer rounds. A new one opens at midnight US Eastern time.`,
   round: `Each round you shop, then your line fights someone else's line from the same round. New eras open in the shop on rounds ${ERA_ROUND.join(', ')}.`,
   lives: `Lose a battle and you lose a life. At 0 the run ends. A draw costs nothing.`,
   wins: `Win ${VOD_WINS} battles and the run is a highlight.`,

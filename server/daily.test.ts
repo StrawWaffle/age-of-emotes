@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { describe, expect, test, vi } from 'vitest';
-import { dailySeed, utcDay } from '../src/sim/daily';
+import { dailySeed, dailyDay } from '../src/sim/daily';
 import { newRun, VOD_RULES, type VodAction, type VodRun } from '../src/sim/vod';
 import { createSession, SESSION_COOKIE } from './auth';
 import { dailyBoard, seasonBoard } from './boards';
@@ -69,7 +69,7 @@ describe('daily challenge', () => {
     const b = as('dev:bob', 'bob');
     const da = (await (await a('/daily', {})).json()) as Daily;
     const db_ = (await (await b('/daily', {})).json()) as Daily;
-    expect(da.day).toBe(utcDay());
+    expect(da.day).toBe(dailyDay());
     expect(da.run).toEqual(newRun(dailySeed(da.day)));
     expect(db_.run).toEqual(da.run);
     expect(da.id).not.toBe(db_.id);
@@ -112,7 +112,7 @@ describe('daily challenge', () => {
     expect(status.mine).toMatchObject({ id: first.id, finished: true, place: { rank: 1, of: 1 } });
     // Signed out, the board is readable and the day is today's.
     expect((await anon('/boards/daily')).status).toBe(200);
-    expect(await (await anon('/daily')).json()).toMatchObject({ day: utcDay(), mine: null });
+    expect(await (await anon('/daily')).json()).toMatchObject({ day: dailyDay(), mine: null });
   });
 
   test('the daily board ranks by wins, then lives left, then fewer rounds, then who finished first', () => {

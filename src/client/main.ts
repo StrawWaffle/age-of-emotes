@@ -19,11 +19,11 @@ import { Cues } from './cues';
 import { VodScreen, savedDaily, savedRun } from './vod';
 import { clearReplayAddress, replayFromAddress } from './replay';
 import { clearPending, currentOnlineRun, fetchReplay, dailyStatus, startDaily, startOnlineRun, VodApiError, type DailyStatus, type OnlineRun, type RetiredRun } from './vod-online';
-import { dayLabel, openBoards, untilNextDaily } from './boards';
+import { dayLabel, openBoards, serverNow, syncClock, untilNextDaily } from './boards';
 import { openCompendium } from './compendium';
 import { openCredits } from './credits';
 import { loadMyCard, openCardEditor } from './card';
-import { utcDay } from '../sim/daily';
+import { dailyDay } from '../sim/daily';
 import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
 import { holdViewport } from './viewport';
@@ -450,17 +450,39 @@ async function playOnlineVod(fresh: boolean) {
 let daily: DailyStatus | null = null;
 let dailyFailed = false;
 
+/**
+ * Asks the server for today's daily, signed in or not: the day and the server's clock come
+ * with it, so the day and the countdown don't depend on this device's clock. Signed out,
+ * only the day and clock are used.
+ */
 async function refreshDaily() {
-  if (!signedIn) { showDaily(); return; }
-  try { daily = await dailyStatus(); dailyFailed = false; } catch { dailyFailed = true; }
+  try {
+    const got = await dailyStatus();
+    if (got.now) syncClock(got.now);
+    daily = signedIn ? got : { ...got, mine: null, carry: null };
+    dailyFailed = false;
+  } catch {
+    dailyFailed = true;
+  }
   showDaily();
 }
+
+/** The countdown on the Daily card, kept up to date; past midnight it asks for the new day. */
+function tickDaily() {
+  $('daily-next').textContent = `Next daily in ${untilNextDaily()}`;
+  if (daily?.next && serverNow() >= daily.next) {
+    daily = { ...daily, next: undefined };
+    void refreshDaily();
+  }
+}
+window.setInterval(tickDaily, 20_000);
 
 const record = (r: { wins: number; lives: number }) => `${r.wins} ${r.wins === 1 ? 'win' : 'wins'}, ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left`;
 
 /** The Daily challenge card: today's date, and whether you've played it. */
 function showDaily() {
-  const day = daily?.day ?? utcDay();
+  const day = daily?.day ?? dailyDay(serverNow());
+  tickDaily();
   $('daily-date').textContent = dayLabel(day);
   const status = $('daily-status');
   const play = $<HTMLButtonElement>('play-daily');
@@ -468,14 +490,14 @@ function showDaily() {
   const set = (text: string, button: string) => { status.textContent = text; play.textContent = button; $('boards').hidden = button === 'See the board'; };
   if (!signedIn) {
     const s = savedDaily(day);
-    if (s?.over) set(`Played signed out: ${record(s)}. Sign in to get on the board. A new one in ${untilNextDaily()}.`, 'See the board');
+    if (s?.over) set(`Played signed out: ${record(s)}. Sign in to get on the board.`, 'See the board');
     else if (s) set(`Round ${s.round}, ${record(s)}. Played signed out, so it isn't on the board.`, 'Continue daily');
     else set("Everyone gets the same shop and meets the same CPU lines. You can play it signed out, but only signed-in runs go on the board.", "Play today's daily");
     return;
   }
   const mine = daily?.mine;
   if (dailyFailed && !daily) set("Couldn't reach the server for today's daily.", "Play today's daily");
-  else if (mine?.finished) set(`Played: ${record(mine.run)}${mine.place ? `, #${mine.place.rank} of ${mine.place.of}` : ''}. A new one in ${untilNextDaily()}.`, 'See the board');
+  else if (mine?.finished) set(`Played: ${record(mine.run)}${mine.place ? `, #${mine.place.rank} of ${mine.place.of}` : ''}.`, 'See the board');
   else if (mine) set(`Round ${mine.run.round}, ${record(mine.run)}.`, 'Continue daily');
   else if (daily?.carry) set(`Yesterday's daily is still open: round ${daily.carry.run.round}, ${record(daily.carry.run)}. Finish it, then play today's.`, "Finish yesterday's");
   else set('Everyone gets the same shop and meets the same CPU lines. One go a day, ranked on the daily board.', "Play today's daily");
@@ -483,7 +505,7 @@ function showDaily() {
 
 async function playDaily() {
   if (starting) return;
-  const day = daily?.day ?? utcDay();
+  const day = daily?.day ?? dailyDay(serverNow());
   const exit = () => { showMenu(); void refreshDaily(); if (signedIn) void refreshOnlineRun(); };
   if (!signedIn) {
     const offline = () => savedDaily(day);
@@ -513,8 +535,9 @@ async function playDaily() {
 }
 
 $('play-daily').onclick = () => void playDaily();
-$('boards').onclick = () => openBoards({ signedIn, offline: signedIn ? null : savedDaily(utcDay()) });
+$('boards').onclick = () => openBoards({ signedIn, offline: signedIn ? null : savedDaily(daily?.day ?? dailyDay(serverNow())) });
 showDaily();
+void refreshDaily();
 
 $('feedback').onclick = () => openFeedback({ screen: 'menu', round: null, online: signedIn });
 $('patch-notes').textContent = `Patch notes (rules ${VOD_RULES})`;

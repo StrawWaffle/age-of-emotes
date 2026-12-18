@@ -6,7 +6,7 @@
 // replays the same battle from the same data to show it.
 //
 // The daily challenge is a run of the same kind with the day's seed (src/sim/daily.ts):
-// one per player and UTC day, always against the day's CPU line for that round, so
+// one per player and day (from midnight US Eastern), always against the day's CPU line for that round, so
 // everyone meets the same opponents. Its lines stay out of the pool other players meet:
 // they all grow from one shared shop, so the pool would fill with near copies of one line.
 import { randomBytes, randomInt } from 'node:crypto';
@@ -17,7 +17,7 @@ import {
   battleSeed, cpuTeam, finishRound, newRun, opponentSeed, vodApply, TeamSchema, VodActionSchema, VodRunSchema, VOD_RULES,
   type Team, type VodProfile, type VodRun,
 } from '../src/sim/vod';
-import { dailySeed, dayBefore, utcDay } from '../src/sim/daily';
+import { dailySeed, dayBefore, dailyDay, nextDailyAt } from '../src/sim/daily';
 import { CardSchema, DEFAULT_CARD, looksOf, type Card } from '../src/sim/card';
 import { nameText, seedName } from '../src/sim/run-names';
 import { SESSION_COOKIE, userForSession } from './auth';
@@ -83,31 +83,35 @@ export function vodRoutes(db: Db) {
   /**
    * Today's daily for the menu: the day, and the player's attempt if they have one. An
    * attempt from yesterday that isn't finished can still be finished (`carry`): the day
-   * turns over at midnight UTC, and nobody should lose a run they were playing then.
+   * turns over at midnight US Eastern, and nobody should lose a run they were playing then.
+   * With the server's clock and when the next one opens, so the countdown doesn't trust the
+   * browser's clock.
    */
   app.get('/daily', (c) => {
-    const day = utcDay();
+    const now = Date.now();
+    const day = dailyDay(now);
+    const clock = { now, next: nextDailyAt(now) };
     const user = me(c);
-    if (!user) return c.json({ day, mine: null, carry: null });
+    if (!user) return c.json({ day, mine: null, carry: null, ...clock });
     const mine = dailyRow(user.id, day);
     const y = dailyRow(user.id, dayBefore(day));
     const carry = y && y.finished_at === null && y.rules === VOD_RULES ? dailyView(user.id, y) : null;
     // An attempt a balance patch interrupted is played again from the start (see POST).
     const live = mine && (mine.finished_at !== null || mine.rules === VOD_RULES) ? dailyView(user.id, mine) : null;
-    return c.json({ day, mine: live, carry });
+    return c.json({ day, mine: live, carry, ...clock });
   });
 
   /** Starts today's daily: one attempt a day. */
   app.post('/daily', (c) => {
     const user = me(c);
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
-    const day = utcDay();
+    const day = dailyDay();
     const had = dailyRow(user.id, day);
     const run = newRun(dailySeed(day));
     const now = Date.now();
     if (had && (had.finished_at !== null || had.rules === VOD_RULES)) {
       // Already started: carry on with it. Finished: that was today's go.
-      if (had.finished_at !== null) return c.json({ error: 'You have played today\u2019s daily. A new one opens at midnight UTC.', played: true }, 409);
+      if (had.finished_at !== null) return c.json({ error: 'You have played today\u2019s daily. A new one opens at midnight US Eastern time.', played: true }, 409);
       return c.json(dailyView(user.id, had));
     }
     if (had) {

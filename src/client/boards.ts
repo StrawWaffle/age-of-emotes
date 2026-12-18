@@ -1,5 +1,6 @@
 // The Boards dialog: today's daily challenge and this season's online runs
 // (server/boards.ts), with the YEE vs PEPE tally and the "Hide me from boards" switch.
+import { nextDailyAt } from '../sim/daily';
 import { VOD_LIVES } from '../sim/vod';
 import { el, paperDialog } from './dialogs';
 import { emoteIcon } from './hud';
@@ -9,16 +10,22 @@ export type BoardsTab = 'daily' | 'season';
 /** A signed-out daily run's record, shown under the board since it isn't on it. */
 export type OfflineDaily = { wins: number; lives: number; round: number; over: boolean };
 
-/** "Thu 17 Dec" for a YYYY-MM-DD day, read as UTC. */
+/** The server's clock as this browser last heard it, so the daily's countdown doesn't trust the device's own. */
+let skew = 0;
+export function syncClock(serverNow: number) { skew = serverNow - Date.now(); }
+export const serverNow = () => Date.now() + skew;
+
+/** "Thu 17 Dec" for a YYYY-MM-DD day (the date itself, whatever the time zone). */
 export function dayLabel(day: string) {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 }
 
-/** Hours (or minutes) to the next UTC midnight, when a new daily opens. */
-export function untilNextDaily(now = Date.now()) {
-  const left = 86_400_000 - (now % 86_400_000);
+/** Time to the next midnight US Eastern, when a new daily opens: "3 h 12 min", or "40 min". */
+export function untilNextDaily(now = serverNow()) {
+  const left = nextDailyAt(now) - now;
   const h = Math.floor(left / 3_600_000);
-  return h >= 1 ? `${h} h` : `${Math.max(1, Math.ceil(left / 60_000))} min`;
+  const m = Math.max(1, Math.ceil((left % 3_600_000) / 60_000));
+  return h >= 1 ? `${h} h ${m === 60 ? 59 : m} min` : `${m} min`;
 }
 
 const teamIcon = (t: BoardRow['team']) => (t ? emoteIcon(t === 'yee' ? 'YEE' : 'PEPE', null, 22) : el('span'));

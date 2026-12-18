@@ -67,7 +67,9 @@ same battle back from the same data. If the two disagree, the server's count sta
 the browser sends an error report. At most 60 new runs a player a day. Bump
 `VOD_RULES` with every balance patch so lines from older rules stop being picked.
 
-**Daily challenge** (`src/sim/daily.ts`, `GET`/`POST /api/vod/daily`): one run a UTC day
+**Daily challenge** (`src/sim/daily.ts`, `GET`/`POST /api/vod/daily`): one run a day, turning
+over at midnight US Eastern time (EST/EDT) by the server's clock (`GET /daily` sends its clock
+and the next reset, and the menu counts down to it),
 from the day's seed, so everyone opens the same shop, and each round's opponent is the CPU
 line `cpuTeam(opponentSeed(run), round)`, which depends only on the run's seed and the
 round, so everyone meets the same lines. Signed in it's played on the server like an online

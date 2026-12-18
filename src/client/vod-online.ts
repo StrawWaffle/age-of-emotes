@@ -104,12 +104,12 @@ export function pendingFor(id: string, server: VodRun): VodAction[] {
 /** A signed-in player's daily attempt: `place` once it's finished. */
 export type DailyRun = { id: string; day: string; run: VodRun; finished: boolean; place: DailyPlace | null };
 /** Today's daily for the menu; `carry` is yesterday's attempt still to finish. */
-export type DailyStatus = { day: string; mine: DailyRun | null; carry: DailyRun | null };
+export type DailyStatus = { day: string; mine: DailyRun | null; carry: DailyRun | null; now?: number; next?: number };
 
 export async function dailyStatus(): Promise<DailyStatus> {
   const got = await call<DailyStatus>('/daily');
   const fix = (d: DailyRun | null) => (d ? { ...d, run: VodRunSchema.parse(d.run) } : null);
-  return { day: got.day, mine: fix(got.mine), carry: fix(got.carry) };
+  return { day: got.day, mine: fix(got.mine), carry: fix(got.carry), now: got.now, next: got.next };
 }
 
 /** Starts today's daily on the server, or picks up the attempt already started. */

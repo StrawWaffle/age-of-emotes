@@ -5,7 +5,7 @@
 import { Hono, type Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { z } from 'zod';
-import { DAY_RE, utcDay } from '../src/sim/daily';
+import { DAY_RE, dailyDay } from '../src/sim/daily';
 import { VOD_RULES, VOD_WINS } from '../src/sim/vod';
 import { SESSION_COOKIE, userForSession } from './auth';
 import type { Db } from './db';
@@ -88,7 +88,7 @@ export function boardRoutes(db: Db) {
 
   /** Today's daily board (or a given day's), readable signed out. */
   app.get('/daily', (c) => {
-    const day = c.req.query('day') ?? utcDay();
+    const day = c.req.query('day') ?? dailyDay();
     if (!DAY_RE.test(day)) return c.json({ error: 'No such day.' }, 400);
     const user = me(c);
     return c.json({ ...dailyBoard(db, day, user?.id ?? null), hidden: user ? hiddenFor(user.id) : null });

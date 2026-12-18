@@ -53,7 +53,7 @@ export function openDb(dir: string) {
       last_turn TEXT,               -- JSON reply to the last turn, sent again if it's asked for again
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
-      daily TEXT,                   -- the UTC day (YYYY-MM-DD) for a daily challenge run, NULL for a normal one
+      daily TEXT,                   -- the day (YYYY-MM-DD, US Eastern) for a daily challenge run, NULL for a normal one
       wins INTEGER,                 -- the record after the last battle, for the boards
       lives INTEGER,
       rounds INTEGER,               -- battles fought

@@ -3,7 +3,7 @@
 // drops and placings are kept in user_unlocks, since luck can't be worked out again.
 import { randomInt } from 'node:crypto';
 import { lineIds, NO_PROGRESS, rollDrop, type Progress } from '../src/sim/cosmetics';
-import { utcDay } from '../src/sim/daily';
+import { dailyDay } from '../src/sim/daily';
 import { VOD_WINS, type Team } from '../src/sim/vod';
 import type { Db } from './db';
 
@@ -17,7 +17,7 @@ export function progressFor(db: Db, userId: string): Progress {
   const days = (db.prepare(`SELECT daily FROM vod_runs WHERE user_id = ? AND daily IS NOT NULL AND finished_at IS NOT NULL ORDER BY daily`)
     .all(userId) as { daily: string }[]).map((d) => d.daily);
   // Firsts count only for days that are over, so a first place can't be taken back.
-  const today = utcDay();
+  const today = dailyDay();
   const firsts = days.filter((day) => day < today && (db.prepare(`
     SELECT user_id FROM vod_runs WHERE daily = ? AND finished_at IS NOT NULL
     ORDER BY wins DESC, lives DESC, rounds ASC, finished_at ASC LIMIT 1`).get(day) as { user_id: string } | undefined)?.user_id === userId).length;
