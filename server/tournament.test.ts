@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { describe, expect, test, vi } from 'vitest';
-import { finishRound, vodApply, type VodAction, type VodRun } from '../src/sim/vod';
-import { FIRST_SHOP_MS, GONE_MS, GRACE_MS, LOBBY_SEEN_MS, READY_KEEP_MS, READY_MS, SHOP_MS, WATCH_MS } from '../src/sim/tournament';
+import { finishRound, runBattle, vodApply, VOD_SLOTS, type Team, type VodAction, type VodRun } from '../src/sim/vod';
+import { FIRST_SHOP_MS, GONE_MS, GRACE_MS, LOBBY_SEEN_MS, MAX_ROUNDS, MISSES_OUT, READY_KEEP_MS, READY_MS, SHOP_MS, TOURNAMENT_SIZE, WATCH_MS } from '../src/sim/tournament';
 import { createSession, SESSION_COOKIE } from './auth';
 import { openDb } from './db';
 import { tournaments, type TournamentReply } from './tournament';
@@ -18,10 +18,10 @@ type View = {
   mine: null | { id: string; state: string; round: number; deadline: number; runId: string; run: VodRun; sent: boolean; out: number | null; place: number | null; last: TournamentReply | null; standings: { name: string; lives: number; you: boolean; place: number | null; out: number | null; away: boolean; left: boolean }[] };
 };
 
-function setup() {
+function setup(size = 3) {
   const db = openDb(mkdtempSync(join(tmpdir(), 'aoe-tour-')));
   let clock = 1_000_000;
-  const t = tournaments(db, { size: 3, now: () => clock });
+  const t = tournaments(db, { size, now: () => clock });
   // Mounted as the real server does: next to the VOD routes, under their rules check.
   const app = new Hono().route('/api/vod', vodRoutes(db)).route('/api/vod/tournament', t.app);
   const as = (name: string) => {
@@ -44,7 +44,104 @@ function shopActions(run: VodRun): VodAction[] {
   return Array.from({ length: n }, (_, slot) => ({ t: 'buy', offer: 0, slot }) as VodAction).filter((a) => !vodApply(copy, a));
 }
 
+/**
+ * A fuller shopper than shopActions, so squads grow and differ: merge copies, fill empty
+ * spots, sell the weakest for a better buy when full, roll once if nothing fits.
+ */
+function shopper(run: VodRun, seed: number): VodAction[] {
+  const copy = structuredClone(run);
+  const out: VodAction[] = [];
+  const tryA = (a: VodAction) => { if (vodApply(copy, a)) return false; out.push(a); return true; };
+  for (let guard = 0; guard < 20 && copy.gold > 0; guard++) {
+    const merge = copy.shop.findIndex((o) => copy.team.some((u) => u?.emote === o.emote));
+    if (merge >= 0 && tryA({ t: 'buy', offer: merge, slot: copy.team.findIndex((u) => u?.emote === copy.shop[merge]!.emote) })) continue;
+    const empty = copy.team.findIndex((u) => !u);
+    if (empty >= 0 && copy.shop.length && tryA({ t: 'buy', offer: (seed + guard) % copy.shop.length, slot: empty })) continue;
+    if (empty < 0 && copy.shop.length && !copy.sold) {
+      const weakest = copy.team.reduce((w, u, i) => (u && (!copy.team[w] || u.atk + u.hp < copy.team[w]!.atk + copy.team[w]!.hp) ? i : w), 0);
+      if (tryA({ t: 'sell', slot: weakest })) continue;
+    }
+    if (!tryA({ t: 'roll' })) break;
+  }
+  return out;
+}
+
 describe('tournaments', () => {
+  test('a full 12-player tournament plays to the end: one battle per player a round, one place each, the right rewards, replays that match', async () => {
+    const { as, at, now, db } = setup(TOURNAMENT_SIZE);
+    const names = Array.from({ length: TOURNAMENT_SIZE }, (_, i) => `p${String(i).padStart(2, '0')}`);
+    const ps = names.map(as);
+    for (const p of ps) expect((await p('/tournament/join', {})).status).toBe(200);
+    // Everyone joined just now, so the ready check passes at once and it starts.
+    const first = (await ps[0]!('/tournament')).body;
+    expect(first.mine).toMatchObject({ state: 'running', round: 1 });
+    const tid = first.mine!.id;
+    const SLOW = 10; // misses the shop clock once, in round 3
+    const LEAVER = 11; // closes the page after round 2
+    let rounds = 0;
+    for (let k = 0; k < MAX_ROUNDS + 5; k++) {
+      // The pages ask (the leaver's has closed), then each player still in sends a turn.
+      const views = await Promise.all(ps.map(async (p, i) => (i === LEAVER && k >= 2 ? null : (await p('/tournament')).body.mine!)));
+      const live = views[0]!;
+      if (live.state === 'done') break;
+      const round = live.round;
+      const alive = (db.prepare(`SELECT COUNT(*) AS n FROM tournament_entries WHERE tournament_id = ? AND out_round IS NULL`).get(tid) as { n: number }).n;
+      for (const [i, p] of ps.entries()) {
+        const v = views[i];
+        if (!v || v.out !== null || v.state !== 'running') continue;
+        if (i === SLOW && round === 3) continue;
+        const sent = await p('/tournament/turn', { round, actions: shopper(v.run, i + round) });
+        expect([sent.status, i, round, sent.body.error]).toEqual([200, i, round, undefined]);
+      }
+      // A round with a missing turn waits for the clock (the leaver's page counts as gone after a while).
+      if ((await ps[0]!('/tournament')).body.mine!.round === round) {
+        at(now() + Math.max(GONE_MS + 1, SHOP_MS + GRACE_MS + 1));
+        await ps[0]!('/tournament');
+      }
+      expect((await ps[0]!('/tournament')).body.mine!.round === round + 1 || (await ps[0]!('/tournament')).body.mine!.state === 'done').toBe(true);
+      // Everyone still in fought exactly once this round.
+      const fought = db.prepare(`SELECT l.user_id, COUNT(*) AS n FROM vod_battles b JOIN vod_lines l ON l.id = b.line_id WHERE l.tournament = ? AND l.round = ? GROUP BY l.user_id`).all(tid, round) as { user_id: string; n: number }[];
+      expect(fought.length).toBe(alive);
+      expect(fought.every((f) => f.n === 1)).toBe(true);
+      rounds++;
+      // The battle plays back; the pages still open keep asking every few seconds meanwhile.
+      for (let w = 0; w < WATCH_MS; w += 10_000) {
+        at(now() + 10_000);
+        for (const [i, p] of ps.entries()) if (!(i === LEAVER && k >= 1)) await p('/tournament');
+      }
+    }
+    expect(rounds).toBeGreaterThan(2);
+    const t = db.prepare(`SELECT state, round FROM tournaments WHERE id = ?`).get(tid) as { state: string; round: number };
+    expect(t.state).toBe('done');
+    // One place each, 1 to 12, and every run finished.
+    const es = db.prepare(`SELECT e.user_id, e.place, e.out_round, e.misses, r.finished_at FROM tournament_entries e JOIN vod_runs r ON r.id = e.run_id WHERE e.tournament_id = ?`).all(tid) as { user_id: string; place: number; out_round: number | null; misses: number; finished_at: number | null }[];
+    expect(es.map((e) => e.place).sort((a, b) => a - b)).toEqual(names.map((_, i) => i + 1));
+    expect(es.every((e) => e.finished_at !== null)).toBe(true);
+    // The leaver went out after two rounds without moves, with nothing; the slow player wasn't put out for one miss.
+    const leaver = es.find((e) => e.user_id === `dev:${names[LEAVER]}`)!;
+    expect(leaver.out_round).toBe(2 + MISSES_OUT);
+    const pieces = (id: string) => (db.prepare(`SELECT item FROM user_unlocks WHERE user_id = ? AND reason = 'tournament'`).all(id) as { item: string }[]).map((r) => r.item).sort();
+    expect(pieces(leaver.user_id)).toEqual([]);
+    expect(es.find((e) => e.user_id === `dev:${names[SLOW]}`)!.out_round).not.toBe(3);
+    for (const e of es) {
+      if (e.place === 1) expect(pieces(e.user_id)).toEqual(['bg:podium', 'win:trophy']);
+      else if (e.place <= 3) expect(pieces(e.user_id)).toEqual(['bg:podium']);
+      else expect(pieces(e.user_id)).toEqual([]);
+    }
+    // Every battle of the winner replays to the outcome it was counted as, and history lists them all.
+    const winner = es.find((e) => e.place === 1)!.user_id;
+    const w = ps[names.indexOf(winner.slice(4))]!;
+    const hist = (await w('/history')).body as unknown as { mine: { battle: number; outcome: string; tournament: boolean }[] };
+    const played = (db.prepare(`SELECT COUNT(*) AS n FROM vod_battles b JOIN vod_lines l ON l.id = b.line_id WHERE l.tournament = ? AND l.user_id = ?`).get(tid, winner) as { n: number }).n;
+    expect(hist.mine.filter((h) => h.tournament).length).toBe(Math.min(50, played));
+    for (const h of hist.mine) {
+      const rep = (await w(`/battles/${h.battle}`)).body as unknown as { a: Team; b: Team; seed: number; mirror: boolean; outcome: string };
+      expect(rep.a.length).toBe(VOD_SLOTS);
+      const won = runBattle(rep.a, rep.b, rep.seed, false, rep.mirror).winner;
+      expect(won === 0 ? 'win' : won === 1 ? 'loss' : 'draw').toBe(rep.outcome);
+    }
+  }, 60_000);
+
   test('a full lobby starts, a round is played once everyone sent their turn, and both sides of a pair see one battle', async () => {
     const { as } = setup();
     const ps = ['ann', 'bea', 'cat'].map(as);
