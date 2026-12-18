@@ -944,6 +944,8 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .lobby .seat.open { border-style: dashed; border-color: color-mix(in srgb, var(--ink) 35%, transparent); color: var(--soft); }
 .lobby .seat.hidden-name { background: color-mix(in srgb, var(--rule) 60%, var(--card)); color: var(--soft); }
 .lobby .seat.you { background: var(--hi); }
+.lobby .seat .mark { margin-left: auto; flex: none; font-size: 18px; color: var(--soft); }
+.lobby .seat.ready .mark { color: var(--ink); font-weight: bold; }
 .lobby .rules ul { margin: 0; padding-left: 1.2em; }
 .lobby .rules li + li { margin-top: 4px; }
 .vod .vod-top button.tour-tag { cursor: pointer; }

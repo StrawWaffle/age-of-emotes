@@ -48,7 +48,7 @@ export function vodRoutes(db: Db) {
   // A suspended account (server/suspend.ts) can look but not play: no new runs, turns,
   // daily or tournament seats (the tournament routes sit under this app's path). Its card,
   // replays and boards settings still work.
-  const PLAYING = /\/(runs|runs\/[^/]+\/turn|daily|tournament\/join|tournament\/turn)$/;
+  const PLAYING = /\/(runs|runs\/[^/]+\/turn|daily|tournament\/join|tournament\/ready|tournament\/turn)$/;
   app.use('*', async (c, next) => {
     if (c.req.method !== 'POST' || !PLAYING.test(c.req.path)) return next();
     const user = me(c);

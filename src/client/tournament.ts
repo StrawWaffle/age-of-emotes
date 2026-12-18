@@ -9,8 +9,8 @@ import { MAX_ROUNDS, TOURNAMENT_SIZE } from '../sim/tournament';
 import { audio } from './audio';
 import { el, paperDialog } from './dialogs';
 import { emoteIcon } from './hud';
-import { joinTournament, leaveTournament, tournamentState, VodApiError, type TourMine, type TourStanding, type TourView } from './vod-online';
-import { FIRST_SHOP_MS, SHOP_MS } from '../sim/tournament';
+import { joinTournament, leaveTournament, readyTournament, tournamentState, VodApiError, type TourMine, type TourStanding, type TourView } from './vod-online';
+import { FIRST_SHOP_MS, MISSES_OUT, READY_KEEP_MS, READY_MS, SHOP_MS } from '../sim/tournament';
 
 export const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
@@ -19,12 +19,12 @@ export function openStandings(list: TourStanding[], round: number, done: boolean
   const ol = el('ol', { className: 'board tour' });
   const left = list.filter((s) => s.out === null && s.place === null).length;
   for (const s of list) {
-    const status = s.place !== null ? ordinal(s.place) : s.ready ? 'Ready' : 'Shopping';
+    const status = s.left ? 'Left' : s.place !== null ? ordinal(s.place) : s.away ? 'Away' : s.ready ? 'Ready' : 'Shopping';
     const li = el('li', { className: `${s.you ? 'you' : ''}${s.out !== null ? ' out' : ''}` },
       el('span', { className: 'rank', textContent: s.place !== null ? String(s.place) : '' }),
       el('span', { className: 'team' }, emoteIcon(s.photo, null, 22)),
       el('span', { className: 'who', textContent: s.name }, ...(s.you ? [el('small', { textContent: ' (you)' })] : [])),
-      el('span', { className: 'n', textContent: s.out !== null ? `out r${s.out}` : `${s.lives} \u2665` }),
+      el('span', { className: 'n', textContent: s.out !== null ? `${s.left ? 'left' : 'out'} r${s.out}` : `${s.lives} \u2665` }),
       el('span', { className: 'n', textContent: `${s.wins} W` }),
       el('span', { className: 'st small', textContent: status }));
     li.setAttribute('aria-label', `${s.name}: ${s.out !== null ? `out in round ${s.out}, ${ordinal(s.place ?? 0)}` : `${s.lives} lives, ${s.wins} wins, ${status}`}`);
@@ -62,6 +62,14 @@ export function tournamentCard(hooks: Hooks) {
   /** The tournament whose start this page has already acted on. */
   let opened: string | null = null;
   const titleWas = document.title;
+  /** The server's clock minus this one, for the ready check's countdown. */
+  let skew = 0;
+  /** The ready check this page has already called the player to. */
+  let alerted: number | null = null;
+  /** The player lost their seat by missing a ready check. */
+  let missed = false;
+  let ticker = 0;
+  const checkSecs = (until: number) => Math.max(0, Math.ceil((until - (Date.now() + skew)) / 1000));
   const link = () => `${location.origin}${location.pathname}?tournament=1`;
 
   const running = (v: TourView | null) => (v?.mine && v.mine.state === 'running' && v.mine.out === null ? v.mine : null);
@@ -96,11 +104,19 @@ export function tournamentCard(hooks: Hooks) {
   const drawPage = () => {
     if (!onPage) return;
     const v = view;
-    const l = v?.lobby ?? { count: 0, size: TOURNAMENT_SIZE, joined: false, players: [] };
+    const l: TourView['lobby'] = v?.lobby ?? { id: null, count: 0, size: TOURNAMENT_SIZE, joined: false, players: [], check: null, ready: false };
     const seats = el('ol', { className: 'seats' });
     for (let i = 0; i < l.size; i++) {
       const p = l.players[i];
-      if (p) seats.append(el('li', { className: `seat taken${p.you ? ' you' : ''}` }, emoteIcon(p.photo, null, 34), el('span', { className: 'name', textContent: p.you ? `${p.name} (you)` : p.name })));
+      if (p) {
+        const li = el('li', { className: `seat taken${p.you ? ' you' : ''}${p.ready ? ' ready' : ''}` }, emoteIcon(p.photo, null, 34), el('span', { className: 'name', textContent: p.you ? `${p.name} (you)` : p.name }));
+        if (l.check) {
+          const mark = el('span', { className: 'mark', textContent: p.ready ? '\u2713' : '\u2026', title: p.ready ? 'Ready' : 'Not ready yet' });
+          mark.setAttribute('aria-label', p.ready ? 'ready' : 'not ready yet');
+          li.append(mark);
+        }
+        seats.append(li);
+      }
       else if (i < l.count) seats.append(el('li', { className: 'seat taken hidden-name' }, el('span', { className: 'name', textContent: 'Taken' })));
       else seats.append(el('li', { className: 'seat open' }, el('span', { className: 'name', textContent: 'Open seat' })));
     }
@@ -120,13 +136,23 @@ export function tournamentCard(hooks: Hooks) {
       const m = running(v)!;
       lead = `Your tournament is on: round ${m.round}.`;
       buttons.push(el('button', { type: 'button', className: 'primary big', textContent: 'Back to the tournament', onclick: () => hooks.open(m, v!.now) }));
+    } else if (l.joined && l.check && !l.ready) {
+      lead = `The lobby is full! Press Ready within ${checkSecs(l.check.until)} seconds to keep your seat.`;
+      const b = el('button', { type: 'button', className: 'primary big', textContent: 'I\u2019m ready' });
+      b.onclick = () => void act(b, readyTournament);
+      buttons.push(b);
+    } else if (l.joined && l.check) {
+      const more = l.size - l.check.ready;
+      lead = `The lobby is full and you\u2019re ready. Waiting ${checkSecs(l.check.until)} more seconds for ${more} ${more === 1 ? 'player' : 'players'} to press Ready; anyone who doesn\u2019t loses their seat, and it fills again.`;
     } else if (l.joined) {
-      lead = `You\u2019re in. ${left === 0 ? 'Starting\u2026' : `It starts as soon as ${left} more ${left === 1 ? 'joins' : 'join'}.`} Keep this page open: your seat lapses a few minutes after it closes.`;
+      lead = `You\u2019re in. ${left === 0 ? 'Starting\u2026' : `${left} more to go.`} Keep this page open, in the background is fine: you\u2019ll hear when it fills, and may be asked to press Ready.`;
       const b = el('button', { type: 'button', className: 'big', textContent: 'Leave' });
       b.onclick = () => void act(b, leaveTournament);
       buttons.push(b);
+    } else if (l.check) {
+      lead = `${missed ? 'You missed the ready check, so your seat went. ' : ''}The lobby is full and checking everyone is there. If someone misses it, a seat opens in a few seconds.`;
     } else {
-      lead = 'Join to take a seat and see who\u2019s in.';
+      lead = `${missed ? 'You missed the ready check, so your seat went. Join again if you\u2019re here. ' : ''}Join to take a seat and see who\u2019s in.`;
       const b = el('button', { type: 'button', className: 'primary big', textContent: 'Join' });
       b.onclick = () => void act(b, joinTournament);
       buttons.push(b);
@@ -151,10 +177,12 @@ export function tournamentCard(hooks: Hooks) {
       el('div', { className: 'go-card rules' },
         el('h2', { textContent: 'How it works' }),
         el('ul', {},
-          el('li', { textContent: `It starts the moment ${l.size} players are in. There's no schedule, so share the link to fill it.` }),
+          el('li', { textContent: `It starts once ${l.size} players are in. There's no schedule, so share the link to fill it.` }),
+          el('li', { textContent: `When it fills, everyone has ${Math.round(READY_MS / 1000)} seconds to press Ready (anyone who joined in the last ${Math.round(READY_KEEP_MS / 60000)} minutes already counts). Whoever doesn't loses their seat, and it fills again.` }),
           el('li', { textContent: `Every round the shop has a clock: ${Math.round(SHOP_MS / 1000)} seconds (${Math.round(FIRST_SHOP_MS / 1000)} for the first, which names your team). Your moves are sent for you as it runs out.` }),
           el('li', { textContent: 'Everyone still in is paired with another player still in, at random, and both watch the same battle. A loss costs a life.' }),
           el('li', { textContent: `Out of lives is out. The last player standing wins; after round ${MAX_ROUNDS}, most lives wins.` }),
+          el('li', { textContent: `Rounds don't wait for a player whose page has closed, and ${MISSES_OUT} rounds in a row without moves puts you out, in last place.` }),
           el('li', { textContent: 'The winner earns the Trophy win mark, and the top three the Podium ribbon card background. Neither can be earned any other way.' }))));
   };
 
@@ -193,8 +221,50 @@ export function tournamentCard(hooks: Hooks) {
     }
   };
 
+  /** The banner over a run: what's happening and one button. */
+  const showBanner = (text: string, label: string, go: () => void) => {
+    banner.replaceChildren(text, ' ', el('button', { type: 'button', className: 'primary', textContent: label, onclick: () => { banner.hidden = true; go(); } }));
+    banner.hidden = false;
+  };
+
+  /** The lobby filled: call the player to press Ready, however they're looking. */
+  const tellCheck = () => {
+    audio.sfx('ageUp');
+    document.title = `Press Ready! ${titleWas}`;
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        const n = new Notification('The tournament lobby is full', { body: `Press Ready within ${Math.round(READY_MS / 1000)} seconds to keep your seat.`, tag: 'aoe-tournament' });
+        n.onclick = () => { window.focus(); n.close(); };
+      } catch { /* some browsers only allow notifications from a service worker */ }
+    }
+  };
+
+  /** The countdown on the lobby page while the check is on. */
+  const tickCheck = () => {
+    window.clearInterval(ticker);
+    if (!view?.lobby.check || !onPage) return;
+    ticker = window.setInterval(() => { if (view?.lobby.check) drawPage(); else window.clearInterval(ticker); }, 1000);
+  };
+
   const got = (v: TourView) => {
+    const was = view;
     view = v;
+    skew = v.now - Date.now();
+    const l = v.lobby;
+    // The lobby filled and wants an answer.
+    if (l.joined && l.check && !l.ready && alerted !== l.check.until) {
+      alerted = l.check.until;
+      tellCheck();
+      if (hooks.onMenu()) { if (!onPage) show(true); }
+      else if (!hooks.playing()) showBanner('The tournament lobby is full: press Ready to keep your seat.', 'I\u2019m ready', () => void readyTournament().then(got, () => show(true)));
+    }
+    if (!l.check || l.ready) {
+      if (document.title.startsWith('Press Ready!')) document.title = titleWas;
+      if (!banner.hidden && banner.textContent?.includes('press Ready')) banner.hidden = true;
+    }
+    // Seated in a check, and now not: the check went by.
+    if (was?.lobby.joined && was.lobby.check && !l.joined && !running(v)) missed = true;
+    if (l.joined) missed = false;
     const m = running(v);
     // It started: off to the first shop, or a banner over a run.
     if (m && opened !== m.id && !hooks.playing()) {
@@ -202,14 +272,12 @@ export function tournamentCard(hooks: Hooks) {
       if (m.round === 1 && !m.sent) {
         tellStart();
         if (hooks.onMenu()) { onPage = false; hooks.open(m, v.now); }
-        else {
-          banner.hidden = false;
-          banner.querySelector('button')!.onclick = () => { banner.hidden = true; onPage = false; hooks.open(m, v.now); };
-        }
+        else showBanner('The tournament has started.', 'Go to it', () => { onPage = false; hooks.open(m, v.now); });
       }
     }
     drawCard();
     drawPage();
+    tickCheck();
     schedule();
   };
 

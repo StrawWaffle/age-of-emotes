@@ -143,19 +143,25 @@ export async function fetchBattle(id: number): Promise<Replay> {
 }
 
 /** One player in a tournament's standings. */
-export type TourStanding = { name: string; photo: string; lives: number; wins: number; out: number | null; place: number | null; ready: boolean; you: boolean };
+/** `away`: the page has gone quiet; `left`: out for sending no moves two rounds running. */
+export type TourStanding = { name: string; photo: string; lives: number; wins: number; out: number | null; place: number | null; ready: boolean; you: boolean; away?: boolean; left?: boolean };
 /** The tournament you're in (running, or finished in the last hour). */
 export type TourMine = {
   id: string; state: 'running' | 'done'; round: number; deadline: number | null; runId: string; run: VodRun;
   sent: boolean; out: number | null; place: number | null; last: TurnReply | null; standings: TourStanding[];
 };
-export type TourLobbyPlayer = { name: string; photo: string; you: boolean };
+export type TourLobbyPlayer = { name: string; photo: string; you: boolean; ready?: boolean };
 /** `sig` stands for what this view shows; sent back as ?wait=, the server answers once it changes (or after 25 s). */
-export type TourView = { now: number; lobby: { id: string | null; size: number; count: number; joined: boolean; players: TourLobbyPlayer[] }; mine: TourMine | null; sig?: string };
+/** `check`: the ready check while it's on (until when, and how many have answered); `ready`: you have. */
+export type TourView = {
+  now: number; mine: TourMine | null; sig?: string;
+  lobby: { id: string | null; size: number; count: number; joined: boolean; players: TourLobbyPlayer[]; check?: { until: number; ready: number } | null; ready?: boolean };
+};
 
 const tourView = (v: TourView): TourView => (v.mine ? { ...v, mine: { ...v.mine, run: VodRunSchema.parse(v.mine.run) } } : v);
 export const tournamentState = async (wait?: string) =>
   tourView(await call<TourView>(wait ? `/tournament?wait=${encodeURIComponent(wait)}` : '/tournament', undefined, undefined, wait ? 40_000 : TIMEOUT_MS));
 export const joinTournament = async () => tourView(await call<TourView>('/tournament/join', {}));
+export const readyTournament = async () => tourView(await call<TourView>('/tournament/ready', {}));
 export const leaveTournament = async () => tourView(await call<TourView>('/tournament/leave', {}));
 export const sendTournamentTurn = async (round: number, actions: VodAction[]) => tourView(await call<TourView>('/tournament/turn', { round, actions }));

@@ -283,6 +283,13 @@ and the server holds the answer until something changes or 25 s pass, so a hidde
 (whose timers Chrome slows to once a minute) still hears of the start within a second or
 two. The start plays a sound, changes the tab's title until the tab is looked at, and
 shows a browser notification if the player allowed it ("Notify me when it starts").
+**Ready check:** when the lobby fills, everyone whose join (or last Ready) is over 2 minutes
+old has 30 s to press Ready (`POST /tournament/ready`), with the same sound, title and
+notification; whoever doesn't loses the seat, the others keep theirs, and it fills again.
+Joining while the check is on is refused. **Players who leave:** during a tournament each
+page's asking is noted (`seen_at`); a page quiet for 20 s isn't waited for (the round plays
+once everyone else has sent), and 2 rounds in a row without moves is out, placed below
+everyone else out that round, with no reward (standings show Away, then Left).
 
 **Trying pieces on.** The card editor puts any piece on the preview when picked, earned or
 not; only earned ones are saved ("Put back what you have" undoes the rest). The Desk tab

@@ -17,6 +17,17 @@ export const FIRST_SHOP_MS = SHOP_MS + 30_000;
 export const GRACE_MS = 5_000;
 /** A lobby place is kept while the page is open and asking; gone this long, it's given up. */
 export const LOBBY_SEEN_MS = 3 * 60_000;
+/**
+ * When the lobby fills, everyone has this long to press Ready; whoever doesn't loses their
+ * seat and the lobby fills again. Joining counts as Ready.
+ */
+export const READY_MS = 30_000;
+/** A Ready (or a join) still counts if the lobby fills within this. */
+export const READY_KEEP_MS = 2 * 60_000;
+/** A page silent this long isn't waited for: the round plays without waiting for its moves. */
+export const GONE_MS = 20_000;
+/** Rounds in a row without moves before a player is out (placed below everyone still in). */
+export const MISSES_OUT = 2;
 /** After this round the players left are placed by lives, then wins. */
 export const MAX_ROUNDS = 30;
 

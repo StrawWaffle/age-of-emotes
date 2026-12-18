@@ -53,6 +53,7 @@ export const PATCHES: Patch[] = [
       { kind: 'new', label: 'Tournament', text: 'On the menu: 12 players at once, starting when the lobby is full. A shop clock each round, everyone left meets someone else left, last one standing wins. The winner gets a Trophy win mark, the top three a Podium ribbon card. Copy the link to fill it faster.' },
       { kind: 'new', label: 'Lobby', text: 'The tournament lobby has its own page and link. Once you join you see who else is in.' },
       { kind: 'new', label: 'Your card', text: 'Try any piece on before you have it: it shows on your card, the desk and in a test battle, and only what you have earned is kept.' },
+      { kind: 'new', label: 'Ready check', text: 'When the tournament lobby fills, anyone who joined more than 2 minutes before has 30 seconds to press Ready, or loses their seat. Rounds don\u2019t wait for a player whose page has closed, and two rounds in a row without moves is out, in last place.' },
       { kind: 'new', label: 'Lobby alert', text: 'Waiting in the tournament lobby, you hear when it starts even with the tab in the background, and can ask for a notification.' },
       { kind: 'note', label: 'Beta', text: 'Card pieces and how they\u2019re earned may still change while the game is in beta, including ones already earned.' },
       { kind: 'new', label: 'History', text: 'Signed in, History on the menu lists who you met and who met your lines while you were away, and either battle can be watched again.' },

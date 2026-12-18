@@ -1,9 +1,12 @@
 // Tournaments (src/sim/tournament.ts has the numbers). One lobby is open at a time; it
-// starts once TOURNAMENT_SIZE players are in it with the page open. Then every round:
+// fills to TOURNAMENT_SIZE players with the page open, then checks they're still there:
+// everyone has READY_MS to press Ready (joining in the last READY_KEEP_MS counts), and
+// whoever doesn't loses their seat while the rest keep theirs. Then every round:
 // everyone left shops against the clock and sends their moves; when all have, or the time
 // is up, the server plays the moves, pairs the players at random and fights each pair
 // once (on one seed, the second player from the other side), and the losers lose a life.
-// Out of lives is out; the last one left wins. Pages ask GET /tournament every few
+// Out of lives is out; the last one left wins. A player whose page has gone quiet isn't
+// waited for, and one who sends nothing MISSES_OUT rounds running is out, placed last. Pages ask GET /tournament every few
 // seconds, which also moves things on; a timer here does it when nobody is asking. A page
 // waiting in the lobby sends back the `sig` it last got (?wait=), and the answer is held
 // until something changes or 25 s pass: a hidden tab's timers can be slowed to once a
@@ -19,7 +22,7 @@ import { getCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { newlyOwned } from '../src/sim/cosmetics';
 import {
-  FIRST_SHOP_MS, GRACE_MS, LOBBY_SEEN_MS, MAX_ROUNDS, pairUp, placeLast, placeOut, SHOP_MS, TOURNAMENT_SIZE, WATCH_MS, type Standing,
+  FIRST_SHOP_MS, GONE_MS, GRACE_MS, LOBBY_SEEN_MS, MAX_ROUNDS, MISSES_OUT, pairUp, placeLast, placeOut, READY_KEEP_MS, READY_MS, SHOP_MS, TOURNAMENT_SIZE, WATCH_MS, type Standing,
 } from '../src/sim/tournament';
 import {
   battleSeed, cpuTeam, endTurn, newRun, opponentSeed, runBattle, scoreRound, TeamSchema, VodActionSchema, VodRunSchema, vodApply, VOD_RULES,
@@ -35,8 +38,8 @@ const WAIT_MS = 25_000;
 
 const TurnSchema = z.object({ round: z.number().int().min(1).max(200), actions: z.array(VodActionSchema).max(300) });
 
-type TRow = { id: string; rules: number; size: number; state: 'open' | 'running' | 'done'; created_at: number; started_at: number | null; round: number; deadline: number | null; finished_at: number | null };
-type ERow = { tournament_id: string; user_id: string; joined_at: number; seen_at: number; run_id: string | null; turn: string | null; turn_round: number | null; last_foe: string | null; out_round: number | null; place: number | null };
+type TRow = { id: string; rules: number; size: number; state: 'open' | 'running' | 'done'; created_at: number; started_at: number | null; round: number; deadline: number | null; finished_at: number | null; check_at: number | null };
+type ERow = { tournament_id: string; user_id: string; joined_at: number; seen_at: number; run_id: string | null; turn: string | null; turn_round: number | null; last_foe: string | null; out_round: number | null; place: number | null; ready_at: number | null; misses: number };
 
 /** What a page gets back for a tournament round: like an online turn's reply, plus the seed and side of the shared battle. */
 export type TournamentReply = {
@@ -78,11 +81,28 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
         db.prepare(`DELETE FROM tournament_entries WHERE tournament_id = ? AND seen_at < ?`).run(open.id, t - LOBBY_SEEN_MS);
         // Suspended accounts (server/suspend.ts) lose their seat.
         db.prepare(`DELETE FROM tournament_entries WHERE tournament_id = ? AND user_id IN (SELECT id FROM users WHERE suspended_until > ?)`).run(open.id, t);
-        if (entries(open.id).length >= open.size) start(open, t);
+        const seated = entries(open.id);
+        if (seated.length >= open.size) {
+          // Full: the ready check. A Ready (or a join) from the last couple of minutes counts.
+          if (open.check_at === null) {
+            db.prepare(`UPDATE tournaments SET check_at = ? WHERE id = ?`).run(t, open.id);
+            db.prepare(`UPDATE tournament_entries SET ready_at = NULL WHERE tournament_id = ? AND ready_at < ?`).run(open.id, t - READY_KEEP_MS);
+          }
+          if (entries(open.id).every((e) => e.ready_at !== null)) start(open, t);
+          else if (t >= (open.check_at ?? t) + READY_MS) {
+            // Whoever didn't answer loses the seat; the lobby fills again.
+            db.prepare(`DELETE FROM tournament_entries WHERE tournament_id = ? AND ready_at IS NULL`).run(open.id);
+            db.prepare(`UPDATE tournaments SET check_at = NULL WHERE id = ?`).run(open.id);
+          }
+        } else if (open.check_at !== null) {
+          // Someone left during the check: back to filling.
+          db.prepare(`UPDATE tournaments SET check_at = NULL WHERE id = ?`).run(open.id);
+        }
       }
       for (const r of db.prepare(`SELECT * FROM tournaments WHERE state = 'running'`).all() as TRow[]) {
         const left = entries(r.id).filter((e) => e.out_round === null);
-        const allIn = left.every((e) => e.turn_round === r.round);
+        // A player whose page has gone quiet isn't waited for.
+        const allIn = left.every((e) => e.turn_round === r.round || t - e.seen_at > GONE_MS);
         if (allIn || t >= (r.deadline ?? 0) + GRACE_MS) await playRound(r, left, t);
       }
     } finally {
@@ -190,18 +210,24 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
         db.prepare(`UPDATE tournament_entries SET last_foe = NULL WHERE tournament_id = ? AND user_id = ?`).run(t.id, odd);
       }
 
+      // Rounds in a row without moves: that many and the player is out, below this round's others.
+      const misses = new Map(ps.map((p) => [p.e.user_id, p.e.turn_round === round && p.e.turn ? 0 : p.e.misses + 1]));
+      for (const [id, n] of misses) db.prepare(`UPDATE tournament_entries SET misses = ? WHERE tournament_id = ? AND user_id = ?`).run(n, t.id, id);
+      const gone = new Set(ps.filter((p) => p.run.lives > 0 && misses.get(p.e.user_id)! >= MISSES_OUT).map((p) => p.e.user_id));
+
       // Who's out, and the places.
       const st = (p: P): Standing => ({ id: p.e.user_id, lives: p.run.lives, wins: p.run.wins, joined: p.e.joined_at });
       const out = ps.filter((p) => p.run.lives <= 0);
-      const still = ps.filter((p) => p.run.lives > 0);
+      const still = ps.filter((p) => p.run.lives > 0 && !gone.has(p.e.user_id));
       const places = placeOut(out.map(st), still.length);
+      [...gone].forEach((id, i) => places.set(id, still.length + out.length + 1 + i));
       const done = still.length <= 1 || round >= MAX_ROUNDS;
       if (done) for (const [id, place] of placeLast(still.map(st))) places.set(id, place);
       for (const [id, place] of places) {
         db.prepare(`UPDATE tournament_entries SET place = ?, out_round = CASE WHEN ? THEN ? ELSE out_round END WHERE tournament_id = ? AND user_id = ?`)
-          .run(place, by.get(id)!.run.lives <= 0 ? 1 : 0, round, t.id, id);
-        // The top three earn the tournament's card pieces.
-        const give = place === 1 ? ['win:trophy', 'bg:podium'] : place <= 3 ? ['bg:podium'] : [];
+          .run(place, by.get(id)!.run.lives <= 0 || gone.has(id) ? 1 : 0, round, t.id, id);
+        // The top three earn the tournament's card pieces (not by leaving early).
+        const give = gone.has(id) ? [] : place === 1 ? ['win:trophy', 'bg:podium'] : place <= 3 ? ['bg:podium'] : [];
         for (const item of give) db.prepare(`INSERT OR IGNORE INTO user_unlocks (user_id, item, reason, created_at) VALUES (?, ?, 'tournament', ?)`).run(id, item, at);
       }
 
@@ -228,13 +254,14 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
 
   function standings(t: TRow, userId: string | null) {
     const rows = db.prepare(`
-      SELECT e.user_id, e.out_round, e.place, e.turn_round, u.name, u.team, u.card, u.hide_from_boards AS hidden, r.lives, r.wins
+      SELECT e.user_id, e.out_round, e.place, e.turn_round, e.seen_at, e.misses, u.name, u.team, u.card, u.hide_from_boards AS hidden, r.lives, r.wins
       FROM tournament_entries e JOIN users u ON u.id = e.user_id LEFT JOIN vod_runs r ON r.id = e.run_id
-      WHERE e.tournament_id = ?`).all(t.id) as { user_id: string; out_round: number | null; place: number | null; turn_round: number | null; name: string; team: string | null; card: string | null; hidden: number; lives: number | null; wins: number | null }[];
+      WHERE e.tournament_id = ?`).all(t.id) as { user_id: string; out_round: number | null; place: number | null; turn_round: number | null; seen_at: number; misses: number; name: string; team: string | null; card: string | null; hidden: number; lives: number | null; wins: number | null }[];
     const list = rows.map((r) => ({
       name: r.hidden && r.user_id !== userId ? 'A player' : r.name,
       photo: parseCard(r.card).photo ?? (r.team === 'yee' ? 'YEE' : r.team === 'pepe' ? 'PEPE' : 'Chatting'),
       lives: r.lives ?? 0, wins: r.wins ?? 0, out: r.out_round, place: r.place, ready: r.turn_round === t.round, you: r.user_id === userId,
+      away: t.state === 'running' && r.out_round === null && now() - r.seen_at > GONE_MS, left: r.out_round !== null && r.misses >= MISSES_OUT,
     }));
     return list.sort((a, b) => (a.place ?? 0) - (b.place ?? 0) || (a.out === null ? 0 : 1) - (b.out === null ? 0 : 1) || b.lives - a.lives || b.wins - a.wins);
   }
@@ -245,13 +272,18 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
     const joined = !!(open && userId && entryOf(open.id, userId));
     // Who's in is shown to the players in the lobby (hidden ones as "A player"); others see the count.
     const players = open && joined ? (db.prepare(`
-      SELECT e.user_id, u.name, u.team, u.card, u.hide_from_boards AS hidden FROM tournament_entries e JOIN users u ON u.id = e.user_id
-      WHERE e.tournament_id = ? ORDER BY e.joined_at`).all(open.id) as { user_id: string; name: string; team: string | null; card: string | null; hidden: number }[]).map((r) => ({
+      SELECT e.user_id, e.ready_at, u.name, u.team, u.card, u.hide_from_boards AS hidden FROM tournament_entries e JOIN users u ON u.id = e.user_id
+      WHERE e.tournament_id = ? ORDER BY e.joined_at`).all(open.id) as { user_id: string; ready_at: number | null; name: string; team: string | null; card: string | null; hidden: number }[]).map((r) => ({
       name: r.hidden && r.user_id !== userId ? 'A player' : r.name,
       photo: parseCard(r.card).photo ?? (r.team === 'yee' ? 'YEE' : r.team === 'pepe' ? 'PEPE' : 'Chatting'),
       you: r.user_id === userId,
+      ready: open.check_at !== null && r.ready_at !== null,
     })) : [];
-    const lobby = open ? { id: open.id, size: open.size, count: entries(open.id).length, joined, players } : { id: null, size, count: 0, joined: false, players };
+    // The ready check, while it's on: until when, and who has answered.
+    const seated = open ? entries(open.id) : [];
+    const check = open && open.check_at !== null ? { until: open.check_at + READY_MS, ready: seated.filter((e) => e.ready_at !== null).length } : null;
+    const ready = !!(check && userId && seated.find((e) => e.user_id === userId)?.ready_at);
+    const lobby = open ? { id: open.id, size: open.size, count: seated.length, joined, players, check, ready } : { id: null, size, count: 0, joined: false, players, check: null, ready: false };
     let mine = null;
     const m = userId ? mineOf(userId) : undefined;
     // A finished tournament stays on show for an hour, for its result.
@@ -273,14 +305,16 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
 
   /** What a page has seen, to wait on: the lobby's seats and the player's tournament. */
   const sigOf = (v: ReturnType<typeof view>) => createHash('sha256').update(JSON.stringify([
-    v.lobby.id, v.lobby.count, v.lobby.joined, v.lobby.players.map((p) => p.name), v.mine?.id, v.mine?.state, v.mine?.round,
+    v.lobby.id, v.lobby.count, v.lobby.joined, v.lobby.players.map((p) => p.name), v.lobby.check, v.lobby.ready, v.mine?.id, v.mine?.state, v.mine?.round,
   ])).digest('base64url').slice(0, 16);
   const signed = (v: ReturnType<typeof view>) => ({ ...v, sig: sigOf(v) });
 
   app.get('/', async (c) => {
-    await tick();
     const user = me(c);
-    if (user) db.prepare(`UPDATE tournament_entries SET seen_at = ? WHERE user_id = ? AND tournament_id IN (SELECT id FROM tournaments WHERE state = 'open')`).run(now(), user.id);
+    // Asking keeps a lobby seat, and in a tournament shows the player is still there
+    // (noted before moving on, so a player just back isn't taken for gone).
+    if (user) db.prepare(`UPDATE tournament_entries SET seen_at = ? WHERE user_id = ? AND tournament_id IN (SELECT id FROM tournaments WHERE state != 'done')`).run(now(), user.id);
+    await tick();
     let v = view(user?.id ?? null);
     const wait = c.req.query('wait');
     if (wait && user) {
@@ -306,8 +340,21 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
       open = openOne()!;
     }
     if (!entryOf(open.id, user.id)) {
-      db.prepare(`INSERT INTO tournament_entries (tournament_id, user_id, joined_at, seen_at) VALUES (?, ?, ?, ?)`).run(open.id, user.id, now(), now());
+      if (open.check_at !== null) return c.json({ error: 'The lobby is full and checking everyone is still there. If someone misses it, a seat opens in a few seconds.' }, 409);
+      // Joining counts as Ready for the next couple of minutes.
+      db.prepare(`INSERT INTO tournament_entries (tournament_id, user_id, joined_at, seen_at, ready_at) VALUES (?, ?, ?, ?, ?)`).run(open.id, user.id, now(), now(), now());
     }
+    await tick();
+    return c.json(signed(view(user.id)));
+  });
+
+  /** "I'm here", for the ready check. */
+  app.post('/ready', async (c) => {
+    const user = me(c);
+    if (!user) return c.json({ error: 'Sign in first.' }, 401);
+    const open = openOne();
+    if (!open || !entryOf(open.id, user.id)) return c.json({ error: 'You don\u2019t have a seat in the lobby. Join again.' }, 409);
+    db.prepare(`UPDATE tournament_entries SET ready_at = ?, seen_at = ? WHERE tournament_id = ? AND user_id = ?`).run(now(), now(), open.id, user.id);
     await tick();
     return c.json(signed(view(user.id)));
   });
@@ -337,8 +384,8 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
       const refused = vodApply(copy, a);
       if (refused) return stale(`The server refused a move: ${refused}`);
     }
-    db.prepare(`UPDATE tournament_entries SET turn = ?, turn_round = ? WHERE tournament_id = ? AND user_id = ?`)
-      .run(JSON.stringify(body.data.actions), m.round, m.id, user.id);
+    db.prepare(`UPDATE tournament_entries SET turn = ?, turn_round = ?, seen_at = ? WHERE tournament_id = ? AND user_id = ?`)
+      .run(JSON.stringify(body.data.actions), m.round, now(), m.id, user.id);
     await tick();
     return c.json(signed(view(user.id)));
   });

@@ -171,6 +171,9 @@ export function openDb(dir: string) {
   if (!cols('vod_lines').includes('tournament')) db.exec('ALTER TABLE vod_lines ADD COLUMN tournament TEXT;');
   // Suspensions (server/suspend.ts), set on the admin page.
   if (!cols('users').includes('suspended_until')) db.exec('ALTER TABLE users ADD COLUMN suspended_until INTEGER; ALTER TABLE users ADD COLUMN suspended_reason TEXT;');
+  // The ready check and players who leave (19 Dec).
+  if (!cols('tournaments').includes('check_at')) db.exec('ALTER TABLE tournaments ADD COLUMN check_at INTEGER;');
+  if (!cols('tournament_entries').includes('ready_at')) db.exec('ALTER TABLE tournament_entries ADD COLUMN ready_at INTEGER; ALTER TABLE tournament_entries ADD COLUMN misses INTEGER NOT NULL DEFAULT 0;');
   if (!cols('vod_battles').includes('seed')) db.exec('ALTER TABLE vod_battles ADD COLUMN seed INTEGER; ALTER TABLE vod_battles ADD COLUMN mirror INTEGER;');
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS vod_battles_share ON vod_battles(share) WHERE share IS NOT NULL;

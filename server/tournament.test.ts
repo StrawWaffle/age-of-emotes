@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Hono } from 'hono';
 import { describe, expect, test, vi } from 'vitest';
 import { finishRound, vodApply, type VodAction, type VodRun } from '../src/sim/vod';
-import { FIRST_SHOP_MS, GRACE_MS, LOBBY_SEEN_MS } from '../src/sim/tournament';
+import { FIRST_SHOP_MS, GONE_MS, GRACE_MS, LOBBY_SEEN_MS, READY_KEEP_MS, READY_MS, SHOP_MS, WATCH_MS } from '../src/sim/tournament';
 import { createSession, SESSION_COOKIE } from './auth';
 import { openDb } from './db';
 import { tournaments, type TournamentReply } from './tournament';
@@ -14,8 +14,8 @@ import { vodRoutes } from './vod';
 vi.mock('./dgg-profile', async (orig) => ({ ...(await orig<typeof import('./dgg-profile')>()), cachedDggProfile: async () => null }));
 
 type View = {
-  lobby: { id: string | null; size: number; count: number; joined: boolean; players: unknown[] };
-  mine: null | { id: string; state: string; round: number; deadline: number; runId: string; run: VodRun; sent: boolean; out: number | null; place: number | null; last: TournamentReply | null; standings: { name: string; lives: number; you: boolean; place: number | null }[] };
+  lobby: { id: string | null; size: number; count: number; joined: boolean; players: unknown[]; check: { until: number; ready: number } | null; ready: boolean };
+  mine: null | { id: string; state: string; round: number; deadline: number; runId: string; run: VodRun; sent: boolean; out: number | null; place: number | null; last: TournamentReply | null; standings: { name: string; lives: number; you: boolean; place: number | null; out: number | null; away: boolean; left: boolean }[] };
 };
 
 function setup() {
@@ -172,5 +172,50 @@ describe('tournaments', () => {
     expect(got.lobby.count).toBe(2);
     expect(got.sig).not.toBe(seen.sig);
     expect(Date.now() - t0).toBeLessThan(5000);
+  });
+  test('a lobby that fills after a while checks everyone is there: who doesn\u2019t answer loses the seat, the others keep theirs', async () => {
+    const { as, at, now } = setup();
+    const [ann, bea, cat, dan] = ['ann', 'bea', 'cat', 'dan'].map(as);
+    await ann!('/tournament/join', {});
+    await bea!('/tournament/join', {});
+    // Joining counts as ready for a couple of minutes; after that the check asks again.
+    at(now() + READY_KEEP_MS + 1000);
+    await ann!('/tournament');
+    const full = (await cat!('/tournament/join', {})).body;
+    expect(full.mine).toBeNull();
+    expect(full.lobby.check).toMatchObject({ ready: 1 });
+    expect(full.lobby.ready).toBe(true);
+    expect((await dan!('/tournament/join', {})).status).toBe(409);
+    expect((await bea!('/tournament/ready', {})).body.lobby.check).toMatchObject({ ready: 2 });
+    at(now() + READY_MS + 1);
+    const after = (await bea!('/tournament')).body.lobby;
+    expect(after).toMatchObject({ count: 2, check: null, joined: true });
+    expect((await ann!('/tournament')).body.lobby.joined).toBe(false);
+    // The next join fills it again, and the two who answered are still counted as ready.
+    const go = (await dan!('/tournament/join', {})).body;
+    expect(go.mine).toMatchObject({ state: 'running', round: 1 });
+  });
+
+  test('a player who has gone isn\u2019t waited for, and two rounds without moves puts them out, last and with nothing', async () => {
+    const { as, at, now, db } = setup();
+    const ps = ['ann', 'bea', 'cat'].map(as);
+    for (const p of ps) await p('/tournament/join', {});
+    // cat's page goes quiet; the other two send their moves.
+    at(now() + GONE_MS + 1000);
+    const vs = [];
+    for (const p of ps.slice(0, 2)) vs.push((await p('/tournament')).body.mine!);
+    for (const [i, p] of ps.slice(0, 2).entries()) await p('/tournament/turn', { round: 1, actions: shopActions(vs[i]!.run) });
+    const r1 = (await ps[0]!('/tournament')).body.mine!;
+    expect(r1.round).toBe(2);
+    expect(r1.standings.find((x) => x.name === 'cat')).toMatchObject({ away: true, left: false });
+    // ann and bea stay (their pages keep asking) but don't shop this round; cat is out after it.
+    at(now() + WATCH_MS + SHOP_MS + GRACE_MS + 1);
+    await ps[1]!('/tournament');
+    const r2 = (await ps[0]!('/tournament')).body.mine!;
+    expect(r2.round).toBe(3);
+    const catNow = r2.standings.find((x) => x.name === 'cat')!;
+    expect(catNow).toMatchObject({ left: true, place: 3 });
+    expect(r2.standings.filter((x) => x.out === null)).toHaveLength(2);
+    expect((db.prepare(`SELECT COUNT(*) AS n FROM user_unlocks WHERE user_id = 'dev:cat' AND reason = 'tournament'`).get() as { n: number }).n).toBe(0);
   });
 });
