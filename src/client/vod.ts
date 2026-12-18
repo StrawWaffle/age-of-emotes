@@ -84,8 +84,8 @@ export const KEYWORDS: [RegExp, string, string][] = [
 
 /** The classes, as the battle applies them (src/sim/vod.ts, classes() and endTurn()). */
 export const CLASSES: { name: string; tiers: number[]; count: (t: Team) => number; text: string; short: string[] }[] = [
-  { name: 'Yee', tiers: [2, 4], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'yee').length, text: '2: Yee emotes +1/+1 at the start of battle. 4: +2/+2, and +1 attack for each enemy Pepe.', short: ['+1/+1', '+2/+2'] },
-  { name: 'Pepe', tiers: [2, 4, 6], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'pepe').length, text: '2: Pepe emotes +1 health at the start of battle. 4: +2/+3. 6: +3/+5.', short: ['+0/+1', '+2/+3', '+3/+5'] },
+  { name: 'Yee', tiers: [2, 4], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'yee').length, text: '2: Yee emotes +1/+1 at the start of battle. 4: +2/+1.', short: ['+1/+1', '+2/+1'] },
+  { name: 'Pepe', tiers: [2, 4, 6], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'pepe').length, text: '2: Pepe emotes +1/+1 at the start of battle. 4: +2/+3. 6: +3/+5.', short: ['+1/+1', '+2/+3', '+3/+5'] },
   { name: 'Christmas', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'christmas').length, text: '2: when you end your shop turn, a random Christmas emote gets +1 health for good. 4: they all do.', short: ['one +1 health', 'all +1 health'] },
   { name: 'Halloween', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'halloween').length, text: '2: when a Halloween emote faints, it deals 1 damage to the enemy front. 4: 2 damage.', short: ['faint: 1 dmg', 'faint: 2 dmg'] },
   { name: 'Pride', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'pride').length, text: '2: Pride emotes +2 attack at the start of battle. 4: +2/+3.', short: ['+2/+0', '+2/+3'] },

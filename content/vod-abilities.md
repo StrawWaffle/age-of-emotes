@@ -268,6 +268,17 @@ The bots sort emotes by kind instead (`kindOf`: shooter, tough = health at least
 attack, hitter) for item fit and placing; tough emotes are drawn bigger and the tall-front
 plan's tank is the tough emote with the most stats. Lab: `content/balance/lab-rules-6.md`.
 
+**Rules 7** (18 Dec): holiday looks that are the normal picture (destiny.gg re-tags it, e.g.
+Klappa in June) are dropped: Klappa and SCHIZO Pride, BLICKY Christmas and Halloween.
+
+**Rules 8** (18 Dec, owner: "for launch yee vs pepe strategies have to be balanced"). Under
+rules 6 Yee stack took 63% of points against Pepe stack and beat every plan. The Yee 4 bonus
+added +1 attack per enemy Pepe; gone, and Yee 4 is +2/+1. Pepe 2 is +1/+1 (was +0/+1).
+PARDNER 1/3/4 (was 1/2/3; 2/3/4 tipped it to Pepe 54%). YeeLaugh at most 2 times, and its
+text now says the level scaling the code always had. Lab: Yee vs Pepe 51%/49%, Pepe 5.9 and
+Yee 5.8 wins a run, no dominant plan (`content/balance/lab-rules-8.md`, run while
+VOD_RULES was 7; the bump only renamed it).
+
 ## Plan after the UI pass (owner, 17 Dec)
 
 - Live is on ice; VOD is the game.

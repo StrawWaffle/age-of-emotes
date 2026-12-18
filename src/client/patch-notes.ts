@@ -15,6 +15,20 @@ const ENDED: Change = { kind: 'note', text: 'Runs started before this patch have
 
 export const PATCHES: Patch[] = [
   {
+    rules: 8,
+    date: '18 December 2026',
+    title: 'Yee and Pepe, even',
+    changes: [
+      { kind: 'note', text: 'A Yee squad and a Pepe squad now win about as often as each other, head to head and over a run. Before, Yee squads beat Pepe squads about 63 times in 100.' },
+      { kind: 'down', who: 'YEE', label: 'Yee class', text: '4 Yees +2/+1. No more extra attack for each enemy Pepe.' },
+      { kind: 'up', who: 'PEPE', label: 'Pepe class', text: '2 Pepes +1/+1.' },
+      { kind: 'up', who: 'PARDNER', text: '1/3/4 damage to the last enemy, double to a Yee.' },
+      { kind: 'fix', who: 'YeeLaugh', text: 'Its card now says what it did: Yee friends get +1/+1 at L1, +2/+2 at L2, +3/+3 at L3. Now at most 2 times.' },
+      { kind: 'note', text: 'CPUs relearned how to shop for these rules.' },
+      ENDED,
+    ],
+  },
+  {
     rules: 7,
     date: '18 December 2026',
     title: 'No look-alike holiday versions',

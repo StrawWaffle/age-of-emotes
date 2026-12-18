@@ -31,7 +31,7 @@ export const ERA_ROUND = [1, 3, 5, 7];
  * The rules version. Bump it with every balance patch: saved lines only meet lines
  * from the same rules, and online runs started on older rules are left behind.
  */
-export const VOD_RULES = 7;
+export const VOD_RULES = 8;
 /** No attack or health goes over this. */
 export const STAT_CAP = 50;
 /** A battle still going after this many turns goes to the side with more health left. */
@@ -607,11 +607,11 @@ class Battle {
       const notes: string[] = [];
       const yee = mine.filter((f) => f.team === 'yee');
       const pepe = mine.filter((f) => f.team === 'pepe');
-      if (yee.length >= 4) { const extra = them.filter((f) => f.team === 'pepe').length; for (const f of yee) this.buff(f, 2 + extra, 2); notes.push('Yee'); }
+      if (yee.length >= 4) { for (const f of yee) this.buff(f, 2, 1); notes.push('Yee'); }
       else if (yee.length >= 2) { for (const f of yee) this.buff(f, 1, 1); notes.push('Yee'); }
       if (pepe.length >= 6) { for (const f of pepe) this.buff(f, 3, 5); notes.push('Pepe'); }
       else if (pepe.length >= 4) { for (const f of pepe) this.buff(f, 2, 3); notes.push('Pepe'); }
-      else if (pepe.length >= 2) { for (const f of pepe) this.buff(f, 0, 1); notes.push('Pepe'); }
+      else if (pepe.length >= 2) { for (const f of pepe) this.buff(f, 1, 1); notes.push('Pepe'); }
       const pride = mine.filter((f) => f.look === 'pride');
       if (pride.length >= 4) { for (const f of pride) this.buff(f, 2, 3); notes.push('Pride'); }
       else if (pride.length >= 2) { for (const f of pride) this.buff(f, 2, 0); notes.push('Pride'); }
@@ -641,7 +641,7 @@ class Battle {
         case 'GODSTINY': for (const x of this.friends(f)) this.buff(x, 0, L); note = `${f.emote}: every friend +${L} health.`; break;
         case 'YEE': for (const x of this.friends(f)) if (x.team === 'yee') this.buff(x, L, L); note = `${f.emote}: Yee friends +${L}/+${L}.`; break;
         case 'YEEHAW': { const t = foes()[0]; if (t) this.damage(t, [2, 3, 4][L - 1]! * (t.team === 'pepe' ? 2 : 1), f); note = `${f.emote} shoots the enemy front.`; break; }
-        case 'PARDNER': { const t = foes().at(-1); if (t) this.damage(t, L * (t.team === 'yee' ? 2 : 1), f); note = `${f.emote} shoots the last enemy.`; break; }
+        case 'PARDNER': { const t = foes().at(-1); if (t) this.damage(t, [1, 3, 4][L - 1]! * (t.team === 'yee' ? 2 : 1), f); note = `${f.emote} shoots the last enemy.`; break; }
         case 'NAHH': for (const t of foes().slice(0, L)) this.setStatus(t, 'muted'); note = `${f.emote}: the enemy front is muted.`; break;
         case 'OBJECTION': { const t = this.most(foes(), 'atk'); if (t) t.atk = Math.max(0, t.atk - 3 * L); note = `${f.emote}! The strongest enemy −${3 * L} attack.`; break; }
         case 'SOY': {
@@ -769,7 +769,7 @@ class Battle {
     for (const x of this.lines[side === 0 ? 1 : 0]) {
       if (this.has(x, 'PepeLaugh') && this.capped(x, 'PepeLaugh', 3)) this.fire(x, (lv) => { this.buff(x, lv, 0); });
       if (this.has(x, 'KYEK') && this.capped(x, 'KYEK', 3)) this.fire(x, (lv) => { for (const y of this.lines[x.side]) this.buff(y, (lv === 3 ? 2 : 1) + (y.team === 'yee' ? 1 : 0), 0); });
-      if (f.team === 'pepe' && this.has(x, 'YeeLaugh') && this.capped(x, 'YeeLaugh', 3)) this.fire(x, (lv) => { for (const y of this.lines[x.side]) if (y.team === 'yee') this.buff(y, lv, lv); });
+      if (f.team === 'pepe' && this.has(x, 'YeeLaugh') && this.capped(x, 'YeeLaugh', 2)) this.fire(x, (lv) => { for (const y of this.lines[x.side]) if (y.team === 'yee') this.buff(y, lv, lv); });
     }
   }
 
