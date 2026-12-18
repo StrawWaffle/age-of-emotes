@@ -973,6 +973,8 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 
 /* The sound controls and theme button are added by script: hold their space so the menu doesn't jump. */
 .menu-head #menu-audio { min-height: 38px; }
+/* Under about 475 px the button and three sliders wrap to two rows. */
+@media (max-width: 475px) { .menu-head #menu-audio { min-height: 68px; } }
 .menu-head #theme-slot { display: inline-block; min-width: 40px; min-height: 36px; }
 
 /* ---- Moving emotes (emoteIcon and playIcons in hud.ts). A card's picture plays once when it
