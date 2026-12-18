@@ -258,6 +258,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
 .audio-controls button { min-height: 30px; padding: 4px 10px; }
 .audio-controls button[aria-pressed='false'] { color: var(--muted); }
 .audio-controls .vol { display: inline-flex; align-items: center; gap: 6px; }
+.menu .audio-controls, .menu .audio-controls button[aria-pressed='false'] { color: var(--soft); }
 .audio-controls input[type='range'] { width: 72px; min-height: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); text-transform: none; }
 @media (max-width: 600px) { .topbar .audio-controls .vol { display: none; } }
 
@@ -310,7 +311,7 @@ input { width: 7ch; text-transform: uppercase; font-family: var(--mono); }
   --card: #ffffff; --card-hover: #fffdf0; --note: #fff6a6; --note-hover: #fff19a; --note-item: #cfe8ff;
   --frozen: #dff2ff; --frozen-ink: #2a77c0; --hi: #fff3a8; --hi-strong: #ffe27a;
   --go: #9fe39f; --go-hover: #8ad88a; --go-ink: #161616; --focus: #3b6fd8;
-  --gold-ink: #b07400; --blue-ink: #2a5fa0; --me-ink: #2b8a3e; --them-ink: #d9342b; --status-ink: #7b3fc0;
+  --gold-ink: #8f5e00; --blue-ink: #2a5fa0; --me-ink: #237a34; --them-ink: #d9342b; --status-ink: #7b3fc0;
   --atk: #ff9a3c; --hp: #ff6b5e; --coin: #ffd43b; --coin-rim: #c99400; --coin-poor: #d8d4c4; --num-ink: #161616;
   --look-xmas: #1f8a3a; --look-hw: #c45a00; --look-pride: #8a3fc8;
   --shadow: #0000002e; --sig: #1d3f9a; --tape: #f3e6a0cc; --glow: #ffe14d; --mark: #ffe14d99;
@@ -689,7 +690,11 @@ body:has(#game:not([hidden])) { background: var(--bg); }
   #menu-audio { flex-basis: auto; order: 3; }
   .account { grid-column: 1; grid-row: 2; align-self: start; margin: 4px 0 0; padding: 8px 12px; }
   .account p { min-width: 0; font-size: 15px; }
-  .menu-play { grid-column: 2; grid-row: 1 / span 4; align-self: center; }
+  /* Taller than the screen now (Play, Daily, Tournament): it scrolls, from the top. */
+  .menu-play { grid-column: 2; grid-row: 1 / span 4; align-self: stretch; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 6px 8px 0; }
+  /* The lobby page shares the menu's look, not its no-scroll phone layout. */
+  .menu.lobby { display: block; height: auto; overflow: visible; max-width: 760px; margin: 0 auto; }
+  .lobby-top h1 { font-size: 28px; }
   .menu .go-card { padding: 14px 16px; gap: 8px; }
   .menu .go-card h2 { font-size: 28px; }
   .menu .go-card p { font-size: 15px; line-height: 1.25; }
@@ -729,6 +734,9 @@ body:has(#game:not([hidden])) { background: var(--bg); }
 }
 .vod-coach button { pointer-events: auto; }
 @media (max-height: 480px) { .vod-coach { font-size: 16px; max-width: min(260px, calc(100vw - 12px)); } }
+/* An empty spot on the line takes keyboard focus (Enter puts what's picked there). */
+.cell.empty .spot { position: absolute; inset: 0; border-radius: inherit; }
+.cell.empty .spot:focus-visible { outline: 3px solid var(--blue-ink); outline-offset: 2px; }
 .vod-coach::after {
   content: ''; position: absolute; left: calc(50% - 8px); bottom: -10px; width: 14px; height: 14px; background: var(--note);
   border-right: 2.5px solid var(--ink); border-bottom: 2.5px solid var(--ink); transform: rotate(45deg);
@@ -834,9 +842,10 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .vod-bar .end .left { font-size: 13px; opacity: 0.85; }
 .vod-bar kbd { display: none; }
 @media (hover: hover) and (pointer: fine) and (min-width: 1000px) {
-  .vod-bar kbd { display: inline-block; margin-left: 4px; padding: 0 4px; font-family: var(--num); font-size: 11px; line-height: 1.4; border: 1.5px solid currentColor; border-radius: 4px; opacity: 0.55; background: none; color: inherit; }
+  .vod-bar kbd { display: inline-block; margin-left: 4px; padding: 0 4px; font-family: var(--num); font-size: 11px; line-height: 1.4; border: 1.5px solid currentColor; border-radius: 4px; opacity: 0.8; background: none; color: inherit; }
   .vod-bar .end kbd { position: absolute; right: 6px; top: 4px; margin: 0; }
-  .vod-bar .end { position: relative; }
+  /* Room for the key on the right, so it doesn't sit on "End turn". */
+  .vod-bar .end { position: relative; padding-right: 64px; padding-left: 64px; }
 }
 
 /* First-run tips on a short screen: one line over the bar, and a ring round the target. */

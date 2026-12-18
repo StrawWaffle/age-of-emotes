@@ -50,7 +50,7 @@ export type TourOpts = { mine: TourMine; now: number };
 export const ROLE_NAME = { melee: 'Melee', ranged: 'Ranged', heavy: 'Tank' } as const;
 /** Marker colours on paper, the same as the board's CSS. */
 const COLORS = {
-  me: '#2b8a3e', them: '#d9342b', gold: '#b07400', text: '#161616', atk: '#ffcf3d', hp: '#ff6b5e', ink: '#161616', blue: '#2a77c0',
+  me: '#237a34', them: '#d9342b', gold: '#8f5e00', text: '#161616', atk: '#ffcf3d', hp: '#ff6b5e', ink: '#161616', blue: '#2a77c0',
   paper: '#fbfaf4', card: '#ffffff', num: '#161616', glow: '#ffe14d', mark: '#ffe14d99', status: '#7b3fc0',
 };
 /** The canvas takes its colours from the page's theme variables (style.css), light or dark. */
@@ -1486,12 +1486,22 @@ export class VodScreen {
       if (!target.isConnected || el.hidden) return;
       if (short) {
         // Over the bar, between Roll and End turn, which the tips don't need.
+        // On a narrow phone that gap is too small: then just above the bar, wider.
         const bar = this.els.bar.getBoundingClientRect();
-        el.style.left = `${bar.left + bar.width / 2 - el.offsetWidth / 2}px`;
-        el.style.top = `${bar.top + bar.height / 2 - el.offsetHeight / 2}px`;
+        const mid = bar.left + bar.width / 2;
+        const kids = [...this.els.bar.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0);
+        const from = Math.max(bar.left, ...kids.filter((r) => r.right < mid).map((r) => r.right)) + 8;
+        const to = Math.min(bar.right, ...kids.filter((r) => r.left > mid).map((r) => r.left)) - 8;
+        const fits = to - from >= 240;
+        el.style.maxWidth = fits ? `${to - from}px` : `${Math.min(520, innerWidth - 24)}px`;
+        const w = el.offsetWidth;
+        const hh = el.offsetHeight;
+        el.style.left = `${fits ? from + (to - from - w) / 2 : Math.max(6, mid - w / 2)}px`;
+        el.style.top = `${fits ? Math.min(innerHeight - hh - 4, bar.top + bar.height / 2 - hh / 2) : Math.max(4, bar.top - hh - 6)}px`;
         el.classList.remove('below');
         return;
       }
+      el.style.maxWidth = '';
       const r = target.getBoundingClientRect();
       const w = el.offsetWidth;
       const hh = el.offsetHeight;
@@ -1541,6 +1551,13 @@ export class VodScreen {
       else {
         cell.classList.add('empty');
         cell.addEventListener('pointerdown', (e) => { if (this.pick) { e.stopPropagation(); this.tap(null, i); } });
+        // From the keyboard too: pick something in the shop or the line, then Enter on an empty spot.
+        // (A child filling the spot, so the FRONT tag's button isn't inside another button.)
+        const spot = h('span', { className: 'spot', tabIndex: 0 });
+        spot.setAttribute('role', 'button');
+        spot.setAttribute('aria-label', `Empty spot ${VOD_SLOTS - i} of ${VOD_SLOTS}${i === 0 ? ', the front' : ''}`);
+        spot.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (this.pick) this.tap(null, i); } });
+        cell.append(spot);
       }
       if (i === 0) cell.append(tipped(h('button', { type: 'button', className: 'front-tag' }, 'FRONT'), TIPS.front));
       cells.push(cell);
@@ -2718,8 +2735,9 @@ export class VodScreen {
 /* ------------------------------------------------------------ helpers */
 
 function stat(cls: string, label: string, value: string, aria: string, tip: string) {
-  const el = h('button', { type: 'button', className: `stat ${cls}` }, h('span', { className: 'label' }, label), h('b', {}, value));
-  el.setAttribute('aria-label', `${aria}. ${tip}`);
+  const el = h('button', { type: 'button', className: `stat ${cls}` }, h('span', { className: 'label' }, label), ' ', h('b', {}, value));
+  // The name starts with what's shown ("Lives 5"), so voice control can say it.
+  el.setAttribute('aria-label', `${label} ${value}: ${aria}. ${tip}`);
   el.dataset.tip = tip;
   return el;
 }
