@@ -1,4 +1,4 @@
-import { CARD_BGS, CARD_BG_NAMES, type Card, type CardBg } from './card';
+import { ARENAS, CARD_BGS, CARD_BG_NAMES, ENTRANCES, INKS, KOS, LOOK_NAMES, TAPES, TAUNTS, TOYS, WINS, type Card, type CardBg } from './card';
 import { ITEMS, VOD_ROSTER } from './vod-roster';
 
 /**
@@ -39,7 +39,10 @@ const start: Way = { how: 'Yours from the start.', has: () => true };
 const goal = (how: string, has: (p: Progress) => boolean): Way => ({ how, has });
 const drop = (id: string): Way => ({ how: 'A chance after any run with 3 or more wins.', has: (p) => p.given.includes(id), drop: true });
 
-export type Cosmetic = { id: string; kind: 'bg' | 'photo'; name: string; rarity: Rarity } & Way;
+export type Kind = 'bg' | 'photo' | 'arena' | 'entrance' | 'ko' | 'ink' | 'win' | 'taunt' | 'toy' | 'tape';
+export type Cosmetic = { id: string; kind: Kind; name: string; rarity: Rarity } & Way;
+const first = (n: number) => (p: Progress) => p.dailyFirsts >= n;
+const exclusive = (how: string, has: (p: Progress) => boolean): Way => ({ how, has, exclusive: true });
 
 /** Card backgrounds. */
 const BG_WAYS: Record<CardBg, [Rarity, Way]> = {
@@ -53,8 +56,68 @@ const BG_WAYS: Record<CardBg, [Rarity, Way]> = {
   rose: ['epic', drop('bg:rose')],
   night: ['epic', goal('Win a run.', (p) => p.runWins >= 1)],
   emote: ['legendary', goal('Win 5 runs.', (p) => p.runWins >= 5)],
-  gold: ['legendary', { how: 'Finish first on a day\u2019s daily board.', has: (p) => p.dailyFirsts >= 1, exclusive: true }],
+  gold: ['legendary', exclusive('Finish first on a day\u2019s daily board.', first(1))],
 };
+
+/** The battle and desk pieces: kind -> value -> how it's earned. */
+const LOOK_WAYS: { [K in 'arena' | 'entrance' | 'ko' | 'ink' | 'win' | 'toy' | 'tape']: Record<string, [Rarity, Way]> } = {
+  arena: {
+    page: ['common', start],
+    graph: ['common', goal('Play 10 battles.', (p) => p.battles >= 10)],
+    napkin: ['common', goal('Win 5 battles.', (p) => p.battleWins >= 5)],
+    receipt: ['rare', goal('Reach 7 wins in one run.', (p) => p.bestWins >= 7)],
+    whiteboard: ['rare', drop('arena:whiteboard')],
+    desk: ['epic', goal('Win 2 runs.', (p) => p.runWins >= 2)],
+    chat: ['epic', drop('arena:chat')],
+    gold: ['legendary', exclusive('Finish first on a day\u2019s daily board.', first(1))],
+  },
+  entrance: {
+    walk: ['common', start],
+    drop: ['common', goal('Play 3 battles.', (p) => p.battles >= 3)],
+    stamp: ['rare', goal('Finish 3 daily challenges.', (p) => p.dailies >= 3)],
+    drawn: ['rare', drop('entrance:drawn')],
+    print: ['epic', goal('Finish the daily 3 days in a row.', (p) => p.dailyStreak >= 3)],
+    chat: ['legendary', drop('entrance:chat')],
+  },
+  ko: {
+    fly: ['common', start],
+    cross: ['common', goal('Win 3 battles.', (p) => p.battleWins >= 3)],
+    crumple: ['common', goal('Play 15 battles.', (p) => p.battles >= 15)],
+    erase: ['rare', drop('ko:erase')],
+    deleted: ['epic', goal('Finish 5 daily challenges.', (p) => p.dailies >= 5)],
+    banned: ['legendary', goal('Win 10 runs.', (p) => p.runWins >= 10)],
+  },
+  ink: {
+    black: ['common', start],
+    blue: ['common', goal('Play a battle.', (p) => p.battles >= 1)],
+    red: ['common', goal('Win 20 battles.', (p) => p.battleWins >= 20)],
+    pencil: ['rare', drop('ink:pencil')],
+    highlighter: ['epic', drop('ink:highlighter')],
+    gold: ['legendary', exclusive('Finish first on the daily board on 3 days.', first(3))],
+  },
+  win: {
+    stars: ['common', start],
+    sticker: ['common', goal('Win a battle.', (p) => p.battleWins >= 1)],
+    aplus: ['rare', goal('Reach 6 wins in one run.', (p) => p.bestWins >= 6)],
+    stamp: ['epic', drop('win:stamp')],
+    confetti: ['legendary', goal('Finish the daily 7 days in a row.', (p) => p.dailyStreak >= 7)],
+  },
+  toy: {
+    die: ['common', start],
+    duck: ['common', goal('Play 20 battles.', (p) => p.battles >= 20)],
+    stapler: ['rare', goal('Finish 2 daily challenges.', (p) => p.dailies >= 2)],
+    mug: ['rare', drop('toy:mug')],
+  },
+  tape: {
+    none: ['common', start],
+    masking: ['common', goal('Play 2 battles.', (p) => p.battles >= 2)],
+    stripes: ['common', drop('tape:stripes')],
+    dots: ['rare', goal('Win 30 battles.', (p) => p.battleWins >= 30)],
+    checker: ['epic', drop('tape:checker')],
+    gold: ['legendary', exclusive('Finish first on a day\u2019s daily board.', first(1))],
+  },
+};
+const LISTS = { arena: ARENAS, entrance: ENTRANCES, ko: KOS, ink: INKS, win: WINS, toy: TOYS, tape: TAPES } as const;
 
 /** Pictures: an emote or item becomes one once it has won a battle in your line. Later eras are rarer. */
 const ERA_RARITY: Rarity[] = ['common', 'common', 'rare', 'epic'];
@@ -68,6 +131,12 @@ export const COSMETICS: Cosmetic[] = [
   }),
   ...VOD_ROSTER.map((d): Cosmetic => ({ id: `photo:${d.emote}`, kind: 'photo', name: d.emote, rarity: ERA_RARITY[d.era]!, ...photoWay(d.emote, false) })),
   ...ITEMS.map((i): Cosmetic => ({ id: `photo:${i.id}`, kind: 'photo', name: i.id, rarity: ERA_RARITY[Math.min(3, i.era + 1)]!, ...photoWay(i.id, true) })),
+  ...(Object.keys(LISTS) as (keyof typeof LISTS)[]).flatMap((kind) => LISTS[kind].map((v): Cosmetic => {
+    const [rarity, way] = LOOK_WAYS[kind][v]!;
+    return { id: `${kind}:${v}`, kind, name: LOOK_NAMES[kind]![v]!, rarity, ...way };
+  })),
+  // Taunts: like pictures, an emote's once it has won a battle in your line.
+  ...TAUNTS.map((e): Cosmetic => ({ id: `taunt:${e}`, kind: 'taunt', name: e, rarity: ERA_RARITY[VOD_ROSTER.find((d) => d.emote === e)!.era]!, ...photoWay(e, false) })),
 ];
 export const COSMETIC_BY_ID = new Map(COSMETICS.map((c) => [c.id, c]));
 
@@ -79,7 +148,9 @@ export function owned(p: Progress): Set<string> {
 /** Whether every pick on a card is owned (the team emote, no picture, always is). */
 export function cardOwned(card: Card, p: Progress): boolean {
   const have = owned(p);
-  return have.has(`bg:${card.bg}`) && (card.photo === null || have.has(`photo:${card.photo}`));
+  const ids = [`bg:${card.bg}`, ...(card.photo === null ? [] : [`photo:${card.photo}`]), ...(card.taunt === null ? [] : [`taunt:${card.taunt}`]),
+    ...(Object.keys(LISTS) as (keyof typeof LISTS)[]).map((k) => `${k}:${card[k]}`)];
+  return ids.every((id) => have.has(id));
 }
 
 /** What `after` has that `before` didn't: shown as "new for your card" after a battle. */

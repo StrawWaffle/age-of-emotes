@@ -32,6 +32,8 @@ import { update } from './update';
 import { pendingFor, playTurn, savePending, shareBattle, startOnlineRun, VodApiError, type DailyPlace, type OnlineRun, type TurnReply } from './vod-online';
 import { dailySeed } from '../sim/daily';
 import { nameIndex, nameText, RUN_FIRST, RUN_SECOND, seedName } from '../sim/run-names';
+import { crumpleBall, DEFAULT_LOOKS, drawArena, eraserCrumbs, inkColor, koLabel, winMark } from './looks';
+import type { Looks } from '../sim/card';
 import { countOfflineBattle, loadMyCard, myCard, myProfile, openCardEditor, unlockName } from './card';
 import { offlineLink, onlineLink, type Replay } from './replay';
 import { openCompendium } from './compendium';
@@ -150,6 +152,8 @@ type Watching = {
   lineup: number;
   /** Card pieces this battle earned, shown with the result. */
   unlocked: string[];
+  /** How each side looks: yours (or a replay's left player), then theirs. */
+  looks: [Looks, Looks];
   /** Real time the board last shook. */
   shakeAt: number;
   /** How hard the last impact shakes, in px, and for how long (ms). */
@@ -179,8 +183,12 @@ type Fx =
   | { k: 'splat'; x: number; y: number; t0: number; size: number; seed: number; color: string }
   | { k: 'dmg'; x: number; y: number; t0: number; size: number; text: string; blocked: boolean; seed: number }
   | { k: 'fly'; v: FighterView; side: 0 | 1; x: number; y: number; t0: number }
-  | { k: 'x'; x: number; y: number; t0: number; size: number; combo: number }
-  | { k: 'star'; x: number; y: number; t0: number; size: number; vx: number; vy: number; color: string };
+  | { k: 'x'; x: number; y: number; t0: number; size: number; combo: number; bare?: boolean }
+  | { k: 'star'; x: number; y: number; t0: number; size: number; vx: number; vy: number; color: string }
+  | { k: 'crumple'; side: 0 | 1; x: number; y: number; t0: number; size: number }
+  | { k: 'erase'; v: FighterView; side: 0 | 1; x: number; y: number; t0: number; seed: number }
+  | { k: 'label'; kind: 'deleted' | 'banned'; x: number; y: number; t0: number; size: number }
+  | { k: 'mark'; kind: Looks['win']; x: number; y: number; t0: number; size: number; color: string };
 type Press = {
   src: Src; el: HTMLElement; id: number; x0: number; y0: number;
   ghost: HTMLElement | null; timer: number; long: boolean; over: HTMLElement | null; touch?: boolean;
@@ -666,7 +674,7 @@ export class VodScreen {
     const fold = battle.frames.map((f, i) => isClassNote(f.note) && isClassNote(battle.frames[i + 1]?.note ?? ''));
     const longest = Math.max(3, Math.min(VOD_SLOTS, Math.max(...battle.frames.map((f) => Math.max(f.lines[0].length, f.lines[1].length)))));
     this.battle = {
-      res: battle, result, name, profile, round, before, speed, share, unlocked, vt: 0, last: now, paused: false, holdUntil: 0, lineup: now + LINEUP_MS / Math.sqrt(speed), shakeAt: -1e9,
+      res: battle, result, name, profile, round, before, speed, share, unlocked, looks: [myProfile().looks ?? DEFAULT_LOOKS, profile.looks ?? DEFAULT_LOOKS], vt: 0, last: now, paused: false, holdUntil: 0, lineup: now + LINEUP_MS / Math.sqrt(speed), shakeAt: -1e9,
       armedAt: now + SKIP_GUARD_MS, starts: [], fold, longest, i: 0, impacted: false, fx: [], ...knockouts(battle),
     };
     this.battle.starts = this.frameStarts(this.battle);
@@ -692,7 +700,7 @@ export class VodScreen {
     const longest = Math.max(3, Math.min(VOD_SLOTS, Math.max(...battle.frames.map((f) => Math.max(f.lines[0].length, f.lines[1].length)))));
     this.battle = {
       res: battle, result: { round: rep.round, outcome, opponent: rep.right.name }, name: rep.right.name, profile: rep.right, round: rep.round,
-      before: { lives: 0, wins: 0, gold: 0 }, speed, share: null, unlocked: [], vt: 0, last: now, paused: false, holdUntil: 0, lineup: now + LINEUP_MS / Math.sqrt(speed),
+      before: { lives: 0, wins: 0, gold: 0 }, speed, share: null, unlocked: [], looks: [rep.left.looks ?? DEFAULT_LOOKS, rep.right.looks ?? DEFAULT_LOOKS], vt: 0, last: now, paused: false, holdUntil: 0, lineup: now + LINEUP_MS / Math.sqrt(speed),
       shakeAt: -1e9, armedAt: now + SKIP_GUARD_MS, starts: [], fold, longest, i: 0, impacted: false, fx: [], ...knockouts(battle),
     };
     this.battle.starts = this.frameStarts(this.battle);
@@ -803,7 +811,11 @@ export class VodScreen {
     const side = (p: VodProfile, cls: string) => {
       const card = h('aside', { className: `vod-foe ${cls}` });
       fillCard(card, p);
-      return h('div', { className: `side ${cls}` }, h('strong', { className: 'big-name' }, p.runName ?? p.name), card);
+      // Their taunt: an emote in a speech bubble off the card's corner.
+      const taunt = p.looks?.taunt;
+      const bubble = taunt ? h('span', { className: 'taunt-bubble' }, fitIcon(taunt, null, 40, 56)) : null;
+      if (bubble) bubble.setAttribute('aria-label', `${taunt}!`);
+      return h('div', { className: `side ${cls}` }, h('strong', { className: 'big-name' }, p.runName ?? p.name), h('div', { className: 'card-wrap' }, card, ...(bubble ? [bubble] : [])));
     };
     const el = this.els.lineup;
     // The field's own VS sits between them.
@@ -865,6 +877,13 @@ export class VodScreen {
     b.impacted = true;
     b.paused = false;
     b.fx = [];
+    // The winner's mark stays on the page with the result (stars only fly during the battle).
+    const wonBy = b.res.winner;
+    if ((wonBy === 0 || wonBy === 1) && b.looks[wonBy].win !== 'stars' && !reducedMotion()) {
+      const kind = b.looks[wonBy].win;
+      const size = this.w < 700 ? 24 : 32;
+      b.fx.push({ k: 'mark', kind, ...this.markAt(b, wonBy, kind), t0: b.vt - 300, size, color: wonBy === 0 ? COLORS.me : COLORS.them });
+    }
     b.armedAt = performance.now() + CONTINUE_GUARD_MS;
     this.phase = 'result';
     { this.els.foe.classList.add('tag'); this.els.mine.classList.add('tag'); }
@@ -1555,6 +1574,8 @@ export class VodScreen {
     // The holiday look is a strip of patterned tape across the top (it counts toward its class).
     // A sheen sweeps across it now and then, like a golden card.
     if (u.look) f.append(h('span', { className: `tape ${u.look}`, title: `${lookDef(u.look).name} look` }), h('span', { className: 'sheen' }));
+    // Your own line wears the tape you picked for your card (holiday tape comes first).
+    else if (src.k === 'slot' && myCard().tape !== 'none') f.append(h('span', { className: `tape own-${myCard().tape}` }));
     f.append(pic, eraDie(vodDef(u.emote).era),
       h('span', { className: 'stats' }, h('span', { className: 'badge atk' }, String(st.atk)), h('span', { className: 'badge hp' }, String(st.hp))),
       h('span', { className: 'name' }, u.emote));
@@ -1841,8 +1862,18 @@ export class VodScreen {
         for (const v of gone) {
           const q = at.get(v.id);
           if (!q) continue;
-          b.fx.push({ k: 'fly', v, side: q.side, x: q.x, y: q.y, t0: b.starts[i]! });
-          b.fx.push({ k: 'x', x: q.x, y: q.y, t0: b.starts[i]!, size: Math.max(18, Math.min(L.slotW * 0.42, L.unitH * 0.45)), combo: kos.find((k) => k.id === v.id)?.combo ?? 0 });
+          // How it leaves is its player's pick: thrown off (the X and KO! after), crossed
+          // out where it stood, crumpled, rubbed out, deleted like a chat line, or banned.
+          const t0 = b.starts[i]!;
+          const style = b.looks[q.side].ko;
+          const size = Math.max(18, Math.min(L.slotW * 0.42, L.unitH * 0.45));
+          const combo = kos.find((k) => k.id === v.id)?.combo ?? 0;
+          if (style === 'fly') b.fx.push({ k: 'fly', v, side: q.side, x: q.x, y: q.y, t0 });
+          else if (style === 'crumple') b.fx.push({ k: 'crumple', side: q.side, x: q.x, y: q.y, t0, size: L.unitH * 0.42 });
+          else if (style === 'erase') b.fx.push({ k: 'erase', v, side: q.side, x: q.x, y: q.y, t0, seed: v.id * 13 + i });
+          else if (style === 'deleted' || style === 'banned') b.fx.push({ k: 'label', kind: style, x: q.x, y: q.y, t0, size: L.unitH * 0.9 });
+          // The X goes on a crossed-out or thrown one; the others keep only the KO! words.
+          b.fx.push({ k: 'x', x: q.x, y: q.y, t0, size: style === 'cross' ? size * 1.4 : size, combo, bare: style !== 'fly' && style !== 'cross' });
         }
       }
     }
@@ -1852,13 +1883,22 @@ export class VodScreen {
       audio.sfx('trigger', { power: heft(maxDmg(f)), pan: qa ? ((qa.x / this.w) * 2 - 1) * 0.7 : 0 });
       if (f.hits.some((x) => x.from === f.actor)) window.setTimeout(() => audio.sfx('throw'), 90);
     }
-    // A win throws ink stars around the banner.
-    if (f.last && b.res.winner === 0 && !reducedMotion()) {
+    // A win leaves the winner's mark by the banner: ink stars thrown around it, or a
+    // sticker, an A+, a stamp or confetti.
+    const wonBy = f.last ? b.res.winner : null;
+    if ((wonBy === 0 || wonBy === 1) && !reducedMotion()) {
       const cy = this.bannerY(this.layout(b));
-      for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2;
-        const v = 0.12 + (k % 3) * 0.05;
-        b.fx.push({ k: 'star', x: this.w / 2, y: cy - 14, t0: b.starts[i]!, size: 7 + (k % 4) * 2, vx: Math.cos(a) * v * 1.6, vy: Math.sin(a) * v - 0.05, color: k % 2 ? COLORS.me : COLORS.gold });
+      const kind = b.looks[wonBy].win;
+      const own = wonBy === 0 ? COLORS.me : COLORS.them;
+      if (kind === 'stars') {
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          const v = 0.12 + (k % 3) * 0.05;
+          b.fx.push({ k: 'star', x: this.w / 2, y: cy - 14, t0: b.starts[i]!, size: 7 + (k % 4) * 2, vx: Math.cos(a) * v * 1.6, vy: Math.sin(a) * v - 0.05, color: k % 2 ? own : COLORS.gold });
+        }
+      } else {
+        const size = this.w < 700 ? 24 : 32;
+        b.fx.push({ k: 'mark', kind, ...this.markAt(b, wonBy, kind), t0: b.starts[i]! + 250, size, color: own });
       }
     }
   }
@@ -1884,6 +1924,14 @@ export class VodScreen {
   }
 
   /** Where the banners go: high, clear of the heads where there's room. */
+  /** Where a win mark goes: over the winning line, clear of the banner and the result card; confetti over the whole page. */
+  private markAt(b: Watching, side: 0 | 1, kind: Looks['win']) {
+    const L = this.layout(b);
+    if (kind === 'confetti') return { x: this.w / 2, y: this.bannerY(L) };
+    const mid = L.gapHalf + (L.n * L.slotW) / 2;
+    return { x: this.w / 2 + (side === 0 ? -mid : mid), y: L.ground - L.unitH * 1.45 };
+  }
+
   private bannerY(L: Layout) {
     return Math.max(this.w < 700 ? 40 : 52, Math.min(this.hgt * 0.17, L.ground - L.unitH - 46));
   }
@@ -1952,7 +2000,9 @@ export class VodScreen {
         const fronts = f.clash && q.i === 0 && from?.i === 0;
         const hv = heft(hit.dmg);
         if (hit.dmg > 0 && !fronts) {
-          b.fx.push({ k: 'splat', x: q.x + dir * unitH * 0.28, y: ground - unitH * 0.55, t0: b.vt, size: Math.max(9, unitH * 0.2) * (1 + 0.8 * hv), seed: hit.id * 7 + b.i, color: COLORS.ink });
+          // The ink is the hitter's pen: their side's pick (an ability with no thrower: the other side's).
+          const by: 0 | 1 = from ? from.side : q.side === 0 ? 1 : 0;
+          b.fx.push({ k: 'splat', x: q.x + dir * unitH * 0.28, y: ground - unitH * 0.55, t0: b.vt, size: Math.max(9, unitH * 0.2) * (1 + 0.8 * hv), seed: hit.id * 7 + b.i, color: inkColor(b.looks[by].ink, COLORS.ink) });
         }
         // A big hit gets impact lines on whoever took it.
         if (hv >= 0.5 && !fronts) b.fx.push({ k: 'lines', x: q.x, y: ground - unitH * 0.5, t0: b.vt, size: Math.max(36, unitH * (0.6 + 0.5 * hv)) });
@@ -1978,8 +2028,10 @@ export class VodScreen {
       c.translate(-w / 2, -(ground - unitH * 0.5));
     }
     this.drawField(c, b, L, intro ? easeOut(introT) : 1);
-    b.fx = b.fx.filter((x) => tm - x.t0 < FX_LIFE[x.k]);
+    // A win mark stays while the result is up; everything else goes when its time is over.
+    b.fx = b.fx.filter((x) => tm - x.t0 < FX_LIFE[x.k] || (settled && x.k === 'mark'));
     for (const x of b.fx) if (x.k === 'x') xMark(c, x, tm - x.t0);
+    for (const x of b.fx) if (x.k === 'label') koLabel(c, x.kind, x.x, x.y, x.size, tm - x.t0, FX_LIFE.label);
 
     // Who gets knocked back in a clash: the front that took more (or fell).
     const knocked = new Map<number, number>();
@@ -2005,10 +2057,35 @@ export class VodScreen {
       let walking = move < 1 && Math.abs(q.x - from.x) > 1;
       let squash = 0;
       let rot = 0;
+      // The walk-in is each player's pick of entrance.
+      let enter: { alpha?: number; scale?: number; clip?: { k: number; top: boolean }; strip?: number } | null = null;
       if (intro) {
         const back = q.side === 0 ? -1 : 1;
-        x = q.x + back * (w / 2 + 60) * (1 - easeOut(clamp01(introT * 1.15 - q.i * 0.04)));
-        walking = introT < 0.98;
+        const kk = clamp01(introT * 1.15 - q.i * 0.06);
+        switch (b.looks[q.side].entrance) {
+          case 'drop':
+            y = q.y - (1 - bounceOut(kk)) * (q.y + unitH * 1.2);
+            break;
+          case 'stamp': {
+            const k2 = clamp01(kk / 0.7);
+            enter = { scale: kk < 0.7 ? 1.8 - 0.8 * easeIn(k2) : 1, alpha: Math.min(1, k2 * 2) };
+            if (kk >= 0.7 && kk < 0.85) squash = -0.6 * (1 - (kk - 0.7) / 0.15);
+            break;
+          }
+          case 'drawn':
+            enter = { clip: { k: kk, top: false } };
+            break;
+          case 'print':
+            enter = { clip: { k: Math.floor(kk * 10) / 10, top: true } };
+            break;
+          case 'chat':
+            x = q.x + back * (w / 2 + 60) * (1 - easeOut(kk)) * (1 - easeOut(kk));
+            enter = { alpha: Math.min(1, kk * 2.5), strip: 1 - kk };
+            break;
+          default:
+            x = q.x + back * (w / 2 + 60) * (1 - easeOut(kk));
+            walking = introT < 0.98;
+        }
       }
       if (f.clash && q.i === 0 && !intro && !settled) {
         const toward = q.side === 0 ? 1 : -1;
@@ -2054,7 +2131,31 @@ export class VodScreen {
       const hit = f.hits.find((hh) => hh.id === q.v.id);
       const was = prevPos.get(q.v.id)?.v;
       const pulse = (changed: boolean) => (changed && t > impactAt * 0.8 ? 1 + 0.4 * Math.sin(clamp01((t - impactAt * 0.8) * 4) * Math.PI) : 1);
+      c.save();
+      if (enter?.strip) {
+        // Sent in chat: it arrives on a chat line that fades as it lands.
+        c.save();
+        c.globalAlpha = enter.strip * 0.5;
+        c.fillStyle = COLORS.ink;
+        c.fillRect(x - slotW * 0.6, y - unitH * 0.62, slotW * 1.2, unitH * 0.28);
+        c.restore();
+      }
+      if (enter?.scale && enter.scale !== 1) {
+        c.translate(x, y - unitH * 0.5);
+        c.scale(enter.scale, enter.scale);
+        c.translate(-x, -(y - unitH * 0.5));
+      }
+      if (enter?.clip) {
+        // Drawn in from the ground up, or printed from the top down.
+        const top = y - unitH * 1.4;
+        const span = unitH * 1.4 + L.r * 2 + 8;
+        c.beginPath();
+        if (enter.clip.top) c.rect(x - slotW, top, slotW * 2, span * enter.clip.k);
+        else c.rect(x - slotW, top + span * (1 - enter.clip.k), slotW * 2, span * enter.clip.k);
+        c.clip();
+      }
       this.drawFighter(c, q.v, x, y, L, q.side, tm, {
+        alpha: enter?.alpha,
         flash: !settled && !!hit && hit.dmg > 0 && t >= impactAt && t < impactAt + 0.14,
         acting, walking, squash, rot, calm: reduced,
         // Fighting: an ability firing or the front pair's clash.
@@ -2063,6 +2164,21 @@ export class VodScreen {
         // Until the hit lands, show the numbers from before it.
         shown: was && t < impactAt && !settled ? { atk: was.atk, hp: was.hp } : undefined,
       });
+      c.restore();
+      if (enter?.clip && enter.clip.k > 0 && enter.clip.k < 1 && !enter.clip.top) {
+        // The pen at the line being drawn.
+        const top = y - unitH * 1.4;
+        const span = unitH * 1.4 + L.r * 2 + 8;
+        const ey = top + span * (1 - enter.clip.k);
+        c.save();
+        c.strokeStyle = inkColor(b.looks[q.side].ink, COLORS.ink);
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(x - unitH * 0.4, ey);
+        for (let k = 1; k <= 6; k++) c.lineTo(x - unitH * 0.4 + (unitH * 0.8 * k) / 6, ey + (k % 2 ? -3 : 3));
+        c.stroke();
+        c.restore();
+      }
       // Gains float up in green.
       if (!intro && !settled && was && !hit && t > 0.15) {
         const da = q.v.atk - was.atk;
@@ -2083,6 +2199,16 @@ export class VodScreen {
       const fx = x.x + back * dist * (easeIn(k) * 0.4 + k * 0.6);
       const fy = x.y - 4 * unitH * 1.3 * k * (1 - k) + k * k * unitH * 0.6;
       this.drawFighter(c, x.v, fx, fy, L, x.side, tm, { rot: back * k * 8, flash: k < 0.18, bare: true, calm: reduced });
+    }
+    // Crumpled into a ball and rolled off; or rubbed out, leaving crumbs.
+    for (const x of b.fx) {
+      const age = tm - x.t0;
+      if (x.k === 'crumple') crumpleBall(c, x.x, x.y, x.size, clamp01(age / FX_LIFE.crumple), x.side, COLORS.ink, COLORS.card);
+      else if (x.k === 'erase') {
+        const k = clamp01(age / FX_LIFE.erase);
+        if (k < 1) this.drawFighter(c, x.v, x.x + Math.sin(age * 0.06) * 3 * (1 - k), x.y, L, x.side, tm, { alpha: 1 - k, bare: true, calm: true });
+        eraserCrumbs(c, x.x, x.y - unitH * 0.4, unitH * 0.8, age, x.seed);
+      }
     }
 
     // Shots in flight: a paper ball or an ink blot with a short trail (Klappa still throws the mascot).
@@ -2146,6 +2272,13 @@ export class VodScreen {
       const col = mood === 'win' ? COLORS.me : mood === 'loss' ? COLORS.them : COLORS.text;
       banner(c, text, w / 2, by, clamp01(el / len) * 0.78, w < 700 ? 40 : 56, col, mood);
     }
+    for (const x of b.fx) {
+      if (x.k !== 'mark' || tm < x.t0) continue;
+      // Held, not faded, once the result is up (confetti keeps falling until then).
+      if (settled && x.kind === 'confetti') continue;
+      const age = settled ? Math.min(tm - x.t0, FX_LIFE.mark - 700) : tm - x.t0;
+      winMark(c, x.kind, x.x, x.y, x.size, age, FX_LIFE.mark, x.color);
+    }
     c.restore();
     // Paused: a sticker at the foot of the page, between the two names.
     if (b.paused && this.phase === 'battle') {
@@ -2163,6 +2296,10 @@ export class VodScreen {
     const bandBot = ground + 2 * r + 14;
     const dark = document.documentElement.dataset.theme === 'dark';
     c.save();
+    // Each player's half of the page, under everything: the arena they picked.
+    c.globalAlpha = alpha;
+    drawArena(c, b.looks[0].arena, 0, w / 2, hgt, 0, dark, b.vt);
+    drawArena(c, b.looks[1].arena, w / 2, w, hgt, 1, dark, b.vt);
     for (const side of [0, 1] as const) {
       const x0 = side === 0 ? Math.max(L.margin - 4, w / 2 - outer - 8) : w / 2 + gapHalf * 0.3;
       const x1 = side === 0 ? w / 2 - gapHalf * 0.3 : Math.min(w - 6, w / 2 + outer + 8);
@@ -2759,6 +2896,15 @@ export function savedRun(): { round: number; wins: number; lives: number } | nul
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const easeOut = (x: number) => 1 - (1 - x) ** 3;
 const easeIn = (x: number) => x ** 3;
+/** Falls and bounces twice before it settles. */
+const bounceOut = (x: number) => {
+  const n = 7.5625;
+  const d = 2.75;
+  if (x < 1 / d) return n * x * x;
+  if (x < 2 / d) return n * (x -= 1.5 / d) * x + 0.75;
+  if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + 0.9375;
+  return n * (x -= 2.625 / d) * x + 0.984375;
+};
 const easeInOut = (x: number) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
 
 function floatText(c: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, alpha: number, size: number) {
@@ -2832,7 +2978,7 @@ function heartPath(c: CanvasRenderingContext2D, x: number, y: number, r: number)
 /** Sizes of the battle field for one battle on one canvas (VodScreen.layout). */
 type Layout = { n: number; margin: number; slotW: number; gapHalf: number; r: number; lab: number; unitH: number; ground: number };
 /** How long each kind of battle effect lasts, in battle time. */
-const FX_LIFE: Record<Fx['k'], number> = { lines: 300, splat: 520, dmg: 750, fly: 650, x: 2000, star: 900 };
+const FX_LIFE: Record<Fx['k'], number> = { lines: 300, splat: 520, dmg: 750, fly: 650, x: 2000, star: 900, crumple: 900, erase: 800, label: 2000, mark: 2800 };
 /** Red ink for hits: the tint on a struck emote and the damage sticker. */
 const HIT_RED = '#e0312a';
 /** Emotes that shoot: their shots are ink blots, everyone else's paper balls. */
@@ -2920,6 +3066,9 @@ function deskToys() {
     window.setTimeout(() => { face(another()); }, 380);
     die.addEventListener('animationend', () => { rolling = false; }, { once: true });
   });
+  // The die is the toy everyone starts with; the others are earned (your card's Desk toy).
+  const pick = myCard().toy;
+  const toy = pick === 'die' ? die : otherToy(pick);
   const pen = h('button', { type: 'button', className: 'toy toy-pen', tabIndex: -1 });
   pen.innerHTML = `<svg viewBox="0 0 120 24" width="120" height="24" aria-hidden="true">
     <path class="tip" d="M3 12 L14 9 L14 15 Z"/><rect class="grip" x="14" y="7" width="22" height="10" rx="2"/>
@@ -2934,9 +3083,27 @@ function deskToys() {
     clicks = [...clicks.filter((t) => now - t < 1500), now];
     if (clicks.length >= 6 && !reducedMotion()) { clicks = []; replay(pen, 'spin'); }
   });
-  const toys = h('div', { className: 'vod-toys' }, die, pen);
+  const toys = h('div', { className: 'vod-toys' }, toy, pen);
   toys.setAttribute('aria-hidden', 'true');
   return toys;
+}
+
+/** A desk toy other than the die: a rubber duck to squeeze, a mug to tap, a stapler to snap. */
+function otherToy(kind: 'duck' | 'mug' | 'stapler') {
+  const b = h('button', { type: 'button', className: `toy toy-${kind}`, tabIndex: -1 });
+  b.innerHTML = kind === 'duck'
+    ? `<svg viewBox="0 0 48 40" width="48" height="40" aria-hidden="true"><ellipse class="body" cx="22" cy="27" rx="18" ry="11"/><circle class="body" cx="31" cy="13" r="9"/>
+      <path class="beak" d="M39 12 L47 15 L39 18 Z"/><circle class="eye" cx="33" cy="11" r="1.8"/><path class="wing" d="M12 25 Q20 19 26 27"/></svg>`
+    : kind === 'mug'
+      ? `<svg viewBox="0 0 44 46" width="44" height="46" aria-hidden="true"><path class="steam" d="M15 10 Q11 6 15 2 M23 11 Q19 6 23 1"/>
+        <path class="cup" d="M6 14 H32 V38 Q32 44 26 44 H12 Q6 44 6 38 Z"/><path class="handle" d="M32 20 Q42 20 42 28 Q42 35 32 35"/><path class="coffee" d="M8 17 H30"/></svg>`
+      : `<svg viewBox="0 0 70 30" width="70" height="30" aria-hidden="true"><rect class="base" x="2" y="20" width="64" height="8" rx="3"/>
+        <g class="top"><rect class="arm" x="4" y="9" width="60" height="9" rx="4"/></g><circle class="hinge" cx="60" cy="19" r="3"/></svg>`;
+  b.addEventListener('click', () => {
+    audio.sfx(kind === 'duck' ? 'squeak' : kind === 'mug' ? 'clink' : 'staple', { pan: 0.6 });
+    if (!reducedMotion()) replay(b, 'poke');
+  });
+  return b;
 }
 
 /**
@@ -3242,8 +3409,10 @@ function xMark(c: CanvasRenderingContext2D, s: Extract<Fx, { k: 'x' }>, age: num
     c.lineTo(x0 + (x1 - x0) * p, y0 + (y1 - y0) * p);
     c.stroke();
   };
-  stroke(s.x - z, cy - z, s.x + z, cy + z, clamp01(age / 90));
-  stroke(s.x + z * 0.9, cy - z * 1.05, s.x - z * 0.95, cy + z, clamp01((age - 90) / 90));
+  if (!s.bare) {
+    stroke(s.x - z, cy - z, s.x + z, cy + z, clamp01(age / 90));
+    stroke(s.x + z * 0.9, cy - z * 1.05, s.x - z * 0.95, cy + z, clamp01((age - 90) / 90));
+  }
   if (age < 900) {
     const ka = 1 - clamp01((age - 600) / 300);
     c.globalAlpha = ka;

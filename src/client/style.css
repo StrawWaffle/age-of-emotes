@@ -1140,6 +1140,7 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .vod-foe.bg-gold { background: linear-gradient(135deg, #f3dc8c, #e2b84f 45%, #f6e7a8 60%, #d6a93c); }
 .vod-foe.bg-night .tags { color: #b8b6ae; }
 .vod-foe.bg-night .run-name { color: #ecebe6; }
+.vod-foe.bg-night .taunt { color: #161616; }
 .vod-foe.bg-night .sig { stroke: #8fb0ff; }
 .vod-foe.bg-night.vod-me .name { color: #7ed69a; }
 .vod-foe.bg-night:not(.vod-me) .name { color: #ff8d84; }
@@ -1240,4 +1241,82 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .card-editor .photo-pick.locked { opacity: 0.35; filter: grayscale(1); }
 .card-editor .locked:hover { opacity: 0.7; }
 .card-editor .collected { margin-top: 10px; }
-.vod-result .unlock-note { display: block; margin-top: 4px; font-size: 16px; color: var(--ink); }
+.vod .vod-result .unlock-note { flex-basis: 100%; margin: 2px 0 0; font-size: 15px; line-height: 1.25; color: var(--ink); }
+
+/* A player's taunt in the lineup: an emote in a speech bubble off their card. */
+.vod-lineup .card-wrap { position: relative; }
+.vod-lineup .taunt-bubble {
+  position: absolute; bottom: -26px; z-index: 2; display: grid; place-items: center; width: 64px; height: 56px;
+  background: var(--card); border: 2.5px solid var(--ink); border-radius: 50%; box-shadow: 2px 3px 0 var(--shadow);
+  animation: taunt-pop 420ms 500ms cubic-bezier(.3, 1.6, .5, 1) both;
+}
+.vod-lineup .side.vod-me .taunt-bubble { right: -14px; }
+.vod-lineup .side.them .taunt-bubble { left: -14px; }
+.vod-lineup .taunt-bubble::after { content: ''; position: absolute; top: -9px; width: 14px; height: 14px; background: var(--card); border-left: 2.5px solid var(--ink); border-top: 2.5px solid var(--ink); transform: rotate(45deg); }
+.vod-lineup .side.vod-me .taunt-bubble::after { left: 12px; transform: rotate(20deg); }
+.vod-lineup .side.them .taunt-bubble::after { right: 12px; transform: rotate(70deg); }
+@keyframes taunt-pop { from { transform: scale(0); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .vod-lineup .taunt-bubble { animation: none; } }
+
+/* The earned desk toys (otherToy in vod.ts). */
+.vod-toys .toy svg { display: block; overflow: visible; }
+.vod-toys .toy-duck svg .body { fill: #f5cf3a; stroke: var(--ink); stroke-width: 2; }
+.vod-toys .toy-duck svg .beak { fill: #f08a24; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.vod-toys .toy-duck svg .eye { fill: var(--ink); }
+.vod-toys .toy-duck svg .wing { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; }
+.vod-toys .toy-duck { transform: rotate(-6deg); transform-origin: 50% 100%; }
+.vod-toys .toy-duck.poke svg { animation: duck-squeeze 300ms ease-out; transform-origin: 50% 100%; }
+@keyframes duck-squeeze { 30% { transform: scale(1.12, 0.78); } 65% { transform: scale(0.95, 1.08); } }
+.vod-toys .toy-mug svg .cup, .vod-toys .toy-mug svg .handle { fill: var(--card); stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; }
+.vod-toys .toy-mug svg .handle { fill: none; }
+.vod-toys .toy-mug svg .coffee { stroke: #6b3f1d; stroke-width: 3; stroke-linecap: round; }
+.vod-toys .toy-mug svg .steam { fill: none; stroke: var(--soft); stroke-width: 1.6; stroke-linecap: round; opacity: 0.7; animation: steam 2.6s ease-in-out infinite; }
+@keyframes steam { 50% { transform: translateY(-2px); opacity: 0.35; } }
+.vod-toys .toy-mug.poke svg { animation: mug-wobble 360ms ease-out; transform-origin: 50% 100%; }
+@keyframes mug-wobble { 25% { transform: rotate(5deg); } 55% { transform: rotate(-3deg); } 80% { transform: rotate(1deg); } }
+.vod-toys .toy-stapler svg .base { fill: #3d3f45; stroke: var(--ink); stroke-width: 1.5; }
+.vod-toys .toy-stapler svg .arm { fill: #c8372d; stroke: var(--ink); stroke-width: 1.8; }
+.vod-toys .toy-stapler svg .hinge { fill: var(--ink); }
+.vod-toys .toy-stapler { transform: rotate(-8deg); }
+.vod-toys .toy-stapler svg .top { transform-origin: 60px 19px; transform: rotate(-9deg); transition: transform 90ms; }
+.vod-toys .toy-stapler.poke svg .top { animation: staple 260ms ease-out; }
+@keyframes staple { 30% { transform: rotate(0deg); } 100% { transform: rotate(-9deg); } }
+@media (prefers-reduced-motion: reduce) { .vod-toys .toy-mug svg .steam { animation: none; } }
+/* The tape you picked, on your own line's cards. */
+.fig .tape.own-masking { background: #e9dcb4; }
+.fig .tape.own-stripes { background: repeating-linear-gradient(-45deg, #5aa0d8 0 6px, #f4f1e8 6px 11px); }
+.fig .tape.own-dots { background: radial-gradient(circle, #e2557b 2px, transparent 2.6px) 0 0 / 9px 9px, #fbe3ea; }
+.fig .tape.own-checker { background: conic-gradient(#2b2b2b 25%, #f4f1e8 0 50%, #2b2b2b 0 75%, #f4f1e8 0) 0 0 / 10px 10px; }
+.fig .tape.own-gold { background: linear-gradient(100deg, #d6a93c, #f6e7a8 45%, #e2b84f 55%, #c9971c); }
+
+/* The card editor's tabs and the named picks (arena, entrance, knockout, ink, win, toy, tape). */
+.card-tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 2px solid var(--ink); }
+.paper-dialog .card-tabs button { min-height: 32px; padding: 2px 14px; border: 2px solid var(--ink); border-bottom: 0; border-radius: 6px 6px 0 0; box-shadow: none; background: var(--paper); font-size: 17px; margin-bottom: -2px; }
+.paper-dialog .card-tabs button[aria-selected='true'] { background: var(--card); padding-bottom: 4px; }
+.picks-page { max-height: min(60vh, 520px); overflow-y: auto; padding: 2px 4px 4px 2px; }
+.picks-page h3 { margin: 10px 0 6px; }
+.picks-page h3:first-child { margin-top: 0; }
+.look-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+.paper-dialog .look-pick { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 2px 10px; font-size: 16px; }
+.paper-dialog .look-pick[aria-pressed='true'] { background: var(--note); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.look-pick .chip { display: inline-block; width: 16px; height: 16px; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--card); }
+.chip.arena-graph { background: linear-gradient(#7a9ad6aa 1px, transparent 1px) 0 0 / 5px 5px, linear-gradient(90deg, #7a9ad6aa 1px, transparent 1px) 0 0 / 5px 5px, #fff; }
+.chip.arena-napkin { background: #fff; outline: 1px dashed #bbb; outline-offset: -4px; }
+.chip.arena-receipt { background: repeating-linear-gradient(#fff 0 3px, #ddd 3px 4px); }
+.chip.arena-whiteboard { background: #fff; border-color: #9aa0a6; }
+.chip.arena-desk { background: repeating-linear-gradient(170deg, #c79a64 0 3px, #b4834e 3px 5px); }
+.chip.arena-chat { background: #2a2f39; }
+.chip.arena-gold, .chip.ink-gold, .chip.tape-gold { background: linear-gradient(135deg, #f3dc8c, #d6a93c); }
+.chip.ink-black { background: var(--ink); }
+.chip.ink-blue { background: #2a5bd7; }
+.chip.ink-red { background: #d9342b; }
+.chip.ink-pencil { background: #7d7d78; }
+.chip.ink-highlighter { background: #e3c21b; }
+.chip.tape-masking { background: #e9dcb4; }
+.chip.tape-stripes { background: repeating-linear-gradient(-45deg, #5aa0d8 0 3px, #f4f1e8 3px 6px); }
+.chip.tape-dots { background: radial-gradient(circle, #e2557b 1.5px, transparent 2px) 0 0 / 6px 6px, #fbe3ea; }
+.chip.tape-checker { background: conic-gradient(#2b2b2b 25%, #f4f1e8 0 50%, #2b2b2b 0 75%, #f4f1e8 0) 0 0 / 8px 8px; }
+.chip.entrance-walk, .chip.entrance-drop, .chip.entrance-stamp, .chip.entrance-drawn, .chip.entrance-print, .chip.entrance-chat,
+.chip.ko-fly, .chip.ko-cross, .chip.ko-crumple, .chip.ko-erase, .chip.ko-deleted, .chip.ko-banned,
+.chip.win-stars, .chip.win-sticker, .chip.win-aplus, .chip.win-stamp, .chip.win-confetti,
+.chip.toy-die, .chip.toy-duck, .chip.toy-mug, .chip.toy-stapler, .chip.tape-none, .chip.arena-page { display: none; }

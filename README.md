@@ -219,6 +219,18 @@ you see. To spot one person with many accounts, `server/ips.ts` notes a keyed ha
 signed-in account's address (Cloudflare's CF-Connecting-IP) for 30 days; the admin page
 lists addresses shared by more than one account.
 
+Beyond the card there are **battle and desk pieces** (`ARENAS`, `ENTRANCES`, `KOS`, `INKS`,
+`WINS`, `TAUNTS`, `TOYS`, `TAPES` in `src/sim/card.ts`), earned the same way and picked in
+the card editor's Battle and Desk tabs. Each side of a battle shows its own player's picks
+(`src/client/looks.ts`): the half of the page it stands on (graph paper, a napkin, a
+receipt, a whiteboard, a wooden desk, a chat window, gold leaf), how its emotes arrive
+(dropped, stamped, drawn in, printed, sent in chat), how they leave when knocked out
+(crumpled, crossed out, rubbed out, `<message deleted>`, BANNED), the ink of its hits, and
+the mark its win leaves over the line (a star sticker, an A+, an APPROVED stamp,
+hole-punch confetti). A taunt emote pops up in a speech bubble on the card in the lineup.
+The shop page shows your desk toy (die, rubber duck, coffee mug, stapler) and your tape on
+your line's cards. CPU opponents dress up too, from everything but the first-place pieces.
+
 Each run has a **team name** of two words from
 the lists in `src/sim/run-names.ts`, picked like in Super Auto Pets: the first End turn of a
 run offers three words for each half (the seed's pick among them, no reroll), and the name stays for the run (the

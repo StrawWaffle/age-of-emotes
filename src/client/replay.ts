@@ -6,7 +6,7 @@
 //   into the address itself, nothing kept anywhere; the player shows as "A player" with
 //   their card picks and team name.
 import { z } from 'zod';
-import { CardSchema } from '../sim/card';
+import { CardSchema, looksOf } from '../sim/card';
 import { cpuTeam, TeamSchema, VOD_RULES, type Team, type VodProfile } from '../sim/vod';
 
 export type Replay = { rules: number; round: number; seed: number; a: Team; b: Team; left: VodProfile; right: VodProfile };
@@ -49,7 +49,7 @@ export async function replayFromAddress(fetchOnline: (token: string) => Promise<
   const cpu = o.rules === VOD_RULES ? cpuTeam(o.cpu, o.round) : null;
   const left: VodProfile = {
     name: 'A player', url: null, photo: o.card?.photo ?? 'Chatting', tier: null, since: null, bio: null, team: null, signature: null, cpu: false,
-    bg: o.card?.bg, runName: o.name,
+    bg: o.card?.bg, looks: o.card ? looksOf(o.card) : undefined, runName: o.name,
   };
   return { rules: o.rules, round: o.round, seed: o.seed, a: o.a, b: cpu?.team ?? [], left, right: cpu?.profile ?? left };
 }

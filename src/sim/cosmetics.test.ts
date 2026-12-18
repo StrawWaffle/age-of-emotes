@@ -1,17 +1,20 @@
 import { describe, expect, test } from 'vitest';
+import { DEFAULT_CARD } from './card';
 import { cardOwned, COSMETICS, newlyOwned, NO_PROGRESS, owned, rollDrop } from './cosmetics';
 
 describe('earned card picks', () => {
   test('a new player has the starters only', () => {
     const have = owned(NO_PROGRESS);
-    expect([...have].sort()).toEqual(['bg:lined', 'bg:plain']);
-    expect(cardOwned({ photo: null, bg: 'plain' }, NO_PROGRESS)).toBe(true);
-    expect(cardOwned({ photo: 'YEE', bg: 'plain' }, NO_PROGRESS)).toBe(false);
+    expect([...have].sort()).toEqual(['arena:page', 'bg:lined', 'bg:plain', 'entrance:walk', 'ink:black', 'ko:fly', 'tape:none', 'toy:die', 'win:stars']);
+    expect(cardOwned(DEFAULT_CARD, NO_PROGRESS)).toBe(true);
+    expect(cardOwned({ ...DEFAULT_CARD, photo: 'YEE' }, NO_PROGRESS)).toBe(false);
+    expect(cardOwned({ ...DEFAULT_CARD, taunt: 'YEE' }, NO_PROGRESS)).toBe(false);
+    expect(cardOwned({ ...DEFAULT_CARD, arena: 'desk' }, NO_PROGRESS)).toBe(false);
   });
 
   test('goals unlock as progress grows, and a picture once it has won', () => {
     const p = { ...NO_PROGRESS, battles: 5, battleWins: 1, wonWith: ['YEE', 'BLADE'] };
-    expect(newlyOwned(NO_PROGRESS, p).sort()).toEqual(['bg:grid', 'photo:BLADE', 'photo:YEE']);
+    expect(newlyOwned(NO_PROGRESS, p).sort()).toEqual(['bg:grid', 'entrance:drop', 'ink:blue', 'photo:BLADE', 'photo:YEE', 'tape:masking', 'taunt:YEE', 'win:sticker']);
   });
 
   test('the daily first place is exclusive and never drops', () => {

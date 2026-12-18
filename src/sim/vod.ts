@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { nameText, RUN_FIRST, RUN_SECOND, seedName } from './run-names';
-import { CARD_BGS } from './card';
+import { ARENAS, CARD_BGS, ENTRANCES, INKS, KOS, TAUNTS, WINS, type Looks } from './card';
 import { variantsOf } from './roster';
 import { HolidaySchema, type Holiday } from './schema';
 import cpuGenome from './cpu-genome.json';
@@ -829,6 +829,8 @@ export type VodProfile = {
   runName?: string;
   /** The background the player picked for their card (CARD_BGS in card.ts). */
   bg?: string;
+  /** How their side of the battle looks (card.ts): arena, entrance, knockouts, ink, win mark, lineup taunt. */
+  looks?: Looks;
 };
 
 /** How each CPU personality plays, shown on its card. */
@@ -872,8 +874,17 @@ function cpuSignature(seed: number): VodProfile['signature'] {
 export function cpuProfile(seed: number): VodProfile {
   const { plan, ...p } = CPU_PROFILES[seed % CPU_PROFILES.length]!;
   const team = plan === 'yee' ? 'Team YEE' : plan === 'pepe' ? 'Team PEPE' : seed % 3 === 0 ? 'Team YEE' : seed % 3 === 1 ? 'Team PEPE' : null;
-  const bg = CARD_BGS[(seed >>> 3) % CARD_BGS.length]!;
-  return { ...p, url: null, team, signature: cpuSignature(seed), cpu: true, style: PLAN_STYLE[plan], runName: nameText(seedName(seed)), bg };
+  // CPUs dress up too, from everything but the pieces only first places get (gold).
+  const pick = <T extends string>(list: readonly T[], k: number) => {
+    const open = list.filter((x) => x !== 'gold');
+    return open[(Math.imul(seed ^ (k * 0x9e3779b1), 0x85ebca6b) >>> 7) % open.length]!;
+  };
+  const bg = pick(CARD_BGS, 1);
+  const looks: Looks = {
+    arena: pick(ARENAS, 2), entrance: pick(ENTRANCES, 3), ko: pick(KOS, 4), ink: pick(INKS, 5), win: pick(WINS, 6),
+    taunt: seed % 4 === 0 ? null : pick(TAUNTS, 7),
+  };
+  return { ...p, url: null, team, signature: cpuSignature(seed), cpu: true, style: PLAN_STYLE[plan], runName: nameText(seedName(seed)), bg, looks };
 }
 
 /** The genomes the lab evolved for each plan (`npm run lab -- --save-cpu`). */

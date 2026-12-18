@@ -3,7 +3,7 @@
 // server when signed in, where other players see it on your line's card. Each pick is
 // earned (src/sim/cosmetics.ts): signed in, the server counts what you've done; signed
 // out, this browser does, for the card only you see.
-import { CARD_BG_NAMES, CARD_BGS, CardSchema, DEFAULT_CARD, type Card } from '../sim/card';
+import { ARENAS, CARD_BG_NAMES, CARD_BGS, CardSchema, DEFAULT_CARD, ENTRANCES, INKS, KOS, LOOK_NAMES, looksOf, TAPES, TAUNTS, TOYS, WINS, type Card } from '../sim/card';
 import { cardOwned, COSMETIC_BY_ID, COSMETICS, lineIds, newlyOwned, NO_PROGRESS, owned, RARITY_NAMES, rollDrop, type Progress } from '../sim/cosmetics';
 import type { Team } from '../sim/vod';
 import { ITEM_IDS, VOD_ROSTER } from '../sim/vod-roster';
@@ -98,7 +98,11 @@ function streak(days: string[]) {
 export function unlockName(id: string) {
   const c = COSMETIC_BY_ID.get(id);
   if (!c) return id;
-  return `${c.kind === 'bg' ? `${c.name} background` : `${c.name} picture`} (${RARITY_NAMES[c.rarity]})`;
+  const what: Record<string, string> = {
+    bg: `${c.name} background`, photo: `${c.name} picture`, taunt: `${c.name} taunt`, arena: `${c.name} arena`, entrance: `${c.name} entrance`,
+    ko: `${c.name} knockout`, ink: c.name, win: `${c.name} win mark`, toy: `${c.name} desk toy`, tape: c.name,
+  };
+  return `${what[c.kind] ?? c.name} (${RARITY_NAMES[c.rarity]})`;
 }
 
 /** After sign-in: the server's card wins over this browser's, and the profile comes with it. */
@@ -122,7 +126,7 @@ export function myProfile(runName?: string): VodProfile {
   const base: VodProfile = server ?? {
     name: 'You', url: null, photo: 'Chatting', tier: null, since: null, bio: null, team: null, signature: null, cpu: false,
   };
-  return { ...base, photo: card.photo ?? base.photo, bg: card.bg, runName };
+  return { ...base, photo: card.photo ?? base.photo, bg: card.bg, looks: looksOf(card), runName };
 }
 
 /** The card editor, from the menu: pick a picture emote and a background, saved as you go. */
@@ -192,22 +196,80 @@ export function openCardEditor() {
     const q = find.value.trim().toLowerCase();
     grid.querySelectorAll<HTMLElement>('.photo-pick').forEach((b) => { b.hidden = !!q && !(b.dataset.id ?? '').toLowerCase().includes(q); });
   };
+  /** A row of named choices for one kind of piece (arena, entrance...). */
+  type LookKind = 'arena' | 'entrance' | 'ko' | 'ink' | 'win' | 'toy' | 'tape';
+  const rows: { kind: LookKind; el: HTMLElement }[] = [];
+  const choices = (kind: LookKind, values: readonly string[]) => {
+    const el = h('div', { className: `look-picks look-${kind}` });
+    for (const v of values) {
+      const name = LOOK_NAMES[kind]![v]!;
+      const b = h('button', { type: 'button', className: 'look-pick', title: name }, h('i', { className: `chip ${kind}-${v}` }), name);
+      b.dataset.v = v;
+      tag(b, `${kind}:${v}`);
+      b.onclick = () => { if (!locked(`${kind}:${v}`)) pick({ [kind]: v } as Partial<Card>); };
+      el.append(b);
+    }
+    rows.push({ kind, el });
+    return el;
+  };
+  // Taunts: an emote in a speech bubble on your card in the lineup.
+  const taunts = h('div', { className: 'photo-picks taunt-picks' });
+  const noTaunt = h('button', { type: 'button', className: 'photo-pick team', textContent: 'None' });
+  noTaunt.dataset.id = '';
+  noTaunt.onclick = () => pick({ taunt: null });
+  taunts.append(noTaunt);
+  for (const e of TAUNTS) {
+    const b = h('button', { type: 'button', className: 'photo-pick', title: e }, fitIcon(e, null, 34, 44));
+    b.setAttribute('aria-label', e);
+    b.dataset.id = e;
+    tag(b, `taunt:${e}`);
+    b.onclick = () => { if (!locked(`taunt:${e}`)) pick({ taunt: e }); };
+    taunts.append(b);
+  }
   const mark = () => {
     bgs.querySelectorAll<HTMLElement>('.swatch').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bg === card.bg)));
     grid.querySelectorAll<HTMLElement>('.photo-pick').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.id || null) === card.photo)));
+    taunts.querySelectorAll<HTMLElement>('.photo-pick').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.id || null) === card.taunt)));
+    for (const r of rows) r.el.querySelectorAll<HTMLElement>('.look-pick').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === card[r.kind])));
   };
+  // Three tabs: the card itself, your side of the battle, your desk in the shop.
+  const pages = {
+    card: h('div', { className: 'picks-page' }, h('h3', {}, 'Background'), bgs, h('h3', {}, 'Picture'), find, grid),
+    battle: h('div', { className: 'picks-page' },
+      h('h3', {}, 'Your half of the page'), choices('arena', ARENAS),
+      h('h3', {}, 'How your emotes arrive'), choices('entrance', ENTRANCES),
+      h('h3', {}, 'How they\u2019re knocked out'), choices('ko', KOS),
+      h('h3', {}, 'Your ink'), choices('ink', INKS),
+      h('h3', {}, 'Your win mark'), choices('win', WINS),
+      h('h3', {}, 'Lineup taunt'), taunts),
+    desk: h('div', { className: 'picks-page' },
+      h('h3', {}, 'Desk toy'), choices('toy', TOYS), h('p', { className: 'small' }, 'On the shop page, next to the pen.'),
+      h('h3', {}, 'Tape on your line'), choices('tape', TAPES)),
+  };
+  const tabs = h('div', { className: 'card-tabs' });
+  tabs.setAttribute('role', 'tablist');
+  const show = (k: keyof typeof pages) => {
+    for (const [name, page] of Object.entries(pages)) page.hidden = name !== k;
+    tabs.querySelectorAll<HTMLElement>('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.k === k)));
+  };
+  for (const [k, label] of [['card', 'Card'], ['battle', 'Battle'], ['desk', 'Desk']] as const) {
+    const b = h('button', { type: 'button', textContent: label });
+    b.setAttribute('role', 'tab');
+    b.dataset.k = k;
+    b.onclick = () => show(k);
+    tabs.append(b);
+  }
 
   const count = h('p', { className: 'small collected' }, `${have.size} of ${COSMETICS.length} collected. Nothing is sold: every piece is earned by playing, and the rarest only by placing first.`);
   const note = server
-    ? 'Your destiny.gg profile, with the picture and background you pick. Players who meet your line see it.'
+    ? 'Your destiny.gg profile, with the picture and background you pick. Players who meet your line see it, and your side of the battle.'
     : 'Signed out, the card stays in this browser and only you see it. Sign in to put your destiny.gg profile on it and show it to the players you meet.';
   const d = paperDialog('Your card',
     h('div', { className: 'card-editor' },
       h('div', { className: 'preview' }, preview, h('p', { className: 'small' }, note), count, status),
-      h('div', { className: 'picks' },
-        h('h3', {}, 'Background'), bgs,
-        h('h3', {}, 'Picture'), find, grid)));
+      h('div', { className: 'picks' }, tabs, pages.card, pages.battle, pages.desk)));
   d.classList.add('card-dialog');
+  show('card');
   draw();
   mark();
 }

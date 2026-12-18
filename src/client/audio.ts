@@ -20,10 +20,10 @@ export type Sfx =
   // The shop and the heavier battle moments (VOD).
   | 'heavy' | 'buy' | 'slide' | 'roll' | 'sell' | 'coin' | 'merge' | 'levelUp' | 'pen'
   // An ability going off, and the toys on the shop page.
-  | 'trigger' | 'penClick' | 'dice';
+  | 'trigger' | 'penClick' | 'dice' | 'squeak' | 'staple' | 'clink';
 
 /** Every effect, for the dev sound board (sfx.html). */
-export const SFX_NAMES: Sfx[] = ['hit', 'heavy', 'throw', 'shot', 'death', 'buy', 'slide', 'roll', 'sell', 'coin', 'merge', 'levelUp', 'pen', 'trigger', 'penClick', 'dice', 'deny', 'train', 'baseHit', 'turret', 'taunt', 'ageUp', 'victory', 'defeat'];
+export const SFX_NAMES: Sfx[] = ['hit', 'heavy', 'throw', 'shot', 'death', 'buy', 'slide', 'roll', 'sell', 'coin', 'merge', 'levelUp', 'pen', 'trigger', 'penClick', 'dice', 'squeak', 'staple', 'clink', 'deny', 'train', 'baseHit', 'turret', 'taunt', 'ageUp', 'victory', 'defeat'];
 
 type Settings = { muted: boolean; music: number; sfx: number; voice: number };
 const KEY = 'aoe.audio';
@@ -414,6 +414,10 @@ class AudioSystem {
       case 'baseHit': this.thump(out, t, 70, 30, 0.3, 0.8); this.noiseHit(out, t, 0.2, 500, 0.3); this.lowNoise(out, t, 0.3, 300, 0.25); break;
       case 'train': this.blip(out, t, 'triangle', 520, 780, 0.07, 0.18); break;
       case 'deny': this.blip(out, t, 'square', 180, 150, 0.12, 0.12); break;
+      // Desk toys: a rubber duck squeezed (up and back down), a stapler snapping shut, a mug tapped.
+      case 'squeak': this.blip(out, t, 'triangle', 1100 * vary, 1700 * vary, 0.09, 0.2); this.blip(out, t + 0.09, 'triangle', 1600 * vary, 950 * vary, 0.12, 0.17); break;
+      case 'staple': this.click(out, t, 0.5); this.thump(out, t + 0.01, 260, 120, 0.05, 0.25); this.click(out, t + 0.05, 0.25); break;
+      case 'clink': this.blip(out, t, 'sine', 2350 * vary, 2300 * vary, 0.35, 0.1); this.blip(out, t, 'sine', 3900 * vary, 3850 * vary, 0.2, 0.04); break;
       case 'taunt': this.blip(out, t, 'sine', 700, 1100, 0.08, 0.25); this.blip(out, t + 0.07, 'sine', 900, 1500, 0.08, 0.2); break;
       case 'ageUp': this.fanfare(out, t, age); break;
       case 'victory': this.duck(4.5, 0.15); this.victory(out, t); break;

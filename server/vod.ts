@@ -18,7 +18,7 @@ import {
   type Team, type VodProfile, type VodRun,
 } from '../src/sim/vod';
 import { dailySeed, dayBefore, utcDay } from '../src/sim/daily';
-import { CardSchema, DEFAULT_CARD, type Card } from '../src/sim/card';
+import { CardSchema, DEFAULT_CARD, looksOf, type Card } from '../src/sim/card';
 import { nameText, seedName } from '../src/sim/run-names';
 import { SESSION_COOKIE, userForSession } from './auth';
 import { boardRoutes, dailyPlace } from './boards';
@@ -263,7 +263,7 @@ async function playerCard(id: string, name: string, team: string | null, card: s
   const picks = parseCard(card);
   const runName = run ? nameText(run.name ?? seedName(run.seed)) : undefined;
   if (hidden) {
-    return { name: 'A player', url: null, photo: picks.photo ?? 'Chatting', tier: null, since: null, bio: null, team: null, signature: null, cpu: false, bg: picks.bg, runName };
+    return { name: 'A player', url: null, photo: picks.photo ?? 'Chatting', tier: null, since: null, bio: null, team: null, signature: null, cpu: false, bg: picks.bg, looks: looksOf(picks), runName };
   }
   return { ...withCard(await profileFor(id, name, team), picks), runName };
 }
@@ -279,7 +279,7 @@ const readCard = (db: Db, userId: string) => parseCard((db.prepare('SELECT card 
 
 /** The profile with the player's picks: their picture emote and background. */
 function withCard(p: VodProfile, card: Card): VodProfile {
-  return { ...p, photo: card.photo ?? p.photo, bg: card.bg };
+  return { ...p, photo: card.photo ?? p.photo, bg: card.bg, looks: looksOf(card) };
 }
 
 /**
