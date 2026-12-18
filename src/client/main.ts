@@ -23,6 +23,7 @@ import { dayLabel, openBoards, serverNow, syncClock, untilNextDaily } from './bo
 import { openCompendium } from './compendium';
 import { openCredits } from './credits';
 import { loadMyCard, openCardEditor } from './card';
+import { openHistory } from './history';
 import { dailyDay } from '../sim/daily';
 import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
@@ -345,6 +346,7 @@ async function setupOnline() {
   if (!me) return; // the page starts signed out
   $('login-link').hidden = true;
   signedIn = true;
+  $('history').hidden = false;
   void loadMyCard();
   void refreshOnlineRun();
   void refreshDaily();
@@ -545,6 +547,11 @@ $('patch-notes').onclick = openPatchNotes;
 $('compendium').onclick = () => openCompendium();
 $('credits').onclick = () => openCredits();
 $('my-card').onclick = () => openCardEditor();
+$('history').onclick = () => openHistory((rep) => {
+  $('menu').hidden = true;
+  $('game').hidden = true;
+  vod = new VodScreen($('vod'), () => showMenu(), { replay: rep });
+});
 patchNotesIfNew();
 $('version').textContent = VERSION === 'dev' ? 'Local build' : `Version ${VERSION}`;
 if (COMMIT) $('version').title = `Commit ${COMMIT}`;

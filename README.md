@@ -247,6 +247,12 @@ link to the battle (`src/client/replay.ts`): an online battle gets a token from 
 offline one packs its line into the link after `#`. A battle replays from its two lines and
 seed, so a link from before a balance patch says so instead of playing.
 
+**History** (`src/client/history.ts`, `GET /api/vod/history`): signed in, the menu's History
+window lists your last 50 online battles and the last 50 that other players fought against
+your lines, outcomes from your side, hidden players as "A player". Watch loads the battle
+from `GET /api/vod/battles/:id`, which only its player and the owner of the line it met can
+read; battles from older rules can't be watched.
+
 Fullscreen on a phone, Android shows its bars for a few seconds on an edge swipe and
 Chrome shrinks the page meanwhile; `src/client/viewport.ts` keeps the game at full size
 so the bars cover an edge instead of the board reflowing.

@@ -126,3 +126,14 @@ export type SeasonBoard = BoardBase & { rules: number; wins: number; war: { yee:
 export const dailyBoard = (day?: string) => call<DailyBoard>(`/boards/daily${day ? `?day=${encodeURIComponent(day)}` : ''}`);
 export const seasonBoard = () => call<SeasonBoard>('/boards/season');
 export const hideFromBoards = (hide: boolean) => call<{ hidden: boolean }>('/boards/hide', { hide });
+
+/** Who was on the other side of a battle in your history. */
+export type HistoryFoe = { name: string; url: string | null; cpu: boolean; photo: string; runName: string };
+export type HistoryRow = { battle: number; outcome: 'win' | 'loss' | 'draw'; at: number; round: number; rules: number; daily: boolean; vs: HistoryFoe };
+/** Your last 50 battles, and the last 50 other players fought against your lines (outcomes from your side). */
+export const fetchHistory = () => call<{ rules: number; mine: HistoryRow[]; theirs: HistoryRow[] }>('/history');
+/** A battle from your history, to watch again. */
+export async function fetchBattle(id: number): Promise<Replay> {
+  const r = await call<Replay>(`/battles/${id}`);
+  return { ...r, a: TeamSchema.parse(r.a), b: TeamSchema.parse(r.b) };
+}

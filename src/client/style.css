@@ -970,6 +970,21 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .boards .foot .hide { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .boards .foot input[type=checkbox] { width: 20px; height: 20px; margin: 0; accent-color: var(--go); }
 .boards .foot p { margin: 4px 0 0; }
+.paper-dialog.history { width: min(640px, calc(100vw - 24px)); }
+.history .board.meets li { grid-template-columns: 92px 44px 24px minmax(0, 1fr) 48px 76px; }
+.history .board.meets .heads span:nth-child(2) { text-align: right; }
+.history .board.meets .heads span:nth-child(5), .history .board.meets .out { text-align: center; }
+.history .board.meets .heads span:nth-child(4) { text-align: left; }
+.history .board.meets .at { color: var(--soft); white-space: nowrap; }
+.history .board.meets .who { white-space: normal; }
+.history .board.meets .who .run { display: block; font-size: 14px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.history .board.meets .out { font-weight: 700; }
+.history .board.meets .loss .out { color: var(--soft); }
+.history .board.meets button { padding: 2px 10px; min-height: 30px; }
+@media (max-width: 520px) {
+  .history .board.meets li { grid-template-columns: 44px 24px minmax(0, 1fr) 48px 76px; }
+  .history .board.meets .at, .history .board.meets .heads span:first-child { display: none; }
+}
 
 /* The sound controls and theme button are added by script: hold their space so the menu doesn't jump. */
 .menu-head #menu-audio { min-height: 38px; }

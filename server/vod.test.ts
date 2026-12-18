@@ -104,6 +104,32 @@ describe('VOD online', () => {
     expect((await b(`/runs/${rb.id}/turn`, { round: 2, actions: [{ t: 'name', a: 99, b: 0 }] })).status).toBe(400);
   });
 
+  test('history lists who you met and who met your lines; either side can watch the battle, nobody else', async () => {
+    const { as, db } = setup();
+    const a = as('dev:alice', 'alice');
+    const b = as('dev:bob', 'bob');
+    const c = as('dev:carol', 'carol');
+    const ra = (await (await a('/runs', {})).json()) as { id: string; run: VodRun };
+    await a(`/runs/${ra.id}/turn`, { round: 1, actions: shopActions(ra.run) });
+    const rb = (await (await b('/runs', {})).json()) as { id: string; run: VodRun };
+    const met = (await (await b(`/runs/${rb.id}/turn`, { round: 1, actions: shopActions(rb.run) })).json()) as { battle: number; result: { outcome: string } };
+    type H = { mine: { battle: number; outcome: string; vs: { name: string; cpu: boolean } }[]; theirs: { battle: number; outcome: string; vs: { name: string; cpu: boolean } }[] };
+    const ha = (await (await a('/history')).json()) as H;
+    expect(ha.mine).toHaveLength(1);
+    expect(ha.mine[0]!.vs.cpu).toBe(true);
+    const flip: Record<string, string> = { win: 'loss', loss: 'win', draw: 'draw' };
+    expect(ha.theirs).toEqual([expect.objectContaining({ battle: met.battle, outcome: flip[met.result.outcome], vs: expect.objectContaining({ name: 'bob', cpu: false }) })]);
+    const hb = (await (await b('/history')).json()) as H;
+    expect(hb.mine[0]).toMatchObject({ battle: met.battle, outcome: met.result.outcome, vs: { name: 'alice', cpu: false } });
+    expect(hb.theirs).toEqual([]);
+    expect((await a(`/battles/${met.battle}`)).status).toBe(200);
+    expect((await b(`/battles/${met.battle}`)).status).toBe(200);
+    expect((await c(`/battles/${met.battle}`)).status).toBe(404);
+    // A player hidden from the boards is "A player" in other people's history too.
+    db.prepare(`UPDATE users SET hide_from_boards = 1 WHERE id = 'dev:bob'`).run();
+    expect(((await (await a('/history')).json()) as H).theirs[0]!.vs.name).toBe('A player');
+  });
+
   test('a battle can be shared by its player only, and the link replays the same battle', async () => {
     const { as, db } = setup();
     const a = as('dev:alice', 'alice');

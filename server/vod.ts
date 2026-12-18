@@ -14,7 +14,7 @@ import { Hono, type Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { z } from 'zod';
 import {
-  battleSeed, cpuTeam, finishRound, newRun, opponentSeed, vodApply, TeamSchema, VodActionSchema, VodRunSchema, VOD_RULES,
+  battleSeed, cpuProfile, cpuTeam, finishRound, newRun, opponentSeed, vodApply, TeamSchema, VodActionSchema, VodRunSchema, VOD_RULES,
   type Team, type VodProfile, type VodRun,
 } from '../src/sim/vod';
 import { dailySeed, dayBefore, dailyDay, nextDailyAt } from '../src/sim/daily';
@@ -167,14 +167,15 @@ export function vodRoutes(db: Db) {
   });
 
   /** A shared battle: both lines as they fought, the battle's seed and both cards. */
-  app.get('/replays/:token', async (c) => {
+  /** The replay of a battle: both lines, the seed and both cards, as its player saw it. */
+  const replayFrom = async (where: string, arg: string | number) => {
     const r = db.prepare(`
-      SELECT b.outcome, l.team AS a, l.round, l.rules, ru.run, ru.user_id, u.name, u.team AS user_team, u.card, u.hide_from_boards AS hidden,
+      SELECT b.id, b.outcome, l.team AS a, l.round, l.rules, ru.run, ru.user_id, u.name, u.team AS user_team, u.card, u.hide_from_boards AS hidden,
         al.team AS b, al.user_id AS foe_id, fu.name AS foe_name, fu.team AS foe_team, fu.card AS foe_card, fu.hide_from_boards AS foe_hidden, fr.run AS foe_run
       FROM vod_battles b JOIN vod_lines l ON l.id = b.line_id JOIN vod_runs ru ON ru.id = b.run_id JOIN users u ON u.id = ru.user_id
       LEFT JOIN vod_lines al ON al.id = b.against_line LEFT JOIN users fu ON fu.id = al.user_id LEFT JOIN vod_runs fr ON fr.id = al.run_id
-      WHERE b.share = ?`).get(c.req.param('token')) as ReplayRow | undefined;
-    if (!r) return c.json({ error: 'There is no battle at this link.' }, 404);
+      WHERE ${where}`).get(arg) as ReplayRow | undefined;
+    if (!r) return null;
     const run = JSON.parse(r.run) as VodRun;
     const seed = battleSeed(run.seed, r.round);
     const left = await playerCard(r.user_id, r.name, r.user_team, r.card, r.hidden, run);
@@ -188,7 +189,66 @@ export function vodRoutes(db: Db) {
       b = cpu.team;
       right = cpu.profile;
     }
-    return c.json({ rules: r.rules, round: r.round, seed, a: JSON.parse(r.a) as Team, b, left, right, outcome: r.outcome });
+    return { reply: { rules: r.rules, round: r.round, seed, a: JSON.parse(r.a) as Team, b, left, right, outcome: r.outcome }, player: r.user_id, foe: r.foe_id };
+  };
+
+  app.get('/replays/:token', async (c) => {
+    const got = await replayFrom('b.share = ?', c.req.param('token'));
+    if (!got) return c.json({ error: 'There is no battle at this link.' }, 404);
+    return c.json(got.reply);
+  });
+
+  /** A battle from your history: one you fought, or one fought against your line. */
+  app.get('/battles/:id', async (c) => {
+    const user = me(c);
+    if (!user) return c.json({ error: 'Sign in first.' }, 401);
+    const got = await replayFrom('b.id = ?', Number(c.req.param('id')));
+    if (!got || (got.player !== user.id && got.foe !== user.id)) return c.json({ error: 'No such battle.' }, 404);
+    return c.json(got.reply);
+  });
+
+  /**
+   * Who you've played: the battles you fought (players and CPUs), and the battles other
+   * players fought against your lines while you were away. Newest first, 50 of each.
+   * Players hidden from the boards are "A player" here too.
+   */
+  app.get('/history', (c) => {
+    const user = me(c);
+    if (!user) return c.json({ error: 'Sign in first.' }, 401);
+    type Row = { id: number; outcome: string; at: number; round: number; rules: number; daily: string | null; run: string; foe_id: string | null; foe_name: string | null; foe_hidden: number | null; foe_card: string | null; foe_run_name: string | null; foe_seed: number | null };
+    const who = (id: string, name: string | null, hidden: number | null, card: string | null, runName: string | null, seed: number | null) => ({
+      name: hidden ? 'A player' : name ?? '', url: hidden || !name || id.startsWith('dev:') || !DGG_NAME.test(name) ? null : profileUrl(name), cpu: false,
+      photo: parseCard(card).photo ?? 'Chatting', runName: runName ? nameText(JSON.parse(runName) as [number, number]) : nameText(seedName(seed ?? 0)),
+    });
+    const mine = (db.prepare(`
+      SELECT b.id, b.outcome, b.created_at AS at, l.round, l.rules, r.daily, r.run,
+        al.user_id AS foe_id, fu.name AS foe_name, fu.hide_from_boards AS foe_hidden, fu.card AS foe_card,
+        json_extract(fr.run, '$.name') AS foe_run_name, json_extract(fr.run, '$.seed') AS foe_seed
+      FROM vod_battles b JOIN vod_lines l ON l.id = b.line_id JOIN vod_runs r ON r.id = b.run_id
+      LEFT JOIN vod_lines al ON al.id = b.against_line LEFT JOIN users fu ON fu.id = al.user_id LEFT JOIN vod_runs fr ON fr.id = al.run_id
+      WHERE r.user_id = ? ORDER BY b.id DESC LIMIT 50`).all(user.id) as Row[]).map((x) => {
+      let vs;
+      if (x.foe_id) vs = who(x.foe_id, x.foe_name, x.foe_hidden, x.foe_card, x.foe_run_name, x.foe_seed);
+      else {
+        const run = JSON.parse(x.run) as VodRun;
+        const p = cpuProfile(opponentSeed({ ...run, round: x.round }));
+        vs = { name: p.name, url: null, cpu: true, photo: p.photo, runName: p.runName };
+      }
+      return { battle: x.id, outcome: x.outcome, at: x.at, round: x.round, rules: x.rules, daily: !!x.daily, vs };
+    });
+    // Battles against your lines: the other player's outcome turned round to your line's.
+    const flip: Record<string, string> = { win: 'loss', loss: 'win', draw: 'draw' };
+    const theirs = (db.prepare(`
+      SELECT b.id, b.outcome, b.created_at AS at, l.round, l.rules, NULL AS daily, r.run,
+        r.user_id AS foe_id, u.name AS foe_name, u.hide_from_boards AS foe_hidden, u.card AS foe_card,
+        json_extract(r.run, '$.name') AS foe_run_name, json_extract(r.run, '$.seed') AS foe_seed
+      FROM vod_battles b JOIN vod_lines al ON al.id = b.against_line JOIN vod_lines l ON l.id = b.line_id
+      JOIN vod_runs r ON r.id = b.run_id JOIN users u ON u.id = r.user_id
+      WHERE al.user_id = ? AND r.user_id != ? ORDER BY b.id DESC LIMIT 50`).all(user.id, user.id) as Row[]).map((x) => ({
+      battle: x.id, outcome: flip[x.outcome] ?? x.outcome, at: x.at, round: x.round, rules: x.rules, daily: false,
+      vs: who(x.foe_id!, x.foe_name, x.foe_hidden, x.foe_card, x.foe_run_name, x.foe_seed),
+    }));
+    return c.json({ rules: VOD_RULES, mine, theirs });
   });
 
   /** One shop turn and its battle. */
