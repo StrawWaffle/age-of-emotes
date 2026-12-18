@@ -149,7 +149,8 @@ export type TourMine = {
   id: string; state: 'running' | 'done'; round: number; deadline: number | null; runId: string; run: VodRun;
   sent: boolean; out: number | null; place: number | null; last: TurnReply | null; standings: TourStanding[];
 };
-export type TourView = { now: number; lobby: { id: string | null; size: number; count: number; joined: boolean }; mine: TourMine | null };
+export type TourLobbyPlayer = { name: string; photo: string; you: boolean };
+export type TourView = { now: number; lobby: { id: string | null; size: number; count: number; joined: boolean; players: TourLobbyPlayer[] }; mine: TourMine | null };
 
 const tourView = (v: TourView): TourView => (v.mine ? { ...v, mine: { ...v.mine, run: VodRunSchema.parse(v.mine.run) } } : v);
 export const tournamentState = async () => tourView(await call<TourView>('/tournament'));

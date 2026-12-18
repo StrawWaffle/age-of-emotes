@@ -6,7 +6,7 @@ import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { VOD_RULES } from '../src/sim/vod';
 import type { Db } from './db';
-import { sharedAddresses } from './ips';
+import { sharedAddresses, sharedInTournaments } from './ips';
 import { FEW, STAGES, vodReport, winRate, type Row, type Tally } from './vod-report';
 
 const KEY_HASH = process.env.ADMIN_KEY_SHA256 || 'f349b1b0077af8fb81c138b36ef6ee0ed55d21eab762635c8c57b85b131d513a';
@@ -103,7 +103,11 @@ export function adminRoutes(db: Db) {
     const body = `<p>Accounts that signed in from the same address in the last 30 days. Only a hash of the address is kept. A shared address can also be a household, a school or a phone network.</p>
       ${rows.length ? `<table><tr><th>Address</th><th class="n">Accounts</th><th>Names</th><th>Last seen</th></tr>
       ${rows.map((r) => `<tr><td><code>${esc(r.ip_hash.slice(0, 8))}</code></td><td class="n">${r.n}</td><td>${esc(r.names)}</td><td>${day(r.last_seen)}</td></tr>`).join('')}</table>` : '<p>None.</p>'}`;
-    return c.html(page('Shared addresses', body));
+    const tours = sharedInTournaments(db);
+    const inTours = `<h2>In the same tournament</h2><p>Tournaments where two or more players were seen from one address. Nobody is turned away for it; this is to look into if it becomes a problem.</p>
+      ${tours.length ? `<table><tr><th>Tournament</th><th>Started</th><th>State</th><th>Address</th><th>Names</th></tr>
+      ${tours.map((r) => `<tr><td><code>${esc(r.id)}</code></td><td>${day(r.created_at)}</td><td>${esc(r.state)}</td><td><code>${esc(r.ip_hash.slice(0, 8))}</code></td><td>${esc(r.names)}</td></tr>`).join('')}</table>` : '<p>None.</p>'}`;
+    return c.html(page('Shared addresses', body + inTours));
   });
 
   return app;

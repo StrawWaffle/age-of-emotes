@@ -46,7 +46,7 @@ app.route('/api/vod', vodRoutes(db));
 // round whose time is up when nobody is asking.
 // Locally (dev sign-in only) AOE_TOURNAMENT_SIZE makes a smaller lobby to try it with.
 const devSize = env.DEV_LOGIN === '1' && process.env.AOE_TOURNAMENT_SIZE ? Number(process.env.AOE_TOURNAMENT_SIZE) : undefined;
-const tourney = tournaments(db, { size: devSize, addressOf: (c) => { const ip = c.req.header('cf-connecting-ip'); return ip ? ips.hash(ip) : null; } });
+const tourney = tournaments(db, { size: devSize });
 app.route('/api/vod/tournament', tourney.app);
 setInterval(() => void tourney.tick().catch((e: unknown) => console.error('tournament tick', e)), 3000).unref();
 app.route('/api/feedback', feedbackRoutes(db));

@@ -22,7 +22,8 @@ import { clearPending, currentOnlineRun, fetchReplay, dailyStatus, startDaily, s
 import { dayLabel, openBoards, serverNow, syncClock, untilNextDaily } from './boards';
 import { openCompendium } from './compendium';
 import { openCredits } from './credits';
-import { loadMyCard, openCardEditor } from './card';
+import { loadMyCard, openCardEditor, type EditorOpts } from './card';
+import { DEMO_MINE, DEMO_ROUND, DEMO_SEED, DEMO_THEIRS } from '../sim/demo';
 import { openHistory } from './history';
 import { tournamentCard } from './tournament';
 import type { TourMine } from './vod-online';
@@ -32,7 +33,7 @@ import { applyTheme, themeButton } from './theme';
 import { holdViewport } from './viewport';
 import { checkForUpdate, COMMIT, update, VERSION, watchForUpdates } from './update';
 import { openFeedback, openPatchNotes, patchNotesIfNew } from './dialogs';
-import { VOD_RULES } from '../sim/vod';
+import { cpuProfile, VOD_RULES } from '../sim/vod';
 import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
 
 startErrorReports();
@@ -61,7 +62,7 @@ let session: Session | null = null;
 
 let vod: VodScreen | null = null;
 /** The tournament card (tournament.ts), and whether its game screen is up. */
-let tour: { refresh: () => void } | null = null;
+let tour: { refresh: () => void; show: (lobby: boolean) => void; onPage: boolean } | null = null;
 let inTournament = false;
 
 function showMenu() {
@@ -70,6 +71,7 @@ function showMenu() {
   vod?.dispose();
   vod = null;
   inTournament = false;
+  $('lobby').hidden = true;
   tour?.refresh();
   audio.music('menu');
   showSavedVod();
@@ -554,21 +556,36 @@ $('patch-notes').textContent = `Patch notes (rules ${VOD_RULES})`;
 $('patch-notes').onclick = openPatchNotes;
 $('compendium').onclick = () => openCompendium();
 $('credits').onclick = () => openCredits();
-$('my-card').onclick = () => openCardEditor();
+// The card editor's test battle plays on the battle screen, then the editor opens again as it was.
+const editorOpts: EditorOpts = {
+  tryBattle: (left) => {
+    $('menu').hidden = true;
+    $('game').hidden = true;
+    const right = { ...cpuProfile(7), looks: undefined, bg: undefined };
+    vod = new VodScreen($('vod'), () => { showMenu(); openCardEditor({ ...editorOpts, keep: true }); }, {
+      replay: { rules: VOD_RULES, round: DEMO_ROUND, seed: DEMO_SEED, a: DEMO_MINE, b: DEMO_THEIRS, left, right, label: 'Test battle' },
+    });
+  },
+};
+$('my-card').onclick = () => openCardEditor(editorOpts);
 // Tournaments (tournament.ts): the menu card asks the server, and opens the game screen when one starts.
 function openTournament(mine: TourMine, now: number) {
   vod?.dispose();
   session?.stop();
   session = null;
   $('menu').hidden = true;
+  $('lobby').hidden = true;
   $('game').hidden = true;
   $('tour-banner').hidden = true;
   inTournament = true;
   vod = new VodScreen($('vod'), () => showMenu(), { tournament: { mine, now } });
 }
-tour = tournamentCard({ signedIn: () => signedIn, onMenu: () => !$('menu').hidden, playing: () => inTournament, open: openTournament });
+tour = tournamentCard({
+  signedIn: () => signedIn, onMenu: () => !$('menu').hidden || !$('lobby').hidden, playing: () => inTournament, open: openTournament,
+  page: (lobby) => { $('lobby').hidden = !lobby; $('menu').hidden = lobby; window.scrollTo(0, 0); },
+  login: () => loginUrl(),
+});
 tour.refresh();
-if (new URLSearchParams(location.search).get('tournament')) document.querySelector('.tour-card')?.scrollIntoView({ block: 'center' });
 $('history').onclick = () => openHistory((rep) => {
   $('menu').hidden = true;
   $('game').hidden = true;
@@ -620,6 +637,8 @@ void replayFromAddress(fetchReplay).then((rep) => {
 });
 // `?daily=1` opens today's daily (signed out: the offline one) once sign-in is known.
 if (params.get('daily')) void signInKnown.then(playDaily);
+// The shared link (?tournament=1) opens the lobby page once sign-in is known.
+if (params.get('tournament')) void signInKnown.then(() => tour?.show(true));
 const quick = params.get('cpu');
 if (quick === 'easy' || quick === 'normal' || quick === 'hard') {
   playCpu(quick, { auto: params.get('auto') === '1', pick: params.get('pick') === '1', skipSeconds: Math.min(3600, Number(params.get('ff')) || 0) });

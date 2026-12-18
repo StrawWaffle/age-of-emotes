@@ -8,7 +8,8 @@
 //
 // The runs, lines and battles are ordinary vod_ rows marked with the tournament, so the
 // battle history and replays work for them; they're kept out of the online pool and the
-// season board. Two accounts seen from one address can't both enter (server/ips.ts).
+// season board. Accounts entering from one address aren't turned away, only listed on the
+// admin page (server/ips.ts), to look into if it turns into a problem.
 import { randomBytes, randomInt } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { getCookie } from 'hono/cookie';
@@ -40,8 +41,6 @@ export type TournamentReply = {
 export type TournamentOpts = {
   /** Players needed to start (tests use fewer). */
   size?: number;
-  /** A keyed hash of the request's address, or null when there's none (running locally). */
-  addressOf?: (c: Context) => string | null;
   now?: () => number;
 };
 
@@ -235,7 +234,16 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
   function view(userId: string | null) {
     const t = now();
     const open = openOne();
-    const lobby = open ? { id: open.id, size: open.size, count: entries(open.id).length, joined: !!(userId && entryOf(open.id, userId)) } : { id: null, size, count: 0, joined: false };
+    const joined = !!(open && userId && entryOf(open.id, userId));
+    // Who's in is shown to the players in the lobby (hidden ones as "A player"); others see the count.
+    const players = open && joined ? (db.prepare(`
+      SELECT e.user_id, u.name, u.team, u.card, u.hide_from_boards AS hidden FROM tournament_entries e JOIN users u ON u.id = e.user_id
+      WHERE e.tournament_id = ? ORDER BY e.joined_at`).all(open.id) as { user_id: string; name: string; team: string | null; card: string | null; hidden: number }[]).map((r) => ({
+      name: r.hidden && r.user_id !== userId ? 'A player' : r.name,
+      photo: parseCard(r.card).photo ?? (r.team === 'yee' ? 'YEE' : r.team === 'pepe' ? 'PEPE' : 'Chatting'),
+      you: r.user_id === userId,
+    })) : [];
+    const lobby = open ? { id: open.id, size: open.size, count: entries(open.id).length, joined, players } : { id: null, size, count: 0, joined: false, players };
     let mine = null;
     const m = userId ? mineOf(userId) : undefined;
     // A finished tournament stays on show for an hour, for its result.
@@ -274,12 +282,6 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
       open = openOne()!;
     }
     if (!entryOf(open.id, user.id)) {
-      // One person, one place: an account seen from the same address as one already in is turned away.
-      const here = opts.addressOf?.(c) ?? null;
-      const twin = here && db.prepare(`
-        SELECT 1 FROM tournament_entries e JOIN user_ips i ON i.user_id = e.user_id
-        WHERE e.tournament_id = ? AND e.user_id != ? AND i.ip_hash = ?`).get(open.id, user.id, here);
-      if (twin) return c.json({ error: 'Someone playing from your address is already in this tournament. One place per person.' }, 409);
       db.prepare(`INSERT INTO tournament_entries (tournament_id, user_id, joined_at, seen_at) VALUES (?, ?, ?, ?)`).run(open.id, user.id, now(), now());
     }
     await tick();

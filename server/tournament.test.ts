@@ -14,14 +14,14 @@ import { vodRoutes } from './vod';
 vi.mock('./dgg-profile', async (orig) => ({ ...(await orig<typeof import('./dgg-profile')>()), cachedDggProfile: async () => null }));
 
 type View = {
-  lobby: { id: string | null; size: number; count: number; joined: boolean };
+  lobby: { id: string | null; size: number; count: number; joined: boolean; players: unknown[] };
   mine: null | { id: string; state: string; round: number; deadline: number; runId: string; run: VodRun; sent: boolean; out: number | null; place: number | null; last: TournamentReply | null; standings: { name: string; lives: number; you: boolean; place: number | null }[] };
 };
 
-function setup(address: (name: string) => string | null = () => null) {
+function setup() {
   const db = openDb(mkdtempSync(join(tmpdir(), 'aoe-tour-')));
   let clock = 1_000_000;
-  const t = tournaments(db, { size: 3, now: () => clock, addressOf: (c) => address(c.req.header('x-who') ?? '') });
+  const t = tournaments(db, { size: 3, now: () => clock });
   // Mounted as the real server does: next to the VOD routes, under their rules check.
   const app = new Hono().route('/api/vod', vodRoutes(db)).route('/api/vod/tournament', t.app);
   const as = (name: string) => {
@@ -49,7 +49,10 @@ describe('tournaments', () => {
     const { as } = setup();
     const ps = ['ann', 'bea', 'cat'].map(as);
     expect((await ps[0]!('/tournament/join', {})).body.lobby).toMatchObject({ count: 1, joined: true, size: 3 });
-    await ps[1]!('/tournament/join', {});
+    // Players in the lobby see who's in; others only the count.
+    expect((await ps[2]!('/tournament')).body.lobby).toMatchObject({ count: 1, joined: false, players: [] });
+    const two = (await ps[1]!('/tournament/join', {})).body.lobby as unknown as { players: { name: string; you: boolean }[] };
+    expect(two.players.map((x) => [x.name, x.you])).toEqual([['ann', false], ['bea', true]]);
     const started = (await ps[2]!('/tournament/join', {})).body;
     expect(started.mine).toMatchObject({ state: 'running', round: 1 });
     // Tournament runs aren't the player's online run.
@@ -123,16 +126,16 @@ describe('tournaments', () => {
     expect(met.profile.cpu).toBe(true);
   });
 
-  test('a lobby place lapses when the page stops asking, and a second account from one address is turned away', async () => {
-    const { as, at, now, db } = setup((who) => (who === 'ann' || who === 'alt' ? 'same-address' : null));
+  test('a lobby place lapses when the page stops asking; two accounts from one address both get in and are listed for the admin', async () => {
+    const { as, at, now, db } = setup();
     const ann = as('ann');
     const alt = as('alt');
     await ann('/tournament/join', {});
-    db.prepare(`INSERT INTO user_ips (user_id, ip_hash, first_seen, last_seen) VALUES ('dev:ann', 'same-address', 0, 0)`).run();
-    const refused = await alt('/tournament/join', {});
-    expect(refused.status).toBe(409);
-    expect(refused.body.error).toMatch(/address/);
+    for (const id of ['dev:ann', 'dev:alt']) db.prepare(`INSERT INTO user_ips (user_id, ip_hash, first_seen, last_seen) VALUES (?, 'same-address', 0, 0)`).run(id);
+    expect((await alt('/tournament/join', {})).status).toBe(200);
+    const { sharedInTournaments } = await import('./ips');
+    expect(sharedInTournaments(db, now()).map((r) => r.names.split(', ').sort())).toEqual([['alt', 'ann']]);
     at(now() + LOBBY_SEEN_MS + 1);
-    expect((await alt('/tournament')).body.lobby.count).toBe(0);
+    expect((await as('cat')('/tournament')).body.lobby.count).toBe(0);
   });
 });

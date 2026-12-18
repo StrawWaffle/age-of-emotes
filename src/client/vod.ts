@@ -34,7 +34,7 @@ import { openStandings, ordinal } from './tournament';
 import { dailySeed } from '../sim/daily';
 import { nameIndex, nameText, RUN_FIRST, RUN_SECOND, seedName } from '../sim/run-names';
 import { crumpleBall, DEFAULT_LOOKS, drawArena, eraserCrumbs, inkColor, koLabel, winMark } from './looks';
-import type { Looks } from '../sim/card';
+import type { Card, Looks } from '../sim/card';
 import { countOfflineBattle, loadMyCard, myCard, myProfile, openCardEditor, unlockName } from './card';
 import { offlineLink, onlineLink, type Replay } from './replay';
 import { openCompendium } from './compendium';
@@ -1417,7 +1417,7 @@ export class VodScreen {
       tipped(h('button', { type: 'button', className: 'round' }, `Round ${watching ? this.battle!.round : run.round}`), TIPS.round),
       ...(watching ? [] : [tipped(h('button', { type: 'button', className: 'help', textContent: '?' }), TIPS.help, 'How to play'),
         h('button', { type: 'button', className: 'book', textContent: 'Compendium', title: 'Every emote, item, class and duo (C)', onclick: () => openCompendium() })]),
-      ...(this.replayOf ? [h('span', { className: 'replay-tag' }, 'Replay')] : [
+      ...(this.replayOf ? [h('span', { className: 'replay-tag' }, this.replayOf.label ?? 'Replay')] : [
         stat('lives', 'Lives', `${shown.lives}`, `${shown.lives} of ${VOD_LIVES} lives left`, TIPS.lives),
         this.tour ? stat('wins', 'Wins', `${shown.wins}`, `${shown.wins} wins`, 'Battles won in this tournament.')
           : stat('wins', 'Wins', `${shown.wins}/${VOD_WINS}`, `${shown.wins} of ${VOD_WINS} wins`, TIPS.wins)]),
@@ -1688,7 +1688,7 @@ export class VodScreen {
       onclick: () => openFeedback({ screen: 'vod', round: b.round, online: !!this.online }) });
     const replay = h('button', { type: 'button', className: 'big', textContent: 'Replay', onclick: () => this.replay() });
     if (this.replayOf) {
-      bar.replaceChildren(this.logEl, replay, h('button', { type: 'button', className: 'big primary end', textContent: 'Play Age of Emotes', onclick: () => this.onExit() }));
+      bar.replaceChildren(this.logEl, replay, h('button', { type: 'button', className: 'big primary end', textContent: this.replayOf?.label === 'Test battle' ? 'Back to your card' : 'Play Age of Emotes', onclick: () => this.onExit() }));
       return;
     }
     const share = b.share ? [h('button', { type: 'button', className: 'big share', textContent: 'Share', title: 'Copy a link to watch this battle', onclick: () => void this.shareBattle() })] : [];
@@ -3176,7 +3176,8 @@ function openSound() {
   paperDialog('Sound', soundPanel).classList.add('sound-dialog');
 }
 
-function deskToys() {
+/** The die (or your earned toy) and the pen on the shop page; the card editor shows them too. */
+export function deskToys(pick: Card['toy'] = myCard().toy) {
   // Pips on a 3x3 grid, drawn in an SVG so they sit exactly where a die has them.
   const PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
   const SVG = 'http://www.w3.org/2000/svg';
@@ -3218,7 +3219,6 @@ function deskToys() {
     die.addEventListener('animationend', () => { rolling = false; }, { once: true });
   });
   // The die is the toy everyone starts with; the others are earned (your card's Desk toy).
-  const pick = myCard().toy;
   const toy = pick === 'die' ? die : otherToy(pick);
   const pen = h('button', { type: 'button', className: 'toy toy-pen', tabIndex: -1 });
   pen.innerHTML = `<svg viewBox="0 0 120 24" width="120" height="24" aria-hidden="true">

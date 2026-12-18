@@ -93,12 +93,12 @@
           </div>
           <div class="go-card tour-card" aria-labelledby="tour-h">
             <h2 id="tour-h">Tournament</h2>
-            <p class="muted">12 players at once, no schedule: it starts when the lobby is full. Each round the shop has a clock, everyone left meets someone else left, and a loss costs a life. Last one standing wins, and the top three get card pieces you can't get anywhere else.</p>
-            <p id="tour-status" class="small muted" aria-live="polite">Sign in with destiny.gg to join. It starts when 12 have signed up.</p>
+            <p class="muted">12 players at once, no schedule: it starts when the lobby is full. A shop clock each round, everyone left meets someone else left, last one standing wins.</p>
+            <p id="tour-status" class="small muted" aria-live="polite">It starts when 12 have signed up.</p>
             <div class="row">
-              <button id="tour-join" type="button" hidden>Join</button>
-              <button id="tour-share" type="button">Copy link</button>
+              <button id="tour-open" type="button">Open the lobby</button>
             </div>
+          </div>
           </div>
         </div>
       </section>
@@ -138,6 +138,8 @@
       </section>
       <p class="menu-foot"><button id="feedback" type="button" class="link">Feedback</button> · <button id="patch-notes" type="button" class="link">Patch notes</button> · <button id="credits" type="button" class="link">Credits</button> · <a href="https://strawwaffle.dev/privacy/#age-of-emotes">Privacy</a> · <a href="https://github.com/StrawWaffle/age-of-emotes">Source</a> · <span id="version"></span></p>
     </main>
+
+    <main id="lobby" class="menu lobby" aria-label="Tournament lobby" hidden></main>
 
     <div id="game" class="game" hidden>
       <div class="topbar">

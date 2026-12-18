@@ -267,9 +267,18 @@ same battle mirrored). A loss costs a life; out of lives is out, placed by wins;
 one left wins, or after round 30 the most lives. First place earns the Trophy win mark and
 the top three the Podium ribbon card background (`user_unlocks`, reason `tournament`). The
 runs, lines and battles are ordinary `vod_` rows marked with the tournament, so history and
-replays work, and they stay out of the online pool and the season board. A second account
-seen from the same address as one already in the lobby can't join (`server/ips.ts`).
+replays work, and they stay out of the online pool and the season board. Accounts from
+one address aren't turned away; the admin page's Shared addresses lists tournaments where
+two entrants were seen from one address, to act on (ban or suspend) only if it becomes a problem.
 Locally, `AOE_TOURNAMENT_SIZE=2` with `DEV_LOGIN=1` makes a lobby of two to try it.
+The lobby has its own page (`?tournament=1`, the link players share): seats for the
+players, names and pictures shown only to players in the lobby, Join or Leave, the rules.
+
+**Trying pieces on.** The card editor puts any piece on the preview when picked, earned or
+not; only earned ones are saved ("Put back what you have" undoes the rest). The Desk tab
+shows the toy and tape, and **Watch a test battle** (from the menu) plays a fixed short
+battle (`src/sim/demo.ts`) with the tried-on picks on your side: entrance, a knockout and
+the win mark all show.
 
 Fullscreen on a phone, Android shows its bars for a few seconds on an edge swipe and
 Chrome shrinks the page meanwhile; `src/client/viewport.ts` keeps the game at full size

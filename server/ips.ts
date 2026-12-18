@@ -41,6 +41,18 @@ export function ipLog(db: Db, dataDir: string) {
   };
 }
 
+/**
+ * Tournaments (last 30 days) where two or more entrants have been seen from one address:
+ * maybe one person with two seats, maybe a household. For the admin page; nobody is turned away.
+ */
+export function sharedInTournaments(db: Db, now = Date.now()) {
+  return db.prepare(`
+    SELECT t.id, t.created_at, t.state, i.ip_hash, GROUP_CONCAT(u.name, ', ') AS names, COUNT(*) AS n
+    FROM tournaments t JOIN tournament_entries e ON e.tournament_id = t.id JOIN user_ips i ON i.user_id = e.user_id JOIN users u ON u.id = e.user_id
+    WHERE t.created_at > ? GROUP BY t.id, i.ip_hash HAVING COUNT(*) > 1
+    ORDER BY t.created_at DESC LIMIT 100`).all(now - KEEP_MS) as { id: string; created_at: number; state: string; ip_hash: string; names: string; n: number }[];
+}
+
 /** Addresses shared by more than one account, most accounts first, for the admin page. */
 export function sharedAddresses(db: Db) {
   return db.prepare(`

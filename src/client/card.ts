@@ -10,7 +10,7 @@ import { ITEM_IDS, VOD_ROSTER } from '../sim/vod-roster';
 import type { VodProfile } from '../sim/vod';
 import { paperDialog } from './dialogs';
 import { fetchCard, saveCard } from './vod-online';
-import { fillCard, fitIcon } from './vod';
+import { deskToys, fillCard, fitIcon } from './vod';
 
 // v2 since picks became earned (18 Dec): cards from before then start over.
 const KEY = 'aoe.card.v2';
@@ -123,26 +123,59 @@ export const myCard = (): Card => card;
 
 /** Your card as the battle shows it, named for the run's team. */
 export function myProfile(runName?: string): VodProfile {
+  return profileWith(card, runName);
+}
+
+/** Your profile with these picks (the card editor tries pieces on with it). */
+export function profileWith(c: Card, runName?: string): VodProfile {
   const base: VodProfile = server ?? {
     name: 'You', url: null, photo: 'Chatting', tier: null, since: null, bio: null, team: null, signature: null, cpu: false,
   };
-  return { ...base, photo: card.photo ?? base.photo, bg: card.bg, looks: looksOf(card), runName };
+  return { ...base, photo: c.photo ?? base.photo, bg: c.bg, looks: looksOf(c), runName };
 }
 
+/**
+ * What's being tried on in the editor: any piece, earned or not, shows on the preview and
+ * in a test battle; only earned ones are saved. Kept while a test battle plays, so the
+ * editor opens again as it was.
+ */
+let trial: Card | null = null;
+
+export type EditorOpts = {
+  /** Plays a short battle with these picks on your side (only offered from the menu). */
+  tryBattle?: (p: VodProfile) => void;
+  /** Opening again after a test battle: keep what was being tried on. */
+  keep?: boolean;
+};
+
 /** The card editor, from the menu: pick a picture emote and a background, saved as you go. */
-export function openCardEditor() {
+export function openCardEditor(opts: EditorOpts = {}) {
+  if (!opts.keep || !trial) trial = { ...card };
   const preview = h('aside', { className: 'vod-foe vod-me' });
   const status = h('p', { className: 'status small' });
   status.setAttribute('role', 'status');
-  const draw = () => fillCard(preview, myProfile());
+  const putBack = h('button', { type: 'button', className: 'link', textContent: 'Put back what you have' });
+  putBack.onclick = () => { trial = { ...card }; status.textContent = ''; draw(); mark(); };
+  const desk = h('div', { className: 'desk-preview' });
+  const draw = () => {
+    fillCard(preview, profileWith(trial!));
+    putBack.hidden = JSON.stringify(trial) === JSON.stringify(card);
+    const tape = trial!.tape;
+    const sample = h('div', { className: 'fig tape-sample' }, h('span', { className: 'pic' }, fitIcon(trial!.photo ?? 'YEE', null, 34, 44)),
+      ...(tape !== 'none' ? [h('span', { className: `tape own-${tape}` })] : []));
+    desk.replaceChildren(deskToys(trial!.toy), sample);
+  };
   let saving = 0;
   const have = owned(progress);
   const cosmetic = (id: string) => COSMETIC_BY_ID.get(id)!;
-  /** A locked piece says how to get it instead of being picked. */
-  const locked = (id: string) => {
+  /** A locked piece is tried on and says how to get it; it isn't saved. */
+  const locked = (id: string, next: Partial<Card>) => {
     if (have.has(id)) return false;
     const c = cosmetic(id);
-    status.textContent = `${unlockName(id)}: ${c.how}${c.exclusive ? ' Only for that.' : ''}`;
+    trial = { ...trial!, ...next };
+    status.textContent = `Trying on ${unlockName(id)}, not yours yet: ${c.how}${c.exclusive ? ' Only for that.' : ''}`;
+    draw();
+    mark();
     return true;
   };
   const tag = (b: HTMLElement, id: string) => {
@@ -153,6 +186,7 @@ export function openCardEditor() {
   };
   const pick = (next: Partial<Card>) => {
     card = { ...card, ...next };
+    trial = { ...trial!, ...next };
     localStorage.setItem(KEY, JSON.stringify(card));
     draw();
     mark();
@@ -171,7 +205,7 @@ export function openCardEditor() {
     b.setAttribute('aria-label', CARD_BG_NAMES[bg]);
     b.dataset.bg = bg;
     tag(b, `bg:${bg}`);
-    b.onclick = () => { if (!locked(`bg:${bg}`)) pick({ bg }); };
+    b.onclick = () => { if (!locked(`bg:${bg}`, { bg })) pick({ bg }); };
     bgs.append(b);
   }
 
@@ -189,7 +223,7 @@ export function openCardEditor() {
     b.setAttribute('aria-label', id);
     b.dataset.id = id;
     tag(b, `photo:${id}`);
-    b.onclick = () => { if (!locked(`photo:${id}`)) pick({ photo: id }); };
+    b.onclick = () => { if (!locked(`photo:${id}`, { photo: id })) pick({ photo: id }); };
     grid.append(b);
   }
   find.oninput = () => {
@@ -206,7 +240,7 @@ export function openCardEditor() {
       const b = h('button', { type: 'button', className: 'look-pick', title: name }, h('i', { className: `chip ${kind}-${v}` }), name);
       b.dataset.v = v;
       tag(b, `${kind}:${v}`);
-      b.onclick = () => { if (!locked(`${kind}:${v}`)) pick({ [kind]: v } as Partial<Card>); };
+      b.onclick = () => { if (!locked(`${kind}:${v}`, { [kind]: v } as Partial<Card>)) pick({ [kind]: v } as Partial<Card>); };
       el.append(b);
     }
     rows.push({ kind, el });
@@ -223,14 +257,15 @@ export function openCardEditor() {
     b.setAttribute('aria-label', e);
     b.dataset.id = e;
     tag(b, `taunt:${e}`);
-    b.onclick = () => { if (!locked(`taunt:${e}`)) pick({ taunt: e }); };
+    b.onclick = () => { if (!locked(`taunt:${e}`, { taunt: e })) pick({ taunt: e }); };
     taunts.append(b);
   }
   const mark = () => {
-    bgs.querySelectorAll<HTMLElement>('.swatch').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bg === card.bg)));
-    grid.querySelectorAll<HTMLElement>('.photo-pick').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.id || null) === card.photo)));
-    taunts.querySelectorAll<HTMLElement>('.photo-pick').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.id || null) === card.taunt)));
-    for (const r of rows) r.el.querySelectorAll<HTMLElement>('.look-pick').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === card[r.kind])));
+    const t = trial!;
+    bgs.querySelectorAll<HTMLElement>('.swatch').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bg === t.bg)));
+    grid.querySelectorAll<HTMLElement>('.photo-pick').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.id || null) === t.photo)));
+    taunts.querySelectorAll<HTMLElement>('.photo-pick').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.id || null) === t.taunt)));
+    for (const r of rows) r.el.querySelectorAll<HTMLElement>('.look-pick').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === t[r.kind])));
   };
   // Three tabs: the card itself, your side of the battle, your desk in the shop.
   const pages = {
@@ -243,7 +278,8 @@ export function openCardEditor() {
       h('h3', {}, 'Your win mark'), choices('win', WINS),
       h('h3', {}, 'Lineup taunt'), taunts),
     desk: h('div', { className: 'picks-page' },
-      h('h3', {}, 'Desk toy'), choices('toy', TOYS), h('p', { className: 'small' }, 'On the shop page, next to the pen.'),
+      desk,
+      h('h3', {}, 'Desk toy'), choices('toy', TOYS), h('p', { className: 'small' }, 'On the shop page, next to the pen. Try it.'),
       h('h3', {}, 'Tape on your line'), choices('tape', TAPES)),
   };
   const tabs = h('div', { className: 'card-tabs' });
@@ -264,9 +300,13 @@ export function openCardEditor() {
   const note = server
     ? 'Your destiny.gg profile, with the picture and background you pick. Players who meet your line see it, and your side of the battle.'
     : 'Signed out, the card stays in this browser and only you see it. Sign in to put your destiny.gg profile on it and show it to the players you meet.';
+  // A short battle with what's being tried on, to see the battle pieces move.
+  const tryBtn = h('button', { type: 'button', textContent: 'Watch a test battle' });
+  tryBtn.title = 'A short battle with these picks on your side, earned or not';
+  tryBtn.onclick = () => { d.close(); opts.tryBattle?.(profileWith(trial!)); };
   const d = paperDialog('Your card',
     h('div', { className: 'card-editor' },
-      h('div', { className: 'preview' }, preview, h('p', { className: 'small' }, note), count, status),
+      h('div', { className: 'preview' }, preview, ...(opts.tryBattle ? [tryBtn] : []), putBack, h('p', { className: 'small' }, note), count, status),
       h('div', { className: 'picks' }, tabs, pages.card, pages.battle, pages.desk)));
   d.classList.add('card-dialog');
   show('card');
