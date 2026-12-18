@@ -92,7 +92,9 @@ everyone else, and they still see their own place. Readable signed out.
 **A balance patch**: bump `VOD_RULES` in `src/sim/vod.ts` and add its notes at the top of
 `src/client/patch-notes.ts`. Players see the new notes once on the menu (`aoe.patch-seen`;
 the footer's Patch notes shows them any time); an online run on older rules ends, and
-the menu says how far it got.
+the menu says how far it got. `src/sim/vod-golden.test.ts` pins a hash of 40 CPU-played
+runs to the rules number, so a change that alters battles fails the tests until `VOD_RULES`
+and the pinned hash go up together.
 
 **Duos** (`DUOS` in `src/sim/vod.ts`): emotes that combine on destiny.gg (a
 `.emote.A + .emote.B` rule in its CSS) get a bonus standing side by side, in either order:
@@ -139,7 +141,7 @@ battle length and draws, seat bias and dead shops. About 4 minutes with defaults
 old.json new.json` lists what moved between two reports (compare reports made with the
 same seed and options; the ± covers run and battle sampling, not how evolution went).
 
-**First-run tips** (`COACH` in `src/client/vod.ts`, `aoe.coach`): five notes, each next
+**First-run tips** (`COACH` in `src/client/vod-coach.ts`, `aoe.coach`): five notes, each next
 to what it's about (buy, the front, roll/freeze/sell, End turn, then merging in round 2).
 A tip moves on when you do the thing or press Got it; Skip tips ends them.
 
@@ -157,7 +159,8 @@ both (`server/vod-report.ts`; `npx tsx scripts/vod-report.ts <data dir>` prints 
 from a copy of the database). They ask for a key; only its SHA-256 is in the code
 (`ADMIN_KEY_SHA256` in the environment overrides it), the key itself is kept outside the repo.
 
-The screen (`src/client/vod.ts`) is one board after Super Auto Pets and Hearthstone:
+The screen (`src/client/vod.ts`; the battle canvas in `vod-battle.ts`, its drawing helpers and
+shared battle state in `vod-draw.ts`, browser saves in `vod-store.ts`) is one board after Super Auto Pets and Hearthstone:
 your line on top with the front on the right, the shop under it, Roll / Sell or Freeze /
 End turn along the bottom, and the battle plays in the same box. Drag a shop emote onto
 the line to buy it (onto the same emote to merge), drag the line to reorder, drag onto
