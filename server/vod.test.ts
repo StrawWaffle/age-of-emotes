@@ -192,4 +192,22 @@ describe('VOD online', () => {
     const n = db.prepare('SELECT COUNT(*) AS n FROM vod_battles WHERE run_id = ?').get(start.id) as { n: number };
     expect(n.n).toBe(1);
   });
+  test('one player with many lines in a round counts once, so others still get met', async () => {
+    const { db, as } = setup();
+    const play = async (who: ReturnType<typeof as>) => {
+      const start = (await (await who('/runs', {})).json()) as { id: string; run: VodRun };
+      return (await (await who(`/runs/${start.id}/turn`, { round: 1, actions: shopActions(start.run) })).json()) as { profile: { name: string } };
+    };
+    const flood = as('dev:flood', 'flood');
+    await play(flood);
+    await play(as('dev:bob', 'bob'));
+    // flood's line 50 more times, all newer than bob's.
+    const l = db.prepare(`SELECT * FROM vod_lines WHERE user_id = 'dev:flood'`).get() as Record<string, unknown>;
+    for (let k = 1; k <= 50; k++) db.prepare(`INSERT INTO vod_lines (run_id, user_id, rules, round, wins, lives, team, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(l.run_id as string, 'dev:flood', l.rules as number, 1, l.wins as number, l.lives as number, l.team as string, Date.now() + k);
+    const carl = as('dev:carl', 'carl');
+    const met = new Set<string>();
+    for (let k = 0; k < 12; k++) met.add((await play(carl)).profile.name);
+    expect(met).toEqual(new Set(['flood', 'bob']));
+  });
 });

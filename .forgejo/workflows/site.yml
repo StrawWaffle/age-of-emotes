@@ -1,6 +1,8 @@
-# Builds the page and uploads it to the static host behind strawwaffle.dev,
-# like the other StrawWaffle sites. The game server deploys separately: Komodo
-# polls Forgejo and rebuilds the stack.
+# Tests, then builds the page and uploads it to the static host behind strawwaffle.dev,
+# like the other StrawWaffle sites. The game server deploys separately: Komodo polls
+# Forgejo and rebuilds the stack. Once everything here has passed, the commit is also
+# put on the `deploy` branch, so Komodo can follow that instead of main and never
+# build a server whose tests failed.
 name: Site
 on:
   push:
@@ -18,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: npm ci
       - run: npm test
+      # The server bundle the Docker image builds (Dockerfile), so a broken one fails here first.
+      - run: npm run build:server
       # PostHog (errors only, src/client/errors.ts): the browser's key and host, and the
       # project and personal key that upload source maps. Repo variables and a secret.
       - run: npm run build
@@ -39,3 +43,5 @@ jobs:
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           tar -czf - -C dist . | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes ubuntu@10.99.99.1 deploy age-of-emotes
+      - name: Mark the commit as passed (deploy branch)
+        run: git push --force origin HEAD:refs/heads/deploy

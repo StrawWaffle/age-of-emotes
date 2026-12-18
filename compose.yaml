@@ -4,6 +4,9 @@
 services:
   api:
     build: .
+    # An init process passes Docker's stop signal on to Node, so a redeploy stops it at once
+    # instead of waiting 10 s to kill it.
+    init: true
     env_file: .env
     volumes:
       # SQLite: sessions, results, teams. The image runs as node (uid 1000).

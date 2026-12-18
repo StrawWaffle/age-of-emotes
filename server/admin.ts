@@ -7,6 +7,7 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { VOD_RULES } from '../src/sim/vod';
+import { boardsChanged } from './boards';
 import type { Db } from './db';
 import { sharedAddresses, sharedInTournaments } from './ips';
 import { FOREVER, suspensionOf } from './suspend';
@@ -236,6 +237,7 @@ export function adminRoutes(db: Db) {
     const now = Date.now();
     const until = f.data.days === 0 ? FOREVER : now + f.data.days * 86_400_000;
     db.prepare(`UPDATE users SET suspended_until = ?, suspended_reason = ? WHERE id = ?`).run(until, f.data.reason.trim() || null, id);
+    boardsChanged(db);
     // Out of any lobby or tournament they're in.
     const ins = db.prepare(`SELECT e.tournament_id FROM tournament_entries e JOIN tournaments t ON t.id = e.tournament_id WHERE e.user_id = ? AND t.state != 'done'`).all(id) as { tournament_id: string }[];
     const did = ins.map((e) => removeEntry(db, e.tournament_id, id, now));
@@ -245,6 +247,7 @@ export function adminRoutes(db: Db) {
   app.post('/players/:id/lift', (c) => {
     const id = c.req.param('id');
     db.prepare(`UPDATE users SET suspended_until = NULL, suspended_reason = NULL WHERE id = ?`).run(id);
+    boardsChanged(db);
     return c.redirect(`/api/admin/players/${encodeURIComponent(id)}?done=Lifted.`);
   });
 

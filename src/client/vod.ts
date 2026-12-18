@@ -28,7 +28,7 @@ import { CSS_IDLE, WALK_FRAMES } from './visuals';
 import { audio, audioControls, ERA_TRACKS } from './audio';
 import { reportError } from './errors';
 import { openFeedback, paperDialog } from './dialogs';
-import { update } from './update';
+import { updateForServer } from './update';
 import { pendingFor, playTurn, savePending, sendTournamentTurn, shareBattle, startOnlineRun, tournamentState, VodApiError, type DailyPlace, type OnlineRun, type TourMine, type TourStanding, type TourView, type TurnReply } from './vod-online';
 import { openStandings, ordinal } from './tournament';
 import { dailySeed } from '../sim/daily';
@@ -728,7 +728,7 @@ export class VodScreen {
       this.onTour(v);
     } catch (e) {
       this.busy = false;
-      if (e instanceof VodApiError && e.update) { this.toast('The game has been updated. Reloading\u2026', 4000); window.setTimeout(update, 1500); return; }
+      if (e instanceof VodApiError && e.update) { void updateForServer((m) => { this.toast(m, 4000); this.draw(); }); return; }
       if (e instanceof VodApiError && e.stale) { this.run = this.adopt(o.id, e.stale, []); this.persist(); }
       this.toast(e instanceof Error ? e.message : 'Something went wrong. Try again.', 4000);
       this.draw();
@@ -809,8 +809,7 @@ export class VodScreen {
       this.busy = false;
       if (e instanceof VodApiError && e.update) {
         // This turn's moves are saved; they come back after the reload.
-        this.toast('The game has been updated. Reloading\u2026', 4000);
-        window.setTimeout(update, 1500);
+        void updateForServer((m) => { this.toast(m, 4000); this.draw(); });
         return;
       }
       if (e instanceof VodApiError && e.stale) {
@@ -1308,7 +1307,7 @@ export class VodScreen {
         const o = await startOnlineRun();
         this.run = this.adopt(o.id, o.run, []);
       } catch (e) {
-        if (e instanceof VodApiError && e.update) { update(); return; }
+        if (e instanceof VodApiError && e.update) { void updateForServer((m) => this.toast(m, 4000)); return; }
         this.toast(e instanceof Error ? e.message : 'Could not start a run.', 4000);
         return;
       } finally {

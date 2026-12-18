@@ -21,7 +21,7 @@ import { dailySeed, dayBefore, dailyDay, nextDailyAt } from '../src/sim/daily';
 import { CardSchema, DEFAULT_CARD, looksOf, type Card } from '../src/sim/card';
 import { nameText, seedName } from '../src/sim/run-names';
 import { SESSION_COOKIE, userForSession } from './auth';
-import { boardRoutes, dailyPlace } from './boards';
+import { boardRoutes, boardsChanged, dailyPlace } from './boards';
 import { NOT_SUSPENDED, suspendedText, suspensionOf } from './suspend';
 import type { Db } from './db';
 import { dropFor, progressFor } from './unlocks';
@@ -348,7 +348,8 @@ export function vodRoutes(db: Db) {
       db.exec('ROLLBACK');
       throw e;
     }
-    // A finished daily says where it placed on the day's board.
+    // A finished daily says where it placed on the day's board (shown there at once).
+    if (row.daily && run.over) boardsChanged(db);
     const daily = row.daily && run.over ? dailyPlace(db, row.daily, user.id) : null;
     // A finished run of 3+ wins may drop a piece for the card; then whatever this battle earned.
     if (run.over) dropFor(db, user.id, progressFor(db, user.id), run.wins);
@@ -395,21 +396,25 @@ function withCard(p: VodProfile, card: Card): VodProfile {
 }
 
 /**
- * Someone else's line from the same round and rules, closest in record (wins count
- * double), newest first among equals, never a player already met this run. One of the
- * ten closest at random, so the same few lines don't meet everyone.
+ * Someone else's line from the same round and rules: each player's closest line in record
+ * (wins count double) among the newest 500, so one player with many runs counts once. Then the
+ * ten closest players, newest first among equals, never one already met this run, one at random,
+ * so the same few lines don't meet everyone.
  */
 function pickLine(db: Db, userId: string, rec: { wins: number; lives: number; round: number }, faced: string[]): LineRow | null {
   const rows = db.prepare(`
+    WITH recent AS (
+      SELECT id, user_id, team, run_id, created_at, ABS(wins - ?) * 2 + ABS(lives - ?) AS dist FROM vod_lines
+      WHERE rules = ? AND round = ? AND user_id != ? AND daily IS NULL AND tournament IS NULL
+      ORDER BY created_at DESC LIMIT 500),
+    best AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY dist, created_at DESC) AS k FROM recent)
     SELECT l.id, l.user_id, l.team, u.name, u.team AS team_name, u.card, u.hide_from_boards AS hidden,
       json_extract(r.run, '$.name') AS run_name, json_extract(r.run, '$.seed') AS run_seed
-    FROM vod_lines l JOIN users u ON u.id = l.user_id LEFT JOIN vod_runs r ON r.id = l.run_id
-    WHERE l.rules = ? AND l.round = ? AND l.user_id != ? AND l.daily IS NULL AND l.tournament IS NULL AND ${NOT_SUSPENDED}
-    ORDER BY ABS(l.wins - ?) * 2 + ABS(l.lives - ?), l.created_at DESC
-    LIMIT 40`).all(VOD_RULES, rec.round, userId, Date.now(), rec.wins, rec.lives) as LineRow[];
-  const seen = new Set<string>();
-  const fresh = rows.filter((r) => !faced.includes(r.user_id) && !seen.has(r.user_id) && seen.add(r.user_id));
-  const pool = fresh.slice(0, 10);
+    FROM best l JOIN users u ON u.id = l.user_id LEFT JOIN vod_runs r ON r.id = l.run_id
+    WHERE l.k = 1 AND ${NOT_SUSPENDED}
+    ORDER BY l.dist, l.created_at DESC
+    LIMIT 40`).all(rec.wins, rec.lives, VOD_RULES, rec.round, userId, Date.now()) as LineRow[];
+  const pool = rows.filter((r) => !faced.includes(r.user_id)).slice(0, 10);
   return pool.length ? pool[randomInt(0, pool.length)]! : null;
 }
 

@@ -7,7 +7,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { dailySeed, dailyDay } from '../src/sim/daily';
 import { newRun, VOD_RULES, type VodAction, type VodRun } from '../src/sim/vod';
 import { createSession, SESSION_COOKIE } from './auth';
-import { dailyBoard, seasonBoard } from './boards';
+import { boardsChanged, dailyBoard, seasonBoard } from './boards';
 import { openDb, type Db } from './db';
 import { vodRoutes } from './vod';
 
@@ -176,6 +176,7 @@ describe('season board', () => {
     await playOut(a, id, run);
     const wins = (db.prepare(`SELECT COUNT(*) AS n FROM vod_battles WHERE run_id = ? AND outcome = 'win'`).get(id) as { n: number }).n;
     db.prepare(`UPDATE users SET team = 'yee' WHERE id = 'dev:ann'`).run();
+    boardsChanged(db);
     expect(((await (await anon('/boards/season')).json()) as { war: { yee: number; pepe: number } }).war).toEqual({ yee: wins, pepe: 0 });
   });
 

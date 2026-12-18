@@ -31,7 +31,7 @@ import { dailyDay } from '../sim/daily';
 import { startErrorReports } from './errors';
 import { applyTheme, themeButton } from './theme';
 import { holdViewport } from './viewport';
-import { checkForUpdate, COMMIT, update, VERSION, watchForUpdates } from './update';
+import { checkForUpdate, COMMIT, update, updateForServer, VERSION, watchForUpdates } from './update';
 import { el, openFeedback, openPatchNotes, paperDialog, patchNotesIfNew } from './dialogs';
 import { cpuProfile, VOD_RULES } from '../sim/vod';
 import { EXTRA_EMOTES, TAUNTS, type Team } from './visuals';
@@ -458,7 +458,7 @@ async function playOnlineVod(fresh: boolean) {
     $('game').hidden = true;
     vod = new VodScreen($('vod'), () => { showMenu(); void refreshOnlineRun(); }, { online: run });
   } catch (e) {
-    if (e instanceof VodApiError && e.update) { update(); return; }
+    if (e instanceof VodApiError && e.update) { void updateForServer(toast); return; }
     toast(e instanceof Error ? e.message : 'Could not start a run.');
   } finally {
     starting = false;
@@ -547,7 +547,7 @@ async function playDaily() {
     $('game').hidden = true;
     vod = new VodScreen($('vod'), exit, { online: { id: d.id, run: d.run }, daily: { day: d.day, onBoards: () => openBoards({ tab: 'daily', signedIn, day: d.day }) } });
   } catch (e) {
-    if (e instanceof VodApiError && e.update) { update(); return; }
+    if (e instanceof VodApiError && e.update) { void updateForServer(toast); return; }
     toast(e instanceof Error ? e.message : "Could not start the daily.");
     void refreshDaily();
   } finally {
@@ -654,7 +654,7 @@ void replayFromAddress(fetchReplay).then((rep) => {
   vod = new VodScreen($('vod'), () => { clearReplayAddress(); showMenu(); }, { replay: rep });
 }, (e: unknown) => {
   clearReplayAddress();
-  if (e instanceof VodApiError && e.update) { update(); return; }
+  if (e instanceof VodApiError && e.update) { void updateForServer(toast); return; }
   toast(e instanceof Error ? e.message : 'Could not open that battle.');
 });
 // `?daily=1` opens today's daily (signed out: the offline one) once sign-in is known.

@@ -21,6 +21,27 @@ export type BoardRow = {
 };
 export type Board = { total: number; top: BoardRow[]; mine: BoardRow | null };
 
+/**
+ * The boards' entries, kept for a short while: every board view (signed out too) would
+ * otherwise rank all of a season's runs again. Dropped when a daily finishes or someone
+ * hides, so those show at once; the season board's runs in progress may lag by CACHE_MS.
+ */
+const CACHE_MS = 20_000;
+const caches = new WeakMap<Db, Map<string, { at: number; value: unknown }>>();
+function cached<T>(db: Db, key: string, make: () => T): T {
+  let cache = caches.get(db);
+  if (!cache) caches.set(db, (cache = new Map()));
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value as T;
+  const value = make();
+  cache.set(key, { at: Date.now(), value });
+  return value;
+}
+/** Something the boards show changed now (a daily finished, someone hid). */
+export function boardsChanged(db: Db) {
+  caches.get(db)?.clear();
+}
+
 /** Entries in board order -> the places the viewer sees. */
 function place(entries: Entry[], viewer: string | null): Board {
   const shown = entries.filter((e) => !e.hidden || e.user_id === viewer);
@@ -37,11 +58,11 @@ function place(entries: Entry[], viewer: string | null): Board {
  * played, then who finished first.
  */
 export function dailyBoard(db: Db, day: string, viewer: string | null): Board & { day: string } {
-  const entries = db.prepare(`
+  const entries = cached(db, `daily:${day}`, () => db.prepare(`
     SELECT r.user_id, u.name, u.team, u.hide_from_boards AS hidden, r.wins, r.lives, r.rounds, r.finished_at AS t
     FROM vod_runs r JOIN users u ON u.id = r.user_id
     WHERE r.daily = ? AND r.finished_at IS NOT NULL AND ${NOT_SUSPENDED}
-    ORDER BY r.wins DESC, r.lives DESC, r.rounds ASC, r.finished_at ASC`).all(day, Date.now()) as Entry[];
+    ORDER BY r.wins DESC, r.lives DESC, r.rounds ASC, r.finished_at ASC`).all(day, Date.now()) as Entry[]);
   return { day, ...place(entries, viewer) };
 }
 
@@ -52,15 +73,15 @@ export function dailyBoard(db: Db, day: string, viewer: string | null): Board & 
  * record so far.
  */
 export function seasonBoard(db: Db, rules: number, viewer: string | null): Board & { rules: number; war: { yee: number; pepe: number } } {
-  const entries = db.prepare(`
+  const entries = cached(db, `season:${rules}`, () => db.prepare(`
     SELECT b.user_id, u.name, u.team, u.hide_from_boards AS hidden, b.wins, b.lives, b.rounds, b.t FROM (
       SELECT user_id, wins, lives, rounds, updated_at AS t,
         ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY wins DESC, lives DESC, updated_at ASC) AS k
       FROM vod_runs WHERE rules = ? AND daily IS NULL AND tournament IS NULL AND rounds > 0
     ) b JOIN users u ON u.id = b.user_id
     WHERE b.k = 1 AND ${NOT_SUSPENDED}
-    ORDER BY b.wins DESC, b.lives DESC, b.t ASC`).all(rules, Date.now()) as Entry[];
-  return { rules, ...place(entries, viewer), war: seasonWar(db, rules) };
+    ORDER BY b.wins DESC, b.lives DESC, b.t ASC`).all(rules, Date.now()) as Entry[]);
+  return { rules, ...place(entries, viewer), war: cached(db, `war:${rules}`, () => seasonWar(db, rules)) };
 }
 
 /** Rounds won this season by each team's players, online and daily runs (no names: hidden players count too). */
@@ -108,6 +129,7 @@ export function boardRoutes(db: Db) {
     const body = HideSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'Say hide: true or false.' }, 400);
     db.prepare('UPDATE users SET hide_from_boards = ? WHERE id = ?').run(body.data.hide ? 1 : 0, user.id);
+    boardsChanged(db);
     return c.json({ hidden: body.data.hide });
   });
 

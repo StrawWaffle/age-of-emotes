@@ -34,6 +34,26 @@ export function update() {
   location.reload();
 }
 
+/**
+ * The game server turned a request away for being on other rules. If a newer page is out,
+ * that's it: reload. If not, the server was updated first and the page is a few minutes
+ * behind (the two deploy separately): reloading would only get the same page, so say so.
+ */
+export async function updateForServer(say: (text: string) => void) {
+  if (VERSION !== 'dev') {
+    try {
+      const r = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: 'no-store' });
+      const v = r.ok ? ((await r.json()) as { version?: string }) : null;
+      if (!v?.version || v.version === VERSION) { say('The game is being updated. Try again in a minute.'); return; }
+    } catch {
+      say('The game is being updated. Try again in a minute.');
+      return;
+    }
+  }
+  say('The game has been updated. Reloading\u2026');
+  window.setTimeout(update, 1500);
+}
+
 /** Starts checking. `menu` says whether the menu is what's on screen (a safe moment to reload). */
 export function watchForUpdates(opts: { inMenu: () => boolean; onNewer: (version: string) => void }) {
   inMenu = opts.inMenu;
