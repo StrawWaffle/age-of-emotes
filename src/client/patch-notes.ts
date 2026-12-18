@@ -66,6 +66,7 @@ export const PATCHES: Patch[] = [
       { kind: 'fix', label: 'Hide me from boards', text: 'Also hides your name from players who fight your squad. They see \u201cA player\u201d and your card picks.' },
       { kind: 'fix', label: 'Turns', text: 'A turn can only be fought once, however often End turn is pressed or the request is sent.' },
       { kind: 'fix', label: 'Daily challenge', text: 'Its shops, CPU squads and battles are dealt round by round as you play, so nobody can scout the day first. Signed out, you play a practice daily with different shops.' },
+      { kind: 'fix', label: 'Tournament', text: 'Once you\u2019re out, or it\u2019s over, the result screen shows your run and opens the standings. Before, its main button started a new run inside the tournament screen.' },
       { kind: 'note', label: 'Squads', text: 'What the game called your line is now your squad. Same thing, clearer word.' },
       { kind: 'fix', label: 'Shops', text: 'Signed in, your next shop is dealt when the round is fought, so it can\u2019t be worked out from the run ahead.' },
       { kind: 'new', label: 'Ready check', text: 'When the tournament lobby fills, anyone who joined more than 2 minutes earlier has 30 seconds to press Ready or lose their seat. Rounds don\u2019t wait for a player whose page has closed. Two rounds in a row without moves and you\u2019re out, in last place.' },

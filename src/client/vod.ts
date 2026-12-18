@@ -962,6 +962,7 @@ export class VodScreen {
   /** Continue after the result; ignored for a moment after the result shows. */
   private leaveResult() {
     if (!this.battle || this.phase !== 'result' || performance.now() < this.battle.armedAt || this.replayOf) return;
+    if (this.tour && (this.run.over || this.tour.done)) return;
     this.continueRun();
   }
 
@@ -1036,7 +1037,7 @@ export class VodScreen {
       ...(this.daily && run.over ? [h('span', { className: 'daily-note' }, this.dailyPlace
         ? `#${this.dailyPlace.rank} of ${this.dailyPlace.of} today`
         : this.online ? 'On today\u2019s board' : 'Signed out, so not on the board')] : []),
-      ...(run.over && !this.tour ? [this.runSummary(run)] : []),
+      ...(run.over || this.tour?.done ? [this.runSummary(run)] : []),
       ...(b.unlocked.length ? [h('button', {
         type: 'button', className: 'unlock-chip', onclick: () => openCardEditor(),
         title: b.unlocked.map(unlockName).join(', '),
@@ -1217,8 +1218,8 @@ export class VodScreen {
   }
 
   private async newRun() {
-    // Never from a daily: that would start an ordinary run inside the daily's screen.
-    if (this.daily) return;
+    // Never from a daily or a tournament: that would start an ordinary run inside its screen.
+    if (this.daily || this.tour) return;
     if (this.online) {
       if (this.busy) return;
       this.busy = true;
@@ -1726,11 +1727,16 @@ export class VodScreen {
       return;
     }
     const share = b.share ? [h('button', { type: 'button', className: 'big share', textContent: 'Share', title: 'Copy a link to watch this battle', onclick: () => void this.shareBattle() })] : [];
-    const next = this.run.over
+    // A finished run's way on: the boards for a daily, the standings for a tournament (out or
+    // over, the winner included), else a new run. Never back to the shop.
+    const t = this.tour;
+    const next = this.run.over || t?.done
       ? [h('button', { type: 'button', className: 'big', textContent: 'Menu', onclick: () => this.onExit() }), ...share, replay,
         this.daily
           ? h('button', { type: 'button', className: 'big primary end', textContent: 'Boards', onclick: () => this.daily!.onBoards() })
-          : h('button', { type: 'button', className: 'big primary end', textContent: 'New run', onclick: () => this.newRun() })]
+          : t
+            ? h('button', { type: 'button', className: 'big primary end', textContent: 'Standings', onclick: () => openStandings(t.standings, t.round, t.done) })
+            : h('button', { type: 'button', className: 'big primary end', textContent: 'New run', onclick: () => this.newRun() })]
       : [...share, replay, h('button', { type: 'button', className: 'big primary end', textContent: 'Continue', title: 'Back to the shop (Enter)', onclick: () => this.leaveResult() })];
     bar.replaceChildren(feedback, this.logEl, ...next);
   }
