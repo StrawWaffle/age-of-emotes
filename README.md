@@ -146,7 +146,12 @@ A tip moves on when you do the thing or press Got it; Skip tips ends them.
 **Feedback** (menu footer and the bar on the battle result): bug reports and emote ideas go to
 `POST /api/feedback` (`server/feedback.ts`; 8 an hour per address in memory, 30 a day
 per account). **Admin pages** at `https://age-of-emotes-api.strawwaffle.dev/api/admin`
-(`server/admin.ts`): the feedback (with Delete) and **VOD balance**, the win rate of lines
+(`server/admin.ts`): the feedback (with Delete); **Players**, found by name, each with
+their runs, tournaments, unlocks, addresses and feedback, and **Suspend** (1, 7 or 30 days
+or no end, with a reason the player sees) or Lift (`server/suspend.ts`: no new runs,
+daily or tournament seats, out of any tournament, lines out of the pool and records off
+the boards; the card, history and feedback still work); **Tournaments**, each with its
+standings and Take out (placed below everyone still in, no reward); and **VOD balance**, the win rate of lines
 with each emote, item and class, overall and by rounds, against players, CPU lines or
 both (`server/vod-report.ts`; `npx tsx scripts/vod-report.ts <data dir>` prints the same
 from a copy of the database). They ask for a key; only its SHA-256 is in the code
@@ -273,12 +278,18 @@ two entrants were seen from one address, to act on (ban or suspend) only if it b
 Locally, `AOE_TOURNAMENT_SIZE=2` with `DEV_LOGIN=1` makes a lobby of two to try it.
 The lobby has its own page (`?tournament=1`, the link players share): seats for the
 players, names and pictures shown only to players in the lobby, Join or Leave, the rules.
+In the lobby the page sends back the `sig` of what it last saw (`GET /tournament?wait=`)
+and the server holds the answer until something changes or 25 s pass, so a hidden tab
+(whose timers Chrome slows to once a minute) still hears of the start within a second or
+two. The start plays a sound, changes the tab's title until the tab is looked at, and
+shows a browser notification if the player allowed it ("Notify me when it starts").
 
 **Trying pieces on.** The card editor puts any piece on the preview when picked, earned or
 not; only earned ones are saved ("Put back what you have" undoes the rest). The Desk tab
 shows the toy and tape, and **Watch a test battle** (from the menu) plays a fixed short
 battle (`src/sim/demo.ts`) with the tried-on picks on your side: entrance, a knockout and
-the win mark all show.
+the win mark all show. A note under it says that in the beta the pieces and how they're
+earned may still change, including ones already earned.
 
 Fullscreen on a phone, Android shows its bars for a few seconds on an edge swipe and
 Chrome shrinks the page meanwhile; `src/client/viewport.ts` keeps the game at full size

@@ -14,6 +14,7 @@ import { feedbackRoutes } from './feedback';
 import { adminRoutes } from './admin';
 import { ipLog } from './ips';
 import { tournaments } from './tournament';
+import { suspensionOf } from './suspend';
 
 const env = loadEnv();
 const db = openDb(env.DATA_DIR);
@@ -108,7 +109,7 @@ server.on('upgrade', (req, socket, head) => {
   const user = userForSession(db, readCookie(req.headers.cookie, SESSION_COOKIE));
   const origin = req.headers.origin;
   const allowed = !origin || origin === new URL(env.SITE_ORIGIN).origin || env.NODE_ENV !== 'production';
-  if (url.pathname !== '/ws' || !user || !allowed) {
+  if (url.pathname !== '/ws' || !user || !allowed || suspensionOf(db, user.id)) {
     socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
     socket.destroy();
     return;

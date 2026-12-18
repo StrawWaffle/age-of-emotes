@@ -47,17 +47,17 @@ export function ipLog(db: Db, dataDir: string) {
  */
 export function sharedInTournaments(db: Db, now = Date.now()) {
   return db.prepare(`
-    SELECT t.id, t.created_at, t.state, i.ip_hash, GROUP_CONCAT(u.name, ', ') AS names, COUNT(*) AS n
+    SELECT t.id, t.created_at, t.state, i.ip_hash, GROUP_CONCAT(u.name, ', ') AS names, GROUP_CONCAT(u.id || char(9) || u.name, char(10)) AS people, COUNT(*) AS n
     FROM tournaments t JOIN tournament_entries e ON e.tournament_id = t.id JOIN user_ips i ON i.user_id = e.user_id JOIN users u ON u.id = e.user_id
     WHERE t.created_at > ? GROUP BY t.id, i.ip_hash HAVING COUNT(*) > 1
-    ORDER BY t.created_at DESC LIMIT 100`).all(now - KEEP_MS) as { id: string; created_at: number; state: string; ip_hash: string; names: string; n: number }[];
+    ORDER BY t.created_at DESC LIMIT 100`).all(now - KEEP_MS) as { id: string; created_at: number; state: string; ip_hash: string; names: string; people: string; n: number }[];
 }
 
 /** Addresses shared by more than one account, most accounts first, for the admin page. */
 export function sharedAddresses(db: Db) {
   return db.prepare(`
-    SELECT i.ip_hash, COUNT(*) AS n, GROUP_CONCAT(u.name, ', ') AS names, MAX(i.last_seen) AS last_seen
+    SELECT i.ip_hash, COUNT(*) AS n, GROUP_CONCAT(u.name, ', ') AS names, GROUP_CONCAT(u.id || char(9) || u.name, char(10)) AS people, MAX(i.last_seen) AS last_seen
     FROM user_ips i JOIN users u ON u.id = i.user_id
     GROUP BY i.ip_hash HAVING COUNT(*) > 1
-    ORDER BY n DESC, last_seen DESC LIMIT 200`).all() as { ip_hash: string; n: number; names: string; last_seen: number }[];
+    ORDER BY n DESC, last_seen DESC LIMIT 200`).all() as { ip_hash: string; n: number; names: string; people: string; last_seen: number }[];
 }

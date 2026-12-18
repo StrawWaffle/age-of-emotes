@@ -4,13 +4,16 @@
 // is up, the server plays the moves, pairs the players at random and fights each pair
 // once (on one seed, the second player from the other side), and the losers lose a life.
 // Out of lives is out; the last one left wins. Pages ask GET /tournament every few
-// seconds, which also moves things on; a timer here does it when nobody is asking.
+// seconds, which also moves things on; a timer here does it when nobody is asking. A page
+// waiting in the lobby sends back the `sig` it last got (?wait=), and the answer is held
+// until something changes or 25 s pass: a hidden tab's timers can be slowed to once a
+// minute, but an answer arriving isn't, so the start isn't missed by much.
 //
 // The runs, lines and battles are ordinary vod_ rows marked with the tournament, so the
 // battle history and replays work for them; they're kept out of the online pool and the
 // season board. Accounts entering from one address aren't turned away, only listed on the
 // admin page (server/ips.ts), to look into if it turns into a problem.
-import { randomBytes, randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { z } from 'zod';
@@ -26,6 +29,9 @@ import { SESSION_COOKIE, userForSession } from './auth';
 import type { Db } from './db';
 import { dropFor, progressFor } from './unlocks';
 import { parseCard, playerCard } from './vod';
+
+/** How long a lobby page's ?wait= request is held at most (Cloudflare gives up at 100 s). */
+const WAIT_MS = 25_000;
 
 const TurnSchema = z.object({ round: z.number().int().min(1).max(200), actions: z.array(VodActionSchema).max(300) });
 
@@ -70,6 +76,8 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
       if (open) {
         // Lobby places lapse when the page stops asking.
         db.prepare(`DELETE FROM tournament_entries WHERE tournament_id = ? AND seen_at < ?`).run(open.id, t - LOBBY_SEEN_MS);
+        // Suspended accounts (server/suspend.ts) lose their seat.
+        db.prepare(`DELETE FROM tournament_entries WHERE tournament_id = ? AND user_id IN (SELECT id FROM users WHERE suspended_until > ?)`).run(open.id, t);
         if (entries(open.id).length >= open.size) start(open, t);
       }
       for (const r of db.prepare(`SELECT * FROM tournaments WHERE state = 'running'`).all() as TRow[]) {
@@ -263,11 +271,27 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
 
   const app = new Hono();
 
+  /** What a page has seen, to wait on: the lobby's seats and the player's tournament. */
+  const sigOf = (v: ReturnType<typeof view>) => createHash('sha256').update(JSON.stringify([
+    v.lobby.id, v.lobby.count, v.lobby.joined, v.lobby.players.map((p) => p.name), v.mine?.id, v.mine?.state, v.mine?.round,
+  ])).digest('base64url').slice(0, 16);
+  const signed = (v: ReturnType<typeof view>) => ({ ...v, sig: sigOf(v) });
+
   app.get('/', async (c) => {
     await tick();
     const user = me(c);
     if (user) db.prepare(`UPDATE tournament_entries SET seen_at = ? WHERE user_id = ? AND tournament_id IN (SELECT id FROM tournaments WHERE state = 'open')`).run(now(), user.id);
-    return c.json(view(user?.id ?? null));
+    let v = view(user?.id ?? null);
+    const wait = c.req.query('wait');
+    if (wait && user) {
+      const until = Date.now() + WAIT_MS;
+      const signal = c.req.raw.signal;
+      while (sigOf(v) === wait && Date.now() < until && !signal?.aborted) {
+        await new Promise((res) => setTimeout(res, 1000));
+        v = view(user.id);
+      }
+    }
+    return c.json(signed(v));
   });
 
   app.post('/join', async (c) => {
@@ -285,7 +309,7 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
       db.prepare(`INSERT INTO tournament_entries (tournament_id, user_id, joined_at, seen_at) VALUES (?, ?, ?, ?)`).run(open.id, user.id, now(), now());
     }
     await tick();
-    return c.json(view(user.id));
+    return c.json(signed(view(user.id)));
   });
 
   app.post('/leave', (c) => {
@@ -293,7 +317,7 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
     const open = openOne();
     if (open) db.prepare(`DELETE FROM tournament_entries WHERE tournament_id = ? AND user_id = ?`).run(open.id, user.id);
-    return c.json(view(user.id));
+    return c.json(signed(view(user.id)));
   });
 
   /** This round's moves. They can be sent again (replacing the last) until the round is played. */
@@ -316,8 +340,45 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
     db.prepare(`UPDATE tournament_entries SET turn = ?, turn_round = ? WHERE tournament_id = ? AND user_id = ?`)
       .run(JSON.stringify(body.data.actions), m.round, m.id, user.id);
     await tick();
-    return c.json(view(user.id));
+    return c.json(signed(view(user.id)));
   });
 
-  return { app, tick };
+  return { app, tick, remove: (tournamentId: string, userId: string) => removeEntry(db, tournamentId, userId, now()) };
+}
+
+/**
+ * Takes a player out (the admin page, or a suspension): from an open lobby their seat
+ * goes; in a running tournament they're out this round, placed below everyone still in,
+ * and if that leaves one player, that player has won. Says what it did.
+ */
+export function removeEntry(db: Db, tournamentId: string, userId: string, at = Date.now()): string {
+  const t = db.prepare(`SELECT * FROM tournaments WHERE id = ?`).get(tournamentId) as TRow | undefined;
+  const e = db.prepare(`SELECT * FROM tournament_entries WHERE tournament_id = ? AND user_id = ?`).get(tournamentId, userId) as ERow | undefined;
+  if (!t || !e) return 'Not in that tournament.';
+  if (t.state === 'open') {
+    db.prepare(`DELETE FROM tournament_entries WHERE tournament_id = ? AND user_id = ?`).run(tournamentId, userId);
+    return 'Taken out of the lobby.';
+  }
+  if (t.state !== 'running' || e.out_round !== null || e.place !== null) return 'Already out.';
+  db.exec('BEGIN');
+  try {
+    const still = (db.prepare(`SELECT COUNT(*) AS n FROM tournament_entries WHERE tournament_id = ? AND out_round IS NULL AND place IS NULL`).get(tournamentId) as { n: number }).n;
+    db.prepare(`UPDATE tournament_entries SET out_round = ?, place = ?, turn = NULL, turn_round = NULL WHERE tournament_id = ? AND user_id = ?`).run(t.round, still, tournamentId, userId);
+    db.prepare(`UPDATE vod_runs SET lives = 0, finished_at = ? WHERE id = ?`).run(at, e.run_id);
+    const left = db.prepare(`SELECT user_id, run_id FROM tournament_entries WHERE tournament_id = ? AND out_round IS NULL AND place IS NULL`).all(tournamentId) as { user_id: string; run_id: string }[];
+    if (left.length <= 1) {
+      for (const w of left) {
+        db.prepare(`UPDATE tournament_entries SET place = 1 WHERE tournament_id = ? AND user_id = ?`).run(tournamentId, w.user_id);
+        db.prepare(`UPDATE vod_runs SET finished_at = ? WHERE id = ?`).run(at, w.run_id);
+        for (const item of ['win:trophy', 'bg:podium']) db.prepare(`INSERT OR IGNORE INTO user_unlocks (user_id, item, reason, created_at) VALUES (?, ?, 'tournament', ?)`).run(w.user_id, item, at);
+      }
+      db.prepare(`UPDATE tournaments SET state = 'done', finished_at = ?, deadline = NULL WHERE id = ?`).run(at, tournamentId);
+    }
+    db.exec('COMMIT');
+    const nth = `${still}${still % 100 >= 11 && still % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][still % 10] ?? 'th'}`;
+    return left.length <= 1 ? `Out in ${nth} place; that ended the tournament.` : `Out in ${nth} place.`;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }

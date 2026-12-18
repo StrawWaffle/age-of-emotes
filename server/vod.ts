@@ -22,6 +22,7 @@ import { CardSchema, DEFAULT_CARD, looksOf, type Card } from '../src/sim/card';
 import { nameText, seedName } from '../src/sim/run-names';
 import { SESSION_COOKIE, userForSession } from './auth';
 import { boardRoutes, dailyPlace } from './boards';
+import { NOT_SUSPENDED, suspendedText, suspensionOf } from './suspend';
 import type { Db } from './db';
 import { dropFor, progressFor } from './unlocks';
 import { cardOwned, newlyOwned } from '../src/sim/cosmetics';
@@ -41,6 +42,18 @@ export function vodRoutes(db: Db) {
   app.use('*', async (c, next) => {
     const theirs = c.req.header('x-aoe-rules');
     if (theirs && Number(theirs) !== VOD_RULES) return c.json({ error: 'The game has been updated. Reload to keep playing.', update: true }, 426);
+    return next();
+  });
+
+  // A suspended account (server/suspend.ts) can look but not play: no new runs, turns,
+  // daily or tournament seats (the tournament routes sit under this app's path). Its card,
+  // replays and boards settings still work.
+  const PLAYING = /\/(runs|runs\/[^/]+\/turn|daily|tournament\/join|tournament\/turn)$/;
+  app.use('*', async (c, next) => {
+    if (c.req.method !== 'POST' || !PLAYING.test(c.req.path)) return next();
+    const user = me(c);
+    const s = user && suspensionOf(db, user.id);
+    if (s) return c.json({ error: suspendedText(s), suspended: true }, 403);
     return next();
   });
 
@@ -357,9 +370,9 @@ function pickLine(db: Db, userId: string, rec: { wins: number; lives: number; ro
     SELECT l.id, l.user_id, l.team, u.name, u.team AS team_name, u.card,
       json_extract(r.run, '$.name') AS run_name, json_extract(r.run, '$.seed') AS run_seed
     FROM vod_lines l JOIN users u ON u.id = l.user_id LEFT JOIN vod_runs r ON r.id = l.run_id
-    WHERE l.rules = ? AND l.round = ? AND l.user_id != ? AND l.daily IS NULL AND l.tournament IS NULL
+    WHERE l.rules = ? AND l.round = ? AND l.user_id != ? AND l.daily IS NULL AND l.tournament IS NULL AND ${NOT_SUSPENDED}
     ORDER BY ABS(l.wins - ?) * 2 + ABS(l.lives - ?), l.created_at DESC
-    LIMIT 40`).all(VOD_RULES, rec.round, userId, rec.wins, rec.lives) as LineRow[];
+    LIMIT 40`).all(VOD_RULES, rec.round, userId, Date.now(), rec.wins, rec.lives) as LineRow[];
   const seen = new Set<string>();
   const fresh = rows.filter((r) => !faced.includes(r.user_id) && !seen.has(r.user_id) && seen.add(r.user_id));
   const pool = fresh.slice(0, 10);

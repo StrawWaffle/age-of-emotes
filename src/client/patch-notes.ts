@@ -53,6 +53,8 @@ export const PATCHES: Patch[] = [
       { kind: 'new', label: 'Tournament', text: 'On the menu: 12 players at once, starting when the lobby is full. A shop clock each round, everyone left meets someone else left, last one standing wins. The winner gets a Trophy win mark, the top three a Podium ribbon card. Copy the link to fill it faster.' },
       { kind: 'new', label: 'Lobby', text: 'The tournament lobby has its own page and link. Once you join you see who else is in.' },
       { kind: 'new', label: 'Your card', text: 'Try any piece on before you have it: it shows on your card, the desk and in a test battle, and only what you have earned is kept.' },
+      { kind: 'new', label: 'Lobby alert', text: 'Waiting in the tournament lobby, you hear when it starts even with the tab in the background, and can ask for a notification.' },
+      { kind: 'note', label: 'Beta', text: 'Card pieces and how they\u2019re earned may still change while the game is in beta, including ones already earned.' },
       { kind: 'new', label: 'History', text: 'Signed in, History on the menu lists who you met and who met your lines while you were away, and either battle can be watched again.' },
       { kind: 'note', label: 'Daily', text: 'The daily now turns over at midnight US Eastern time, by the server\u2019s clock, with a countdown on the menu.' },
       { kind: 'new', label: 'Your side', text: 'Earn how your side of the battle looks: the page under your line, how your emotes arrive and leave, your ink, your win mark and a lineup taunt. Your desk gets a toy and tape too. See the Battle and Desk tabs on your card.' },

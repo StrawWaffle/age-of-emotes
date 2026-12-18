@@ -138,4 +138,39 @@ describe('tournaments', () => {
     at(now() + LOBBY_SEEN_MS + 1);
     expect((await as('cat')('/tournament')).body.lobby.count).toBe(0);
   });
+  test('a suspended player is turned away and loses a lobby seat; taking players out of a running one places them last and can end it', async () => {
+    const { db, as, t } = setup();
+    const ann = as('ann');
+    await ann('/tournament/join', {});
+    db.prepare(`UPDATE users SET suspended_until = ?, suspended_reason = 'testing' WHERE id = 'dev:ann'`).run(Date.now() + 86_400_000);
+    const refused = await ann('/tournament/join', {});
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toContain('testing');
+    expect((await as('bea')('/tournament')).body.lobby.count).toBe(0);
+    db.prepare(`UPDATE users SET suspended_until = NULL`).run();
+
+    const ps = ['ann', 'bea', 'cat'].map(as);
+    for (const p of ps) await p('/tournament/join', {});
+    const id = (await ps[0]!('/tournament')).body.mine!.id;
+    expect(t.remove(id, 'dev:cat')).toBe('Out in 3rd place.');
+    expect(t.remove(id, 'dev:cat')).toBe('Already out.');
+    expect(t.remove(id, 'dev:bea')).toBe('Out in 2nd place; that ended the tournament.');
+    const end = (await ps[0]!('/tournament')).body.mine!;
+    expect(end).toMatchObject({ state: 'done', place: 1 });
+    expect((db.prepare(`SELECT item FROM user_unlocks WHERE user_id = 'dev:ann' ORDER BY item`).all() as { item: string }[]).map((r) => r.item)).toEqual(['bg:podium', 'win:trophy']);
+  });
+
+  test('a lobby page waiting on what it saw gets an answer as soon as someone joins', async () => {
+    const { as } = setup();
+    const ann = as('ann');
+    const seen = (await ann('/tournament/join', {})).body as View & { sig: string };
+    const t0 = Date.now();
+    const waiting = ann(`/tournament?wait=${seen.sig}`);
+    await new Promise((r) => setTimeout(r, 200));
+    await as('bea')('/tournament/join', {});
+    const got = (await waiting).body as View & { sig: string };
+    expect(got.lobby.count).toBe(2);
+    expect(got.sig).not.toBe(seen.sig);
+    expect(Date.now() - t0).toBeLessThan(5000);
+  });
 });

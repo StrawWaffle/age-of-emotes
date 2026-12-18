@@ -297,6 +297,8 @@ export function openCardEditor(opts: EditorOpts = {}) {
   }
 
   const count = h('p', { className: 'small collected' }, `${have.size} of ${COSMETICS.length} collected. Nothing is sold: every piece is earned by playing, and the rarest only by placing first.`);
+  // In the beta the pieces and how they're earned may still change, also for ones already earned.
+  const beta = h('p', { className: 'small beta-note', textContent: 'The game is in beta: which pieces there are and how they\u2019re earned may still change, and that can include pieces already earned.' });
   const note = server
     ? 'Your destiny.gg profile, with the picture and background you pick. Players who meet your line see it, and your side of the battle.'
     : 'Signed out, the card stays in this browser and only you see it. Sign in to put your destiny.gg profile on it and show it to the players you meet.';
@@ -306,7 +308,7 @@ export function openCardEditor(opts: EditorOpts = {}) {
   tryBtn.onclick = () => { d.close(); opts.tryBattle?.(profileWith(trial!)); };
   const d = paperDialog('Your card',
     h('div', { className: 'card-editor' },
-      h('div', { className: 'preview' }, preview, ...(opts.tryBattle ? [tryBtn] : []), putBack, h('p', { className: 'small' }, note), count, status),
+      h('div', { className: 'preview' }, preview, ...(opts.tryBattle ? [tryBtn] : []), putBack, h('p', { className: 'small' }, note), count, beta, status),
       h('div', { className: 'picks' }, tabs, pages.card, pages.battle, pages.desk)));
   d.classList.add('card-dialog');
   show('card');

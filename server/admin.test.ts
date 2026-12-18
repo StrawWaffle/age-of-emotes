@@ -72,4 +72,24 @@ describe('feedback and admin', () => {
     const cur = (await (await app.request('/api/vod/current', { headers: { cookie } })).json()) as { retired?: { round: number } };
     expect(cur.retired?.round).toBe(2);
   });
+  test('the admin can find a player, suspend them (no new runs, off the boards) and lift it', async () => {
+    const { db, app } = setup();
+    const player = `${SESSION_COOKIE}=${createSession(db, 'dev:carl', 'carl')}`;
+    const ok = await app.request('/api/admin/login', { method: 'POST', body: new URLSearchParams({ key: KEY }) });
+    const cookie = ok.headers.get('set-cookie')!.split(';')[0]!;
+    expect(await (await app.request('/api/admin/players?q=car', { headers: { cookie } })).text()).toContain('/api/admin/players/dev%3Acarl');
+    const s = await app.request('/api/admin/players/dev%3Acarl/suspend', { method: 'POST', headers: { cookie }, body: new URLSearchParams({ days: '7', reason: 'alts' }) });
+    expect(s.status).toBe(302);
+    expect(await (await app.request('/api/admin/players/dev%3Acarl', { headers: { cookie } })).text()).toContain('Suspended until');
+    const run = await app.request('/api/vod/runs', { method: 'POST', headers: { cookie: player } });
+    expect(run.status).toBe(403);
+    expect(((await run.json()) as { error: string }).error).toContain('alts');
+    // Looking still works.
+    expect((await app.request('/api/vod/card', { headers: { cookie: player } })).status).toBe(200);
+    // Nobody else can open it without the key.
+    expect((await app.request('/api/admin/players/dev%3Acarl/lift', { method: 'POST' })).status).toBe(401);
+    await app.request('/api/admin/players/dev%3Acarl/lift', { method: 'POST', headers: { cookie } });
+    expect((await app.request('/api/vod/runs', { method: 'POST', headers: { cookie: player } })).status).toBe(200);
+    expect((await app.request('/api/admin/tournaments', { headers: { cookie } })).status).toBe(200);
+  });
 });

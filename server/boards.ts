@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { DAY_RE, dailyDay } from '../src/sim/daily';
 import { VOD_RULES, VOD_WINS } from '../src/sim/vod';
 import { SESSION_COOKIE, userForSession } from './auth';
+import { NOT_SUSPENDED } from './suspend';
 import type { Db } from './db';
 
 /** How many places a board shows; your own is added below when it's lower. */
@@ -39,8 +40,8 @@ export function dailyBoard(db: Db, day: string, viewer: string | null): Board & 
   const entries = db.prepare(`
     SELECT r.user_id, u.name, u.team, u.hide_from_boards AS hidden, r.wins, r.lives, r.rounds, r.finished_at AS t
     FROM vod_runs r JOIN users u ON u.id = r.user_id
-    WHERE r.daily = ? AND r.finished_at IS NOT NULL
-    ORDER BY r.wins DESC, r.lives DESC, r.rounds ASC, r.finished_at ASC`).all(day) as Entry[];
+    WHERE r.daily = ? AND r.finished_at IS NOT NULL AND ${NOT_SUSPENDED}
+    ORDER BY r.wins DESC, r.lives DESC, r.rounds ASC, r.finished_at ASC`).all(day, Date.now()) as Entry[];
   return { day, ...place(entries, viewer) };
 }
 
@@ -57,8 +58,8 @@ export function seasonBoard(db: Db, rules: number, viewer: string | null): Board
         ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY wins DESC, lives DESC, updated_at ASC) AS k
       FROM vod_runs WHERE rules = ? AND daily IS NULL AND tournament IS NULL AND rounds > 0
     ) b JOIN users u ON u.id = b.user_id
-    WHERE b.k = 1
-    ORDER BY b.wins DESC, b.lives DESC, b.t ASC`).all(rules) as Entry[];
+    WHERE b.k = 1 AND ${NOT_SUSPENDED}
+    ORDER BY b.wins DESC, b.lives DESC, b.t ASC`).all(rules, Date.now()) as Entry[];
   return { rules, ...place(entries, viewer), war: seasonWar(db, rules) };
 }
 

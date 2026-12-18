@@ -26,7 +26,7 @@ export class VodApiError extends Error {
 /** How long to wait for the server. While it restarts for an update, a request can hang until Cloudflare gives up (about 100 s). */
 const TIMEOUT_MS = 15_000;
 
-async function call<T>(path: string, body?: unknown, method?: 'PUT'): Promise<T> {
+async function call<T>(path: string, body?: unknown, method?: 'PUT', timeout = TIMEOUT_MS): Promise<T> {
   let r: Response;
   let data: (T & { error?: string; run?: unknown }) | null;
   try {
@@ -35,7 +35,7 @@ async function call<T>(path: string, body?: unknown, method?: 'PUT'): Promise<T>
       // The rules this page plays by; the server turns away a page on other rules.
       headers: { 'x-aoe-rules': String(VOD_RULES), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeout),
     });
     data = (await r.json().catch(() => null)) as typeof data;
   } catch (e) {
@@ -150,10 +150,12 @@ export type TourMine = {
   sent: boolean; out: number | null; place: number | null; last: TurnReply | null; standings: TourStanding[];
 };
 export type TourLobbyPlayer = { name: string; photo: string; you: boolean };
-export type TourView = { now: number; lobby: { id: string | null; size: number; count: number; joined: boolean; players: TourLobbyPlayer[] }; mine: TourMine | null };
+/** `sig` stands for what this view shows; sent back as ?wait=, the server answers once it changes (or after 25 s). */
+export type TourView = { now: number; lobby: { id: string | null; size: number; count: number; joined: boolean; players: TourLobbyPlayer[] }; mine: TourMine | null; sig?: string };
 
 const tourView = (v: TourView): TourView => (v.mine ? { ...v, mine: { ...v.mine, run: VodRunSchema.parse(v.mine.run) } } : v);
-export const tournamentState = async () => tourView(await call<TourView>('/tournament'));
+export const tournamentState = async (wait?: string) =>
+  tourView(await call<TourView>(wait ? `/tournament?wait=${encodeURIComponent(wait)}` : '/tournament', undefined, undefined, wait ? 40_000 : TIMEOUT_MS));
 export const joinTournament = async () => tourView(await call<TourView>('/tournament/join', {}));
 export const leaveTournament = async () => tourView(await call<TourView>('/tournament/leave', {}));
 export const sendTournamentTurn = async (round: number, actions: VodAction[]) => tourView(await call<TourView>('/tournament/turn', { round, actions }));

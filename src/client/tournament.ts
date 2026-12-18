@@ -1,8 +1,10 @@
 // The tournament (server/tournament.ts): a card on the menu with the lobby count, the lobby's
 // own page (who's in, once you've joined; Join and Leave; a link to share), and the
-// standings window. While you're in the lobby the page asks every few seconds, which also
-// keeps your place; when it starts you're taken to the first shop (or shown a banner if
-// you're in a run).
+// standings window. While you're in the lobby the page keeps a request waiting on the
+// server, which answers as soon as anything changes (a hidden tab's timers can slow to once
+// a minute, an answer arriving doesn't); asking also keeps your place. When it starts you're
+// taken to the first shop (or shown a banner if you're in a run), with a sound, the tab's
+// title and, if you allowed it, a browser notification.
 import { MAX_ROUNDS, TOURNAMENT_SIZE } from '../sim/tournament';
 import { audio } from './audio';
 import { el, paperDialog } from './dialogs';
@@ -130,6 +132,7 @@ export function tournamentCard(hooks: Hooks) {
       buttons.push(b);
     }
     buttons.push(share());
+    const alert = l.joined && !running(v) ? notifyRow() : [];
     const m = v?.mine;
     const last = m && (m.state === 'done' || m.out !== null)
       ? [el('p', { className: 'small' }, `Your last tournament: ${m.place ? ordinal(m.place) : 'out'} of ${m.standings.length}. `,
@@ -142,6 +145,7 @@ export function tournamentCard(hooks: Hooks) {
         el('p', { textContent: lead }),
         seats,
         el('div', { className: 'row' }, ...buttons),
+        ...alert,
         msg,
         ...last),
       el('div', { className: 'go-card rules' },
@@ -164,6 +168,31 @@ export function tournamentCard(hooks: Hooks) {
     if (lobby) void ask();
   };
 
+  /** Offers a browser notification for the start, or says it's on. Nothing is sent anywhere: the page shows it. */
+  const notifyRow = (): HTMLElement[] => {
+    if (!('Notification' in window)) return [];
+    if (Notification.permission === 'granted') return [el('p', { className: 'small', textContent: 'You\u2019ll get a notification when it starts, even with this tab in the background.' })];
+    if (Notification.permission === 'denied') return [el('p', { className: 'small', textContent: 'Notifications are blocked for this site, so keep an ear out: a sound plays when it starts.' })];
+    const b = el('button', { type: 'button', className: 'link', textContent: 'Notify me when it starts' });
+    b.onclick = () => void Notification.requestPermission().then(() => drawPage());
+    return [el('p', { className: 'small' }, b, ' (so you can do something else while you wait)')];
+  };
+
+  /** The start, told to a player who isn't looking: the tab's title until they come back, and a notification if allowed. */
+  const tellStart = () => {
+    audio.sfx('victory');
+    document.title = `Tournament started! ${titleWas}`;
+    const back = () => { document.title = titleWas; };
+    if (document.hidden) document.addEventListener('visibilitychange', back, { once: true });
+    else window.setTimeout(back, 15000);
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        const n = new Notification('The tournament has started', { body: `Your first shop is open: ${Math.round(FIRST_SHOP_MS / 1000)} seconds to buy and name your team.`, tag: 'aoe-tournament' });
+        n.onclick = () => { window.focus(); n.close(); };
+      } catch { /* some browsers only allow notifications from a service worker */ }
+    }
+  };
+
   const got = (v: TourView) => {
     view = v;
     const m = running(v);
@@ -171,9 +200,7 @@ export function tournamentCard(hooks: Hooks) {
     if (m && opened !== m.id && !hooks.playing()) {
       opened = m.id;
       if (m.round === 1 && !m.sent) {
-        audio.sfx('victory');
-        document.title = `Tournament started! ${titleWas}`;
-        window.setTimeout(() => { document.title = titleWas; }, 15000);
+        tellStart();
         if (hooks.onMenu()) { onPage = false; hooks.open(m, v.now); }
         else {
           banner.hidden = false;
@@ -186,14 +213,32 @@ export function tournamentCard(hooks: Hooks) {
     schedule();
   };
 
+  /** A request held by the server for the lobby is out; no second one is started meanwhile. */
+  let holding = false;
+  const inLobby = () => !!view?.lobby.joined && !running(view) && !!view.sig;
   const ask = async () => {
     if (hooks.playing()) { schedule(); return; }
+    if (inLobby()) {
+      if (holding) return;
+      holding = true;
+      window.clearTimeout(timer);
+      let next: TourView | null = null;
+      try { next = await tournamentState(view!.sig); } catch { /* asked again on the timer below */ }
+      holding = false;
+      if (next) got(next);
+      else { window.clearTimeout(timer); timer = window.setTimeout(() => void ask(), 4000); }
+      return;
+    }
     try { got(await tournamentState()); } catch { schedule(); }
   };
 
-  /** Every 4 s on the lobby page or while in it (asking keeps the seat), else every 30 s on the menu. */
+  /**
+   * In the lobby: straight away, from the answer (a timer would be slowed in a hidden tab).
+   * Every 4 s on the lobby page or in a tournament, else every 30 s on the menu.
+   */
   const schedule = () => {
     window.clearTimeout(timer);
+    if (inLobby() && !hooks.playing()) { void ask(); return; }
     const waiting = onPage || !!view?.lobby.joined || !!running(view);
     if (!waiting && !hooks.onMenu()) return;
     timer = window.setTimeout(() => void ask(), waiting ? 4000 : 30000);
