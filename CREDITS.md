@@ -24,7 +24,6 @@ and it gets added.
 | SWEATSTINY | Christmas | (none on destiny.gg) |
 | Klappa | Normal | (none on destiny.gg) |
 | Klappa | Christmas | (none on destiny.gg) |
-| Klappa | Pride | (none on destiny.gg) |
 | GameOfThrows | Normal | (none on destiny.gg) |
 | GameOfThrows | Christmas | (none on destiny.gg) |
 | GameOfThrows | Halloween | (none on destiny.gg) |
@@ -134,7 +133,6 @@ and it gets added.
 | ChokeDank | Normal | (none on destiny.gg) |
 | SCHIZO | Normal | PRSEK |
 | SCHIZO | Christmas | (none on destiny.gg) |
-| SCHIZO | Pride | PRSEK |
 | SNIFFA | Normal | (none on destiny.gg) |
 | SNIFFA | Christmas | eerie |
 | SNIFFA | Halloween | isadepontacabeca - 7TV |
@@ -143,8 +141,6 @@ and it gets added.
 | omgBruh | Halloween | (none on destiny.gg) |
 | omgBruh | Pride | (none on destiny.gg) |
 | BLICKY | Normal | prsek |
-| BLICKY | Christmas | prsek |
-| BLICKY | Halloween | prsek |
 | GLIZZY | Normal | (none on destiny.gg) |
 | GLIZZY | Halloween | (none on destiny.gg) |
 | Skip | Normal | (none on destiny.gg) |

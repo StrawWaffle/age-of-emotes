@@ -31,7 +31,7 @@ export const ERA_ROUND = [1, 3, 5, 7];
  * The rules version. Bump it with every balance patch: saved lines only meet lines
  * from the same rules, and online runs started on older rules are left behind.
  */
-export const VOD_RULES = 6;
+export const VOD_RULES = 7;
 /** No attack or health goes over this. */
 export const STAT_CAP = 50;
 /** A battle still going after this many turns goes to the side with more health left. */

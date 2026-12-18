@@ -401,14 +401,6 @@
    "frameW": 44,
    "frames": 2,
    "ms": 200
-  },
-  "4": {
-   "file": "5e78eb181cc2b.png",
-   "w": 76,
-   "h": 30,
-   "frameW": 38,
-   "frames": 2,
-   "ms": 200
   }
  },
  "LULW": {
@@ -1555,15 +1547,6 @@
    "frameW": 32,
    "frames": 44,
    "ms": 41
-  },
-  "4": {
-   "file": "6840e30844802.png",
-   "w": 1280,
-   "h": 32,
-   "frameW": 32,
-   "frames": 40,
-   "credit": "PRSEK",
-   "ms": 56
   }
  },
  "Cooked": {
@@ -1800,24 +1783,6 @@
  },
  "BLICKY": {
   "1": {
-   "file": "68e82c9f95436.png",
-   "w": 1632,
-   "h": 32,
-   "frameW": 32,
-   "frames": 51,
-   "ms": 30,
-   "credit": "prsek"
-  },
-  "2": {
-   "file": "68e82c9f95436.png",
-   "w": 1632,
-   "h": 32,
-   "frameW": 32,
-   "frames": 51,
-   "ms": 30,
-   "credit": "prsek"
-  },
-  "3": {
    "file": "68e82c9f95436.png",
    "w": 1632,
    "h": 32,

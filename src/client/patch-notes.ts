@@ -15,6 +15,15 @@ const ENDED: Change = { kind: 'note', text: 'Runs started before this patch have
 
 export const PATCHES: Patch[] = [
   {
+    rules: 7,
+    date: '18 December 2026',
+    title: 'No look-alike holiday versions',
+    changes: [
+      { kind: 'fix', who: 'Klappa', text: 'Klappa and SCHIZO no longer come as Pride versions, and BLICKY no longer comes as Christmas or Halloween versions. destiny.gg tags their normal picture as the holiday one, so those versions looked the same but still counted for holiday classes.' },
+      ENDED,
+    ],
+  },
+  {
     rules: 6,
     date: '18 December 2026',
     title: 'No more melee, ranged and tank',

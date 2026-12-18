@@ -217,6 +217,12 @@ for (const themes of Object.values(out)) {
   if (t) { themes[1] = themes[t]; delete themes[t]; }
 }
 
+// destiny.gg sometimes tags the normal picture as a holiday one (Klappa's rainbow picture is
+// its Pride version in June): that isn't a look of its own.
+for (const themes of Object.values(out)) {
+  for (const k of [2, 3, 4] as const) if (themes[k] && themes[1] && themes[k]!.file === themes[1].file) delete themes[k];
+}
+
 // Pictures are named by upload, so keep their names: a new picture is a new file.
 rmSync(join(root, 'public/emotes'), { recursive: true, force: true });
 mkdirSync(join(root, 'public/emotes'), { recursive: true });
