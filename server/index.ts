@@ -1,10 +1,11 @@
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { WebSocketServer } from 'ws';
 import { z } from 'zod';
-import { SESSION_COOKIE, SESSION_TTL_MS, createSession, endSession, finishLogin, readCookie, startLogin, userForSession } from './auth';
+import { SESSION_COOKIE, SESSION_TTL_MS, createSession, endSession, finishLogin, readCookie, safeReturn, startLogin, userForSession } from './auth';
 import { openDb } from './db';
 import { loadEnv } from './env';
 import { Lobby } from './rooms';
@@ -22,7 +23,12 @@ const lobby = new Lobby(db);
 const app = new Hono();
 const secure = env.NODE_ENV === 'production';
 
-app.use('/api/*', cors({ origin: new URL(env.SITE_ORIGIN).origin, credentials: true }));
+// The game's pages are on the site's origin. The admin pages are the API's own and get no CORS:
+// every StrawWaffle project shares that origin, so none of them can read or drive admin.
+const siteCors = cors({ origin: new URL(env.SITE_ORIGIN).origin, credentials: true });
+app.use('/api/*', (c, next) => (c.req.path.startsWith('/api/admin') ? next() : siteCors(c, next)));
+// No request the game makes is anywhere near this; a huge body is refused before it's read.
+app.use('/api/*', bodyLimit({ maxSize: 64 * 1024, onError: (c) => c.json({ error: 'Too big.' }, 413) }));
 // Which accounts play from the same address (server/ips.ts), noted for signed-in requests.
 const ips = ipLog(db, env.DATA_DIR);
 app.use('/api/*', async (c, next) => {
@@ -59,13 +65,20 @@ app.get('/api/war', (c) => c.json(warTally(db)));
 app.get('/api/auth/login', (c) => {
   const ret = c.req.query('return');
   if (!env.oauth) return c.redirect(`/api/auth/dev?return=${encodeURIComponent(ret ?? env.SITE_ORIGIN)}`);
-  return c.redirect(startLogin(db, env, ret));
+  const { url, state } = startLogin(db, env, ret);
+  // The callback must come back to the browser that started it (no signing someone in to your account).
+  setCookie(c, LOGIN_COOKIE, state, { httpOnly: true, secure, sameSite: 'Lax', path: '/api/auth', maxAge: 600 });
+  return c.redirect(url);
 });
+const LOGIN_COOKIE = 'aoe_login';
 
 const CallbackQuery = z.object({ code: z.string().min(1).max(2000), state: z.string().min(1).max(200) });
 app.get('/api/auth/callback', async (c) => {
   const q = CallbackQuery.safeParse(c.req.query());
   if (!q.success) return c.text('Sign-in failed: missing code.', 400);
+  const started = getCookie(c, LOGIN_COOKIE);
+  deleteCookie(c, LOGIN_COOKIE, { path: '/api/auth' });
+  if (started !== q.data.state) return c.text('Sign-in failed: start it again from the game in this browser.', 400);
   try {
     const { session, returnTo } = await finishLogin(db, env, q.data.code, q.data.state);
     setSession(c, session);
@@ -95,7 +108,7 @@ if (env.DEV_LOGIN === '1') {
     const id = `dev:${name.data.toLowerCase()}`;
     setSession(c, createSession(db, id, name.data));
     await refreshTeam(db, env.CHAT_ARCHIVE_URL, { id, name: name.data });
-    return c.redirect(ret.startsWith(env.SITE_ORIGIN) ? ret : env.SITE_ORIGIN);
+    return c.redirect(safeReturn(env, ret));
   });
 }
 
@@ -103,16 +116,26 @@ const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`age-of-emotes server on :${info.port} (${env.oauth ? 'destiny.gg sign-in' : 'dev sign-in'})`);
 });
 
+// Live matches (WebSocket) are on ice: only with AOE_LIVE=1. Any other upgrade is closed.
+// The handler runs outside Hono, so nothing in it may throw: a throw here would stop the server.
+const live = process.env.AOE_LIVE === '1';
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 server.on('upgrade', (req, socket, head) => {
-  const url = new URL(req.url ?? '/', 'http://x');
-  const user = userForSession(db, readCookie(req.headers.cookie, SESSION_COOKIE));
-  const origin = req.headers.origin;
-  const allowed = !origin || origin === new URL(env.SITE_ORIGIN).origin || env.NODE_ENV !== 'production';
-  if (url.pathname !== '/ws' || !user || !allowed || suspensionOf(db, user.id)) {
-    socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
-    socket.destroy();
-    return;
+  const refuse = () => { try { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); } catch { /* gone */ } socket.destroy(); };
+  socket.on('error', () => socket.destroy());
+  try {
+    if (!live) { refuse(); return; }
+    const path = (req.url ?? '/').split('?')[0];
+    const user = userForSession(db, readCookie(req.headers.cookie, SESSION_COOKIE));
+    const origin = req.headers.origin;
+    const allowed = !origin || origin === new URL(env.SITE_ORIGIN).origin || env.NODE_ENV !== 'production';
+    if (path !== '/ws' || !user || !allowed || suspensionOf(db, user.id)) { refuse(); return; }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      ws.on('error', () => ws.terminate());
+      lobby.connect(ws, user);
+    });
+  } catch (e) {
+    console.error('upgrade', e);
+    refuse();
   }
-  wss.handleUpgrade(req, socket, head, (ws) => lobby.connect(ws, user));
 });

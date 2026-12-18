@@ -264,62 +264,96 @@ export function vodRoutes(db: Db) {
     return c.json({ rules: VOD_RULES, mine, theirs });
   });
 
-  /** One shop turn and its battle. */
+  /**
+   * One shop turn and its battle. Nothing is awaited between reading the run and writing it
+   * back: the request body is read first and the opponent's card fetched before the run is read
+   * again, and the write only lands if the run is still on the round it was read at. So a turn
+   * can't be fought twice, or a lost round replayed by a request held open.
+   */
   app.post('/runs/:id/turn', async (c) => {
     const user = me(c);
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
-    const row = db.prepare(`SELECT id, user_id, rules, run, faced, last_turn, daily, tournament FROM vod_runs WHERE id = ?`).get(c.req.param('id')) as RunRow | undefined;
-    if (!row || row.user_id !== user.id) return c.json({ error: 'No such run.' }, 404);
-    if (row.tournament) return c.json({ error: 'A tournament\u2019s turns go through the tournament.' }, 409);
     const body = TurnSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: 'That turn makes no sense.' }, 400);
-    const run = VodRunSchema.parse(JSON.parse(row.run));
-    // The same turn sent again (its reply was lost on the way, or End turn was pressed
-    // twice): the battle was already fought, so it gets the same reply.
-    const last = row.last_turn ? (JSON.parse(row.last_turn) as { round: number; actions: string; reply: unknown }) : null;
-    if (last && last.round === body.data.round && last.actions === JSON.stringify(body.data.actions)) return c.json(last.reply);
-    const stale = (error: string) => c.json({ error, run }, 409);
-    if (run.over) return stale('This run is over.');
-    if (row.daily && row.rules !== VOD_RULES) return stale('A balance patch came out during this daily. Start it again from the menu.');
-    if (body.data.round !== run.round) return stale('That turn was already played.');
-    for (const a of body.data.actions) {
-      const refused = vodApply(run, a);
-      if (refused) return stale(`The server refused a move: ${refused}`);
-    }
-    if (run.team.every((u) => !u)) return stale('Put at least one emote in your line first.');
+    const id = c.req.param('id');
 
-    const record = { wins: run.wins, lives: run.lives, round: run.round };
+    /** The run as stored, checked and with the moves applied, or the answer to give instead. */
+    const load = () => {
+      const row = db.prepare(`SELECT id, user_id, rules, run, faced, last_turn, daily, tournament FROM vod_runs WHERE id = ?`).get(id) as RunRow | undefined;
+      if (!row || row.user_id !== user.id) return { res: c.json({ error: 'No such run.' }, 404) };
+      if (row.tournament) return { res: c.json({ error: 'A tournament\u2019s turns go through the tournament.' }, 409) };
+      const run = VodRunSchema.parse(JSON.parse(row.run));
+      // The same turn sent again (its reply was lost on the way, or End turn was pressed
+      // twice): the battle was already fought, so it gets the same reply.
+      const last = row.last_turn ? (JSON.parse(row.last_turn) as { round: number; actions: string; reply: unknown }) : null;
+      if (last && last.round === body.data.round && last.actions === JSON.stringify(body.data.actions)) return { res: c.json(last.reply) };
+      const stale = (error: string) => ({ res: c.json({ error, run }, 409) });
+      if (run.over) return stale('This run is over.');
+      if (row.rules !== VOD_RULES) return stale(row.daily ? 'A balance patch came out during this daily. Start it again from the menu.' : 'A balance patch came out during this run. Start a new one from the menu.');
+      // A daily can be finished the day after (GET /daily carries it over), not later.
+      if (row.daily && row.daily < dayBefore(dailyDay())) return stale('That daily is over.');
+      if (body.data.round !== run.round) return stale('That turn was already played.');
+      for (const a of body.data.actions) {
+        const refused = vodApply(run, a);
+        if (refused) return stale(`The server refused a move: ${refused}`);
+      }
+      if (run.team.every((u) => !u)) return stale('Put at least one emote in your line first.');
+      return { row, run };
+    };
+
+    const first = load();
+    if (first.res) return first.res;
+    // A daily run always meets the day's CPU line for the round. A player's card may take a
+    // moment to fetch, so it's fetched now, before the run is read for good.
+    const record = { wins: first.run.wins, lives: first.run.lives, round: first.run.round };
+    const foe = first.row.daily ? null : pickLine(db, user.id, record, JSON.parse(first.row.faced) as string[]);
+    let foeProfile: VodProfile | null = null;
+    if (foe) {
+      foeProfile = await playerCard(foe.user_id, foe.name, foe.team_name, foe.card, foe.hidden, null);
+      foeProfile.runName = foe.run_name ? nameText(JSON.parse(foe.run_name) as [number, number]) : nameText(seedName(foe.run_seed ?? 0));
+    }
+
+    // From here on, no awaits.
+    const now_ = load();
+    if (now_.res) return now_.res;
+    const { row, run } = now_;
     const before = progressFor(db, user.id);
     const faced = JSON.parse(row.faced) as string[];
-    // A daily run always meets the day's CPU line for the round.
-    const foe = row.daily ? null : pickLine(db, user.id, record, faced);
     let them: Team;
     let profile: VodProfile;
-    if (foe) {
+    if (foe && foeProfile) {
       them = TeamSchema.parse(JSON.parse(foe.team));
-      profile = withCard(await profileFor(foe.user_id, foe.name, foe.team_name), parseCard(foe.card));
-      profile.runName = foe.run_name ? nameText(JSON.parse(foe.run_name) as [number, number]) : nameText(seedName(foe.run_seed ?? 0));
+      profile = foeProfile;
       faced.push(foe.user_id);
     } else {
       const cpu = cpuTeam(opponentSeed(run), run.round);
       them = cpu.team;
       profile = cpu.profile;
     }
-    const { result, battle } = finishRound(run, them, profile.name);
+    const { result, battle } = finishRound(run, them, profile.name, false);
     // finishRound ran the end of the shop turn first: run.team is the line as it fought.
     const now = Date.now();
-    const line = db.prepare(`INSERT INTO vod_lines (run_id, user_id, rules, round, wins, lives, team, created_at, daily) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(row.id, user.id, row.rules, record.round, record.wins, record.lives, JSON.stringify(run.team), now, row.daily);
-    const fought = db.prepare(`INSERT INTO vod_battles (run_id, line_id, against_line, outcome, created_at) VALUES (?, ?, ?, ?, ?)`)
-      .run(row.id, Number(line.lastInsertRowid), foe?.id ?? null, result.outcome, now);
-    db.prepare(`UPDATE vod_runs SET run = ?, faced = ?, updated_at = ?, wins = ?, lives = ?, rounds = ?, finished_at = ? WHERE id = ?`)
-      .run(JSON.stringify(run), JSON.stringify(faced), now, run.wins, run.lives, run.history.length, run.over ? now : null, row.id);
+    db.exec('BEGIN IMMEDIATE');
+    let fought: number;
+    try {
+      const moved = db.prepare(`UPDATE vod_runs SET run = ?, faced = ?, updated_at = ?, wins = ?, lives = ?, rounds = ?, finished_at = ? WHERE id = ? AND rounds = ?`)
+        .run(JSON.stringify(run), JSON.stringify(faced), now, run.wins, run.lives, run.history.length, run.over ? now : null, row.id, run.history.length - 1);
+      if (Number(moved.changes) !== 1) { db.exec('ROLLBACK'); return c.json({ error: 'That turn was already played.' }, 409); }
+      const line = db.prepare(`INSERT INTO vod_lines (run_id, user_id, rules, round, wins, lives, team, created_at, daily) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(row.id, user.id, row.rules, record.round, record.wins, record.lives, JSON.stringify(run.team), now, row.daily);
+      fought = Number(db.prepare(`INSERT INTO vod_battles (run_id, line_id, against_line, outcome, created_at) VALUES (?, ?, ?, ?, ?)`)
+        .run(row.id, Number(line.lastInsertRowid), foe?.id ?? null, result.outcome, now).lastInsertRowid);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
     // A finished daily says where it placed on the day's board.
     const daily = row.daily && run.over ? dailyPlace(db, row.daily, user.id) : null;
     // A finished run of 3+ wins may drop a piece for the card; then whatever this battle earned.
     if (run.over) dropFor(db, user.id, progressFor(db, user.id), run.wins);
     const unlocked = newlyOwned(before, progressFor(db, user.id));
-    const reply = { run, them, profile, result, winner: battle.winner, battle: Number(fought.lastInsertRowid), unlocked, ...(row.daily ? { daily } : {}) };
+    const reply = { run, them, profile, result, winner: battle.winner, battle: fought, unlocked, ...(row.daily ? { daily } : {}) };
     const lastTurn = JSON.stringify({ round: body.data.round, actions: JSON.stringify(body.data.actions), reply });
     db.prepare(`UPDATE vod_runs SET last_turn = ? WHERE id = ?`).run(lastTurn, row.id);
     return c.json(reply);
@@ -346,7 +380,7 @@ export async function playerCard(id: string, name: string, team: string | null, 
   return { ...withCard(await profileFor(id, name, team), picks), runName };
 }
 
-type LineRow = { id: number; user_id: string; team: string; name: string; team_name: string | null; card: string | null; run_name: string | null; run_seed: number | null };
+type LineRow = { id: number; user_id: string; team: string; name: string; team_name: string | null; card: string | null; hidden: number; run_name: string | null; run_seed: number | null };
 
 /** A stored card, or the plain one when there's none (or it no longer parses). */
 export function parseCard(json: string | null): Card {
@@ -367,7 +401,7 @@ function withCard(p: VodProfile, card: Card): VodProfile {
  */
 function pickLine(db: Db, userId: string, rec: { wins: number; lives: number; round: number }, faced: string[]): LineRow | null {
   const rows = db.prepare(`
-    SELECT l.id, l.user_id, l.team, u.name, u.team AS team_name, u.card,
+    SELECT l.id, l.user_id, l.team, u.name, u.team AS team_name, u.card, u.hide_from_boards AS hidden,
       json_extract(r.run, '$.name') AS run_name, json_extract(r.run, '$.seed') AS run_seed
     FROM vod_lines l JOIN users u ON u.id = l.user_id LEFT JOIN vod_runs r ON r.id = l.run_id
     WHERE l.rules = ? AND l.round = ? AND l.user_id != ? AND l.daily IS NULL AND l.tournament IS NULL AND ${NOT_SUSPENDED}

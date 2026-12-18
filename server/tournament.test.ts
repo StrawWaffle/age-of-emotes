@@ -218,4 +218,30 @@ describe('tournaments', () => {
     expect(r2.standings.filter((x) => x.out === null)).toHaveLength(2);
     expect((db.prepare(`SELECT COUNT(*) AS n FROM user_unlocks WHERE user_id = 'dev:cat' AND reason = 'tournament'`).get() as { n: number }).n).toBe(0);
   });
+  test('after a restart nobody is taken for gone; one on old rules, or one whose rounds keep failing, is closed', async () => {
+    const { db, as, at, now } = setup();
+    const ps = ['rex', 'roy', 'ray'].map(as);
+    for (const p of ps) await p('/tournament/join', {});
+    const id = (db.prepare(`SELECT id FROM tournaments WHERE state = 'running'`).get() as { id: string }).id;
+    // Down for a minute: on the way back up the seats count as seen and the clock gets a full shop.
+    at(now() + 60_000);
+    tournaments(db, { size: 3, now });
+    const e = db.prepare(`SELECT seen_at FROM tournament_entries WHERE tournament_id = ?`).all(id) as { seen_at: number }[];
+    expect(e.every((x) => x.seen_at === now())).toBe(true);
+    expect((db.prepare(`SELECT deadline FROM tournaments WHERE id = ?`).get(id) as { deadline: number }).deadline).toBeGreaterThanOrEqual(now() + SHOP_MS);
+    // A round that throws (a run that no longer parses) three times closes it; its players can join another.
+    db.prepare(`UPDATE vod_runs SET run = '{}' WHERE tournament = ?`).run(id);
+    const t2 = tournaments(db, { size: 3, now });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    at(now() + SHOP_MS + GRACE_MS + 1);
+    for (let k = 0; k < 3; k++) await t2.tick();
+    err.mockRestore();
+    expect((db.prepare(`SELECT state FROM tournaments WHERE id = ?`).get(id) as { state: string }).state).toBe('done');
+    expect((await ps[0]!('/tournament/join', {})).status).toBe(200);
+    // Old rules: closed at start-up.
+    for (const p of ps.slice(1)) await p('/tournament/join', {});
+    db.prepare(`UPDATE tournaments SET rules = rules - 1 WHERE state = 'running'`).run();
+    tournaments(db, { size: 3, now });
+    expect((db.prepare(`SELECT COUNT(*) AS n FROM tournaments WHERE state = 'running'`).get() as { n: number }).n).toBe(0);
+  });
 });

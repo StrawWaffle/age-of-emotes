@@ -181,6 +181,12 @@ export function openDb(dir: string) {
     CREATE INDEX IF NOT EXISTS vod_runs_board ON vod_runs(rules, daily);
     CREATE INDEX IF NOT EXISTS vod_runs_daily_board ON vod_runs(daily, finished_at);
     CREATE INDEX IF NOT EXISTS vod_battles_run ON vod_battles(run_id);
+    -- Unlock progress (a player's winning lines), history (who met your lines), polls for your tournament.
+    CREATE INDEX IF NOT EXISTS vod_lines_user ON vod_lines(user_id);
+    CREATE INDEX IF NOT EXISTS vod_lines_run ON vod_lines(run_id);
+    CREATE INDEX IF NOT EXISTS vod_battles_line ON vod_battles(line_id);
+    CREATE INDEX IF NOT EXISTS vod_battles_against ON vod_battles(against_line);
+    CREATE INDEX IF NOT EXISTS tournament_entries_user ON tournament_entries(user_id);
   `);
   return db;
 }

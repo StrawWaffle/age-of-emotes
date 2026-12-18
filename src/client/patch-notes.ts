@@ -63,6 +63,8 @@ export const PATCHES: Patch[] = [
       { kind: 'fix', label: 'Keys', text: 'The focus stays where it was after each move, a focused emote shows its card, and I opens the whole card.' },
       { kind: 'fix', label: 'Help', text: 'The ? button opens the Basics page of the compendium. Tips no longer cover what they point at.' },
       { kind: 'fix', label: 'Patch notes', text: 'Say what the marks mean, and list stronger and weaker first.' },
+      { kind: 'fix', label: 'Hide me from boards', text: 'Also hides your name from players whose runs meet your line: they see \u201cA player\u201d and your card picks.' },
+      { kind: 'fix', label: 'Turns', text: 'A turn can only be fought once, however often End turn is pressed or the request is sent.' },
       { kind: 'new', label: 'Ready check', text: 'When the tournament lobby fills, anyone who joined more than 2 minutes before has 30 seconds to press Ready, or loses their seat. Rounds don\u2019t wait for a player whose page has closed, and two rounds in a row without moves is out, in last place.' },
       { kind: 'new', label: 'Lobby alert', text: 'Waiting in the tournament lobby, you hear when it starts even with the tab in the background, and can ask for a notification.' },
       { kind: 'note', label: 'Beta', text: 'Card pieces and how they\u2019re earned may still change while the game is in beta, including ones already earned.' },

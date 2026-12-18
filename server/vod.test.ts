@@ -172,4 +172,24 @@ describe('VOD online', () => {
     expect((await a(`/runs/${ra.id}/turn`, { round: 1, actions: [] })).status).toBe(409);
     expect((await a(`/runs/${ra.id}/turn`, { round: 2, actions: [{ t: 'nope' }] })).status).toBe(400);
   });
+
+  test('a turn held open while its round is played is refused, not fought a second time', async () => {
+    const { db } = setup();
+    const app = new Hono().route('/api/vod', vodRoutes(db));
+    const cookie = `${SESSION_COOKIE}=${createSession(db, 'dev:dave', 'dave')}`;
+    const start = (await (await app.request('/api/vod/runs', { method: 'POST', headers: { cookie } })).json()) as { id: string; run: VodRun };
+    const url = `http://x/api/vod/runs/${start.id}/turn`;
+    // The cheat: send the headers now and the body later, after seeing how the round went.
+    let push!: (s: string) => void;
+    let close!: () => void;
+    const body = new ReadableStream<Uint8Array>({ start(ctl) { push = (s) => ctl.enqueue(new TextEncoder().encode(s)); close = () => ctl.close(); } });
+    const held = app.request(new Request(url, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body, duplex: 'half' } as RequestInit));
+    const played = await app.request(url, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: JSON.stringify({ round: 1, actions: shopActions(start.run) }) });
+    expect(played.status).toBe(200);
+    push(JSON.stringify({ round: 1, actions: [{ t: 'buy', offer: 0, slot: 0 }] }));
+    close();
+    expect((await held).status).toBe(409);
+    const n = db.prepare('SELECT COUNT(*) AS n FROM vod_battles WHERE run_id = ?').get(start.id) as { n: number };
+    expect(n.n).toBe(1);
+  });
 });

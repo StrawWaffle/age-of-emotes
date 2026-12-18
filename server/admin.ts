@@ -1,7 +1,8 @@
 // The owner's pages: feedback sent from the game and the VOD balance numbers. Behind a
 // key: only its SHA-256 is here (ADMIN_KEY_SHA256 in the environment overrides it). The
-// key itself is kept outside the repo. Signing in sets a cookie for these pages only.
-import { createHash, timingSafeEqual } from 'node:crypto';
+// key itself is kept outside the repo (32 random characters, so the hash can't be guessed back).
+// Signing in sets a cookie for these pages only, holding a random session token, not the key.
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -45,10 +46,34 @@ const page = (title: string, body: string) => `<!doctype html><meta charset="utf
 <nav><a href="/api/admin">Feedback</a><a href="/api/admin/players">Players</a><a href="/api/admin/tournaments">Tournaments</a><a href="/api/admin/balance">Balance</a><a href="/api/admin/accounts">Shared addresses</a><a href="/api/admin/logout">Sign out</a></nav>
 <h1>${esc(title)}</h1>${body}`;
 
+const SESSION_MS = 30 * 86400_000;
+
+/** Whether a POST comes from these pages themselves (not a form or script on another page). */
+function sameOrigin(c: Context) {
+  const site = c.req.header('sec-fetch-site');
+  if (site) return site === 'same-origin';
+  const origin = c.req.header('origin');
+  try { return !!origin && new URL(origin).host === c.req.header('host'); } catch { return false; }
+}
+
 export function adminRoutes(db: Db) {
   const app = new Hono();
   const tries = new Map<string, number[]>();
-  const isAdmin = (c: Context) => keyOk(getCookie(c, COOKIE));
+  db.exec(`CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)`);
+  const isAdmin = (c: Context) => {
+    const t = getCookie(c, COOKIE);
+    return !!t && !!db.prepare('SELECT 1 FROM admin_sessions WHERE token_hash = ? AND expires_at > ?').get(sha(t).toString('hex'), Date.now());
+  };
+
+  // Never in a frame, no scripts, forms only to here; and every POST from these pages only.
+  app.use('*', async (c, next) => {
+    if (c.req.method === 'POST' && !sameOrigin(c)) return c.text('Forbidden.', 403);
+    await next();
+    c.header('X-Frame-Options', 'DENY');
+    c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    c.header('Referrer-Policy', 'no-referrer');
+    c.header('Cache-Control', 'no-store');
+  });
 
   app.post('/login', async (c) => {
     const ip = c.req.header('cf-connecting-ip') ?? 'local';
@@ -59,11 +84,21 @@ export function adminRoutes(db: Db) {
     tries.set(ip, t);
     const key = String((await c.req.parseBody()).key ?? '');
     if (!keyOk(key)) return c.html(page('Admin', '<p>Wrong key.</p><p><a href="/api/admin">Try again</a></p>'), 401);
-    setCookie(c, COOKIE, key, { httpOnly: true, secure: c.req.url.startsWith('https:'), sameSite: 'Strict', path: '/api/admin', maxAge: 30 * 86400 });
+    const token = randomBytes(32).toString('base64url');
+    db.prepare('DELETE FROM admin_sessions WHERE expires_at < ?').run(now);
+    db.prepare('INSERT INTO admin_sessions (token_hash, expires_at) VALUES (?, ?)').run(sha(token).toString('hex'), now + SESSION_MS);
+    // Behind the tunnel the request looks like http; the API is only served over https.
+    const secure = process.env.NODE_ENV === 'production' || c.req.url.startsWith('https:');
+    setCookie(c, COOKIE, token, { httpOnly: true, secure, sameSite: 'Strict', path: '/api/admin', maxAge: SESSION_MS / 1000 });
     return c.redirect('/api/admin');
   });
 
-  app.get('/logout', (c) => { deleteCookie(c, COOKIE, { path: '/api/admin' }); return c.redirect('/api/admin'); });
+  app.get('/logout', (c) => {
+    const t = getCookie(c, COOKIE);
+    if (t) db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(sha(t).toString('hex'));
+    deleteCookie(c, COOKIE, { path: '/api/admin' });
+    return c.redirect('/api/admin');
+  });
 
   app.use('*', async (c, next) => {
     if (isAdmin(c)) return next();

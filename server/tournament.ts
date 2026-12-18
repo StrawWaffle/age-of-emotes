@@ -66,6 +66,25 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
     WHERE e.user_id = ? AND t.state != 'open' ORDER BY t.started_at DESC LIMIT 1`).get(userId) as TRow | undefined;
   const entryOf = (id: string, userId: string) => db.prepare(`SELECT * FROM tournament_entries WHERE tournament_id = ? AND user_id = ?`).get(id, userId) as ERow | undefined;
 
+  /* ---------------------------------------------------------------- after a restart */
+
+  {
+    const t = now();
+    // A tournament on rules that changed in the meantime can't go on: its lines no longer meet.
+    for (const r of db.prepare(`SELECT id FROM tournaments WHERE state = 'running' AND rules != ?`).all(VOD_RULES) as { id: string }[]) closeBroken(r.id, t);
+    // The server was away, not the players: nobody is taken for gone, and the shop clock gets its time back.
+    db.prepare(`UPDATE tournament_entries SET seen_at = ? WHERE tournament_id IN (SELECT id FROM tournaments WHERE state = 'running')`).run(t);
+    db.prepare(`UPDATE tournaments SET deadline = MAX(COALESCE(deadline, 0), ?) WHERE state = 'running'`).run(t + SHOP_MS);
+  }
+
+  /** Ends a tournament that can't be played on, with no places (and no rewards). */
+  function closeBroken(id: string, at: number) {
+    db.prepare(`UPDATE tournaments SET state = 'done', finished_at = ?, deadline = NULL WHERE id = ?`).run(at, id);
+    db.prepare(`UPDATE vod_runs SET finished_at = COALESCE(finished_at, ?) WHERE tournament = ?`).run(at, id);
+  }
+  /** Rounds that threw, per tournament: after a few in a row it's closed, so its players aren't stuck in it. */
+  const failures = new Map<string, number>();
+
   /* ---------------------------------------------------------------- moving on */
 
   let busy = false;
@@ -103,7 +122,16 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
         const left = entries(r.id).filter((e) => e.out_round === null);
         // A player whose page has gone quiet isn't waited for.
         const allIn = left.every((e) => e.turn_round === r.round || t - e.seen_at > GONE_MS);
-        if (allIn || t >= (r.deadline ?? 0) + GRACE_MS) await playRound(r, left, t);
+        if (!allIn && t < (r.deadline ?? 0) + GRACE_MS) continue;
+        try {
+          await playRound(r, t);
+          failures.delete(r.id);
+        } catch (err) {
+          console.error('tournament round', r.id, err);
+          const n = (failures.get(r.id) ?? 0) + 1;
+          failures.set(r.id, n);
+          if (n >= 3) { closeBroken(r.id, t); failures.delete(r.id); }
+        }
       }
     } finally {
       busy = false;
@@ -120,7 +148,7 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
           .run(id, e.user_id, VOD_RULES, JSON.stringify(run), at, at, run.lives, t.id);
         db.prepare(`UPDATE tournament_entries SET run_id = ? WHERE tournament_id = ? AND user_id = ?`).run(id, t.id, e.user_id);
       }
-      db.prepare(`UPDATE tournaments SET state = 'running', started_at = ?, round = 1, deadline = ? WHERE id = ?`).run(at, at + FIRST_SHOP_MS, t.id);
+      db.prepare(`UPDATE tournaments SET state = 'running', rules = ?, started_at = ?, round = 1, deadline = ? WHERE id = ?`).run(VOD_RULES, at, at + FIRST_SHOP_MS, t.id);
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
@@ -132,7 +160,18 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
   const userRow = (id: string) => db.prepare(`SELECT id, name, team, card, hide_from_boards AS hidden FROM users WHERE id = ?`).get(id) as User;
   const runOf = (runId: string) => VodRunSchema.parse(JSON.parse((db.prepare(`SELECT run FROM vod_runs WHERE id = ?`).get(runId) as { run: string }).run));
 
-  async function playRound(t: TRow, left: ERow[], at: number) {
+  async function playRound(t0: TRow, at: number) {
+    // Every player's card first, which can take a moment (a destiny.gg profile); then the
+    // tournament is read again as it is now and the round played without awaiting anything,
+    // so a turn sent or a player taken out meanwhile isn't lost.
+    const cards = new Map<string, VodProfile>();
+    await Promise.all(entries(t0.id).filter((e) => e.run_id).map(async (e) => {
+      const u = userRow(e.user_id);
+      cards.set(e.user_id, await playerCard(u.id, u.name, u.team, u.card, u.hidden, runOf(e.run_id!)));
+    }));
+    const t = db.prepare(`SELECT * FROM tournaments WHERE id = ?`).get(t0.id) as TRow;
+    if (t.state !== 'running' || t.round !== t0.round) return;
+    const left = entries(t.id).filter((e) => e.out_round === null);
     const round = t.round;
     // Each player's moves, then the end of their shop turn: the lines as they fight.
     type P = { e: ERow; run: VodRun; before: { wins: number; lives: number }; profile: VodProfile; progress: ReturnType<typeof progressFor>; line?: number };
@@ -145,8 +184,7 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
       }
       const before = { wins: run.wins, lives: run.lives };
       endTurn(run);
-      const u = userRow(e.user_id);
-      const profile = await playerCard(u.id, u.name, u.team, u.card, u.hidden, run);
+      const profile = cards.get(e.user_id)!;
       ps.push({ e, run, before, profile, progress: progressFor(db, e.user_id) });
     }
     const by = new Map(ps.map((p) => [p.e.user_id, p]));
@@ -156,12 +194,7 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
     const ghost = odd ? db.prepare(`
       SELECT l.id, l.team, l.user_id FROM tournament_entries e JOIN vod_lines l ON l.run_id = e.run_id
       WHERE e.tournament_id = ? AND e.out_round IS NOT NULL ORDER BY e.out_round DESC, l.round DESC, l.id DESC LIMIT 1`).get(t.id) as { id: number; team: string; user_id: string } | undefined : undefined;
-    let ghostProfile: VodProfile | null = null;
-    if (ghost) {
-      const u = userRow(ghost.user_id);
-      const gRun = runOf((db.prepare(`SELECT run_id FROM tournament_entries WHERE tournament_id = ? AND user_id = ?`).get(t.id, u.id) as { run_id: string }).run_id);
-      ghostProfile = await playerCard(u.id, u.name, u.team, u.card, u.hidden, gRun);
-    }
+    const ghostProfile = ghost ? cards.get(ghost.user_id) ?? null : null;
 
     const replies = new Map<string, Omit<TournamentReply, 'unlocked' | 'place' | 'done'>>();
     db.exec('BEGIN');
@@ -308,6 +341,9 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
     v.lobby.id, v.lobby.count, v.lobby.joined, v.lobby.players.map((p) => p.name), v.lobby.check, v.lobby.ready, v.mine?.id, v.mine?.state, v.mine?.round,
   ])).digest('base64url').slice(0, 16);
   const signed = (v: ReturnType<typeof view>) => ({ ...v, sig: sigOf(v) });
+  /** Long polls held now, per player and in all. */
+  const waiting = new Map<string, number>();
+  let waitingAll = 0;
 
   app.get('/', async (c) => {
     const user = me(c);
@@ -317,12 +353,21 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
     await tick();
     let v = view(user?.id ?? null);
     const wait = c.req.query('wait');
-    if (wait && user) {
-      const until = Date.now() + WAIT_MS;
-      const signal = c.req.raw.signal;
-      while (sigOf(v) === wait && Date.now() < until && !signal?.aborted) {
-        await new Promise((res) => setTimeout(res, 1000));
-        v = view(user.id);
+    // A page holds at most a couple of waits (a second tab), and the server a few thousand.
+    if (wait && user && (waiting.get(user.id) ?? 0) < 2 && waitingAll < 2000) {
+      waiting.set(user.id, (waiting.get(user.id) ?? 0) + 1);
+      waitingAll++;
+      try {
+        const until = Date.now() + WAIT_MS;
+        const signal = c.req.raw.signal;
+        while (sigOf(v) === wait && Date.now() < until && !signal?.aborted) {
+          await new Promise((res) => setTimeout(res, 1000));
+          v = view(user.id);
+        }
+      } finally {
+        const n = (waiting.get(user.id) ?? 1) - 1;
+        if (n > 0) waiting.set(user.id, n); else waiting.delete(user.id);
+        waitingAll--;
       }
     }
     return c.json(signed(v));

@@ -27,6 +27,8 @@ const context = { release: 'test', rules: 1, screen: 'vod', round: 3, online: tr
 const post = (app: Hono, body: unknown, headers: Record<string, string> = {}) =>
   app.request('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '1.2.3.4', ...headers }, body: JSON.stringify(body) });
 
+const SF = { 'sec-fetch-site': 'same-origin' };
+
 describe('feedback and admin', () => {
   test('feedback is kept, with the account when signed in, and limited per hour', async () => {
     const { db, app } = setup();
@@ -44,16 +46,19 @@ describe('feedback and admin', () => {
     const { app } = setup();
     await post(app, { kind: 'bug', text: '<script>alert(1)</script> broke', context });
     expect((await app.request('/api/admin')).status).toBe(401);
-    const bad = await app.request('/api/admin/login', { method: 'POST', body: new URLSearchParams({ key: 'nope' }) });
+    const bad = await app.request('/api/admin/login', { method: 'POST', headers: SF, body: new URLSearchParams({ key: 'nope' }) });
     expect(bad.status).toBe(401);
-    const ok = await app.request('/api/admin/login', { method: 'POST', body: new URLSearchParams({ key: KEY }) });
+    const ok = await app.request('/api/admin/login', { method: 'POST', headers: SF, body: new URLSearchParams({ key: KEY }) });
     expect(ok.status).toBe(302);
     const cookie = ok.headers.get('set-cookie')!.split(';')[0]!;
+    // The cookie is a session token, not the key.
+    expect(cookie).not.toContain(KEY);
+    expect((await app.request('/api/admin', { headers: { cookie } })).headers.get('x-frame-options')).toBe('DENY');
     const page = await (await app.request('/api/admin', { headers: { cookie } })).text();
     expect(page).toContain('&#60;script&#62;');
     expect(page).not.toContain('<script>alert');
     const id = /feedback\/(\d+)\/delete/.exec(page)![1];
-    await app.request(`/api/admin/feedback/${id}/delete`, { method: 'POST', headers: { cookie } });
+    await app.request(`/api/admin/feedback/${id}/delete`, { method: 'POST', headers: { cookie, ...SF } });
     expect(await (await app.request('/api/admin', { headers: { cookie } })).text()).toContain('Nothing yet');
     expect((await app.request('/api/admin/balance', { headers: { cookie } })).status).toBe(200);
   });
@@ -75,10 +80,10 @@ describe('feedback and admin', () => {
   test('the admin can find a player, suspend them (no new runs, off the boards) and lift it', async () => {
     const { db, app } = setup();
     const player = `${SESSION_COOKIE}=${createSession(db, 'dev:carl', 'carl')}`;
-    const ok = await app.request('/api/admin/login', { method: 'POST', body: new URLSearchParams({ key: KEY }) });
+    const ok = await app.request('/api/admin/login', { method: 'POST', headers: SF, body: new URLSearchParams({ key: KEY }) });
     const cookie = ok.headers.get('set-cookie')!.split(';')[0]!;
     expect(await (await app.request('/api/admin/players?q=car', { headers: { cookie } })).text()).toContain('/api/admin/players/dev%3Acarl');
-    const s = await app.request('/api/admin/players/dev%3Acarl/suspend', { method: 'POST', headers: { cookie }, body: new URLSearchParams({ days: '7', reason: 'alts' }) });
+    const s = await app.request('/api/admin/players/dev%3Acarl/suspend', { method: 'POST', headers: { cookie, ...SF }, body: new URLSearchParams({ days: '7', reason: 'alts' }) });
     expect(s.status).toBe(302);
     expect(await (await app.request('/api/admin/players/dev%3Acarl', { headers: { cookie } })).text()).toContain('Suspended until');
     const run = await app.request('/api/vod/runs', { method: 'POST', headers: { cookie: player } });
@@ -87,8 +92,11 @@ describe('feedback and admin', () => {
     // Looking still works.
     expect((await app.request('/api/vod/card', { headers: { cookie: player } })).status).toBe(200);
     // Nobody else can open it without the key.
-    expect((await app.request('/api/admin/players/dev%3Acarl/lift', { method: 'POST' })).status).toBe(401);
-    await app.request('/api/admin/players/dev%3Acarl/lift', { method: 'POST', headers: { cookie } });
+    expect((await app.request('/api/admin/players/dev%3Acarl/lift', { method: 'POST', headers: SF })).status).toBe(401);
+    // Nor can another site (or a sibling page on the shared origin) post with the admin's cookie.
+    expect((await app.request('/api/admin/players/dev%3Acarl/lift', { method: 'POST', headers: { cookie, 'sec-fetch-site': 'same-site' } })).status).toBe(403);
+    expect((await app.request('/api/admin/players/dev%3Acarl/lift', { method: 'POST', headers: { cookie, origin: 'https://strawwaffle.dev', host: 'localhost' } })).status).toBe(403);
+    await app.request('/api/admin/players/dev%3Acarl/lift', { method: 'POST', headers: { cookie, ...SF } });
     expect((await app.request('/api/vod/runs', { method: 'POST', headers: { cookie: player } })).status).toBe(200);
     expect((await app.request('/api/admin/tournaments', { headers: { cookie } })).status).toBe(200);
   });

@@ -27,6 +27,8 @@ export type Env = z.infer<typeof EnvSchema> & { oauth: { id: string; secret: str
 export function loadEnv(): Env {
   const env = EnvSchema.parse(process.env);
   if (env.NODE_ENV === 'production' && env.DEV_LOGIN === '1') throw new Error('DEV_LOGIN is not allowed in production');
+  // Not on a real site either, whatever NODE_ENV says: sign-in as anyone is for this machine only.
+  if (env.DEV_LOGIN === '1' && !['localhost', '127.0.0.1'].includes(new URL(env.SITE_ORIGIN).hostname)) throw new Error('DEV_LOGIN is only for a localhost SITE_ORIGIN');
   const oauth = env.DGG_CLIENT_ID && env.DGG_CLIENT_SECRET && env.DGG_REDIRECT_URI
     ? { id: env.DGG_CLIENT_ID, secret: env.DGG_CLIENT_SECRET, redirect: env.DGG_REDIRECT_URI }
     : null;

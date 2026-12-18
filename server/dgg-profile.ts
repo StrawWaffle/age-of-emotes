@@ -16,7 +16,7 @@ export const profileUrl = (name: string) => `https://www.destiny.gg/u/${encodeUR
 export async function fetchDggProfile(name: string): Promise<VodProfile | null> {
   if (!DGG_NAME.test(name)) return null;
   const url = profileUrl(name);
-  const res = await fetch(url, { headers: { 'User-Agent': 'age-of-emotes' } });
+  const res = await fetch(url, { headers: { 'User-Agent': 'age-of-emotes' }, signal: AbortSignal.timeout(5000) });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`destiny.gg answered ${res.status} for ${url}`);
   return parseDggProfile(await res.text(), url);
@@ -24,6 +24,8 @@ export async function fetchDggProfile(name: string): Promise<VodProfile | null> 
 
 const cache = new Map<string, { at: number; profile: Promise<VodProfile | null> }>();
 const CACHE_MS = 6 * 3600 * 1000;
+/** A failed fetch is remembered too, for less time, so a destiny.gg outage isn't asked about every match. */
+const FAILED_MS = 10 * 60 * 1000;
 
 /** `fetchDggProfile`, kept six hours per name so destiny.gg is asked once per player, not per match. */
 export function cachedDggProfile(name: string): Promise<VodProfile | null> {
@@ -32,7 +34,7 @@ export function cachedDggProfile(name: string): Promise<VodProfile | null> {
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.profile;
   const profile = fetchDggProfile(name);
   cache.set(key, { at: Date.now(), profile });
-  profile.catch(() => cache.delete(key));
+  profile.catch(() => cache.set(key, { at: Date.now() - CACHE_MS + FAILED_MS, profile }));
   return profile;
 }
 

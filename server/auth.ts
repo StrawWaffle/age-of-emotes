@@ -25,7 +25,7 @@ function codeChallenge(verifier: string, secret: string) {
 }
 
 /** Only send people back to our own site after sign-in. */
-function safeReturn(env: Env, to: string | undefined) {
+export function safeReturn(env: Env, to: string | undefined) {
   try {
     const u = new URL(to ?? env.SITE_ORIGIN);
     return u.origin === new URL(env.SITE_ORIGIN).origin ? u.toString() : env.SITE_ORIGIN;
@@ -34,7 +34,8 @@ function safeReturn(env: Env, to: string | undefined) {
   }
 }
 
-export function startLogin(db: Db, env: Env, returnTo: string | undefined): string {
+/** The address to send the browser to, and the state to keep in a cookie so only this browser can finish it. */
+export function startLogin(db: Db, env: Env, returnTo: string | undefined): { url: string; state: string } {
   const oauth = env.oauth;
   if (!oauth) throw new Error('No destiny.gg app configured');
   const state = token();
@@ -50,7 +51,7 @@ export function startLogin(db: Db, env: Env, returnTo: string | undefined): stri
   url.searchParams.set('state', state);
   url.searchParams.set('code_challenge', codeChallenge(verifier, oauth.secret));
   url.searchParams.set('code_challenge_method', 'S256');
-  return url.toString();
+  return { url: url.toString(), state };
 }
 
 export async function finishLogin(db: Db, env: Env, code: string, state: string) {
@@ -108,7 +109,7 @@ export function readCookie(header: string | undefined, name: string) {
   if (!header) return undefined;
   for (const part of header.split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === name) return decodeURIComponent(v.join('='));
+    if (k === name) { try { return decodeURIComponent(v.join('=')); } catch { return undefined; } }
   }
   return undefined;
 }
