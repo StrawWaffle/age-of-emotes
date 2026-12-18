@@ -65,6 +65,8 @@ export const PATCHES: Patch[] = [
       { kind: 'fix', label: 'Patch notes', text: 'Say what the marks mean, and list stronger and weaker first.' },
       { kind: 'fix', label: 'Hide me from boards', text: 'Also hides your name from players whose runs meet your line: they see \u201cA player\u201d and your card picks.' },
       { kind: 'fix', label: 'Turns', text: 'A turn can only be fought once, however often End turn is pressed or the request is sent.' },
+      { kind: 'fix', label: 'Daily challenge', text: 'Its shops, CPU lines and battles are dealt round by round as you play, so nobody can try the day out first. Signed out you play a practice daily with other shops.' },
+      { kind: 'fix', label: 'Shops', text: 'Signed in, your next shop is dealt when the round is fought, so it can\u2019t be worked out from the run ahead.' },
       { kind: 'new', label: 'Ready check', text: 'When the tournament lobby fills, anyone who joined more than 2 minutes before has 30 seconds to press Ready, or loses their seat. Rounds don\u2019t wait for a player whose page has closed, and two rounds in a row without moves is out, in last place.' },
       { kind: 'new', label: 'Lobby alert', text: 'Waiting in the tournament lobby, you hear when it starts even with the tab in the background, and can ask for a notification.' },
       { kind: 'note', label: 'Beta', text: 'Card pieces and how they\u2019re earned may still change while the game is in beta, including ones already earned.' },

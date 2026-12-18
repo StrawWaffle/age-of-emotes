@@ -63,21 +63,27 @@ player's line from the same round and rules version (`VOD_RULES` in `src/sim/vod
 closest in record, one of the ten closest at random, never the same player twice in a
 run; a CPU line when there is none. It fights the battle and keeps the result
 (`vod_runs`, `vod_lines`, `vod_battles` in `server/db.ts`), and the browser plays the
-same battle back from the same data. If the two disagree, the server's count stands and
+same battle back from the same data. The battle's seed, the CPU line and the next shop's
+random state are dealt by the server as the round is fought (`secretInt` in
+`server/secret.ts`, an HMAC with a random key kept in the database, passed to
+`finishRound` as `seed` and `reseed`), so the run the browser holds doesn't tell what comes
+next. The battle row keeps the seed and the CPU's seed, for replays. If the two disagree, the server's count stands and
 the browser sends an error report. At most 60 new runs a player a day. Bump
 `VOD_RULES` with every balance patch so lines from older rules stop being picked.
 
 **Daily challenge** (`src/sim/daily.ts`, `GET`/`POST /api/vod/daily`): one run a day, turning
 over at midnight US Eastern time (EST/EDT) by the server's clock (`GET /daily` sends its clock
 and the next reset, and the menu counts down to it),
-from the day's seed, so everyone opens the same shop, and each round's opponent is the CPU
-line `cpuTeam(opponentSeed(run), round)`, which depends only on the run's seed and the
-round, so everyone meets the same lines. Signed in it's played on the server like an online
-run (a `vod_runs` row with `daily` set), one attempt per player and day: starting again
+from the day's secret seed, so everyone opens the same shop, and each round's CPU line,
+battle seed and next shop are dealt from the day and the round (`'daily-cpu'`, `'daily-battle'`,
+`'daily-shop'`), so everyone meets the same lines and the same moves get the same result, but
+nobody can work out a day's shops and opponents ahead to rehearse it. Signed in it's played
+on the server like an online run (a `vod_runs` row with `daily` set), one attempt per player and day: starting again
 picks the attempt up, a finished one is refused. An attempt from yesterday can still be
 finished; one that a balance patch interrupted starts over. Daily lines are kept (for the
 balance report) but never picked as opponents: they all grow from one shop. Signed out it
-plays in the browser (`aoe-vod-daily-v1`) and isn't ranked. The daily board ranks finished
+plays in the browser (`aoe-vod-daily-v1`) from the public `dailySeed(day)`: a practice daily
+with other shops, not ranked. The daily board ranks finished
 runs by wins, then lives left, then fewer rounds, then who finished first; the last turn's
 reply says where the run placed. `?daily=1` opens it.
 

@@ -73,7 +73,7 @@ describe('tournaments', () => {
       const local = structuredClone(sent[i]!.run);
       for (const a of sent[i]!.actions) expect(vodApply(local, a)).toBeNull();
       const r = v.last!;
-      const mine = finishRound(local, r.them, r.profile.name, true, { seed: r.seed, mirror: r.mirror, endless: true });
+      const mine = finishRound(local, r.them, r.profile.name, true, { seed: r.seed, reseed: r.reseed, mirror: r.mirror, endless: true });
       expect(mine.result.outcome).toBe(r.result.outcome);
       expect(local).toEqual(r.run);
     }

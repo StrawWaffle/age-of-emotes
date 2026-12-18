@@ -330,19 +330,21 @@ export const battleSeed = (runSeed: number, round: number) => (runSeed ^ Math.im
 /**
  * How a round's battle is fought when it isn't the run's own: a tournament pair fights one
  * battle on one seed, the second player from the other side (`mirror`), and a tournament
- * run doesn't end at 10 wins (`endless`), only when the lives run out.
+ * run doesn't end at 10 wins (`endless`), only when the lives run out. A server-played round
+ * deals the next shop from a fresh random state (`reseed`), so the shops after this one can't
+ * be worked out from the run in advance.
  */
-export type RoundOpts = { seed?: number; mirror?: boolean; endless?: boolean };
+export type RoundOpts = { seed?: number; mirror?: boolean; endless?: boolean; reseed?: number };
 
 export function finishRound(run: VodRun, them: Team, opponent: string, record = true, opts: RoundOpts = {}): { result: RoundResult; battle: BattleResult } {
   endTurn(run);
   const battle = runBattle(run.team, them, opts.seed ?? battleSeed(run.seed, run.round), record, opts.mirror);
-  const result = scoreRound(run, battle.winner === 0 ? 'win' : battle.winner === 1 ? 'loss' : 'draw', opponent, opts.endless);
+  const result = scoreRound(run, battle.winner === 0 ? 'win' : battle.winner === 1 ? 'loss' : 'draw', opponent, opts.endless, opts.reseed);
   return { result, battle };
 }
 
 /** Counts a fought round (after endTurn) and opens the next shop. */
-export function scoreRound(run: VodRun, outcome: RoundResult['outcome'], opponent: string, endless = false): RoundResult {
+export function scoreRound(run: VodRun, outcome: RoundResult['outcome'], opponent: string, endless = false, reseed?: number): RoundResult {
   const result: RoundResult = { round: run.round, outcome, opponent };
   run.history.push(result);
   if (outcome === 'win') run.wins += 1;
@@ -352,6 +354,7 @@ export function scoreRound(run: VodRun, outcome: RoundResult['outcome'], opponen
   run.round += 1;
   run.gold = VOD_GOLD;
   run.sold = false;
+  if (reseed !== undefined) run.rng = reseed >>> 0;
   restock(run);
   return result;
 }

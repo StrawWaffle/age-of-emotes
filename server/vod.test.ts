@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hono } from 'hono';
 import { describe, expect, test, vi } from 'vitest';
-import { finishRound, vodApply, type VodAction, type VodRun } from '../src/sim/vod';
+import { finishRound, runBattle, vodApply, type Team, type VodAction, type VodRun } from '../src/sim/vod';
 import { createSession, SESSION_COOKIE } from './auth';
 import { openDb } from './db';
 import { vodRoutes } from './vod';
@@ -53,13 +53,23 @@ describe('VOD online', () => {
     const actions = shopActions(local);
     const res = await a(`/runs/${start.id}/turn`, { round: 1, actions });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { run: VodRun; them: never; profile: { cpu: boolean; name: string }; result: { outcome: string } };
+    const body = (await res.json()) as { run: VodRun; them: never; profile: { cpu: boolean; name: string }; result: { outcome: string }; seed: number; reseed: number };
     expect(body.profile.cpu).toBe(true);
-    // The browser gets the same battle from the same moves and opponent.
+    // The browser gets the same battle from the same moves, opponent and seeds the server dealt.
     for (const x of actions) expect(vodApply(local, x)).toBeNull();
-    const mine = finishRound(local, body.them, body.profile.name);
+    const ahead = structuredClone(local);
+    const mine = finishRound(local, body.them, body.profile.name, true, { seed: body.seed, reseed: body.reseed });
     expect(mine.result.outcome).toBe(body.result.outcome);
     expect(local).toEqual(body.run);
+    // The next shop couldn't have been worked out from the run as it was.
+    finishRound(ahead, body.them, body.profile.name, false, { seed: body.seed });
+    expect(ahead.rng).not.toBe(body.run.rng);
+    // The battle's replay meets the same CPU line on the same seed, with the same result.
+    const rep = (await (await a(`/battles/${(body as unknown as { battle: number }).battle}`)).json()) as { a: Team; b: Team; seed: number; mirror: boolean; outcome: string };
+    expect(rep.b).toEqual(body.them);
+    expect(rep.seed).toBe(body.seed);
+    const w = runBattle(rep.a, rep.b, rep.seed, false, rep.mirror).winner;
+    expect(w === 0 ? 'win' : w === 1 ? 'loss' : 'draw').toBe(rep.outcome);
   });
 
   test('the next player of that round meets the saved line, and never their own', async () => {

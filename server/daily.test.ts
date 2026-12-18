@@ -70,7 +70,8 @@ describe('daily challenge', () => {
     const da = (await (await a('/daily', {})).json()) as Daily;
     const db_ = (await (await b('/daily', {})).json()) as Daily;
     expect(da.day).toBe(dailyDay());
-    expect(da.run).toEqual(newRun(dailySeed(da.day)));
+    // The ranked daily's seed is the server's secret: not the public one the signed-out daily practises on.
+    expect(da.run).not.toEqual(newRun(dailySeed(da.day)));
     expect(db_.run).toEqual(da.run);
     expect(da.id).not.toBe(db_.id);
     // The same moves meet the same opponent with the same result, round after round.

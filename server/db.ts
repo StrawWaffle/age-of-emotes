@@ -175,6 +175,8 @@ export function openDb(dir: string) {
   if (!cols('tournaments').includes('check_at')) db.exec('ALTER TABLE tournaments ADD COLUMN check_at INTEGER;');
   if (!cols('tournament_entries').includes('ready_at')) db.exec('ALTER TABLE tournament_entries ADD COLUMN ready_at INTEGER; ALTER TABLE tournament_entries ADD COLUMN misses INTEGER NOT NULL DEFAULT 0;');
   if (!cols('vod_battles').includes('seed')) db.exec('ALTER TABLE vod_battles ADD COLUMN seed INTEGER; ALTER TABLE vod_battles ADD COLUMN mirror INTEGER;');
+  // Secret seeds (20 Dec): the CPU line a battle met, now dealt by the server (server/secret.ts).
+  if (!cols('vod_battles').includes('cpu')) db.exec('ALTER TABLE vod_battles ADD COLUMN cpu INTEGER;');
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS vod_battles_share ON vod_battles(share) WHERE share IS NOT NULL;
     CREATE UNIQUE INDEX IF NOT EXISTS vod_runs_daily_once ON vod_runs(user_id, daily) WHERE daily IS NOT NULL;

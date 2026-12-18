@@ -25,12 +25,13 @@ import {
   FIRST_SHOP_MS, GONE_MS, GRACE_MS, LOBBY_SEEN_MS, MAX_ROUNDS, MISSES_OUT, pairUp, placeLast, placeOut, READY_KEEP_MS, READY_MS, SHOP_MS, TOURNAMENT_SIZE, WATCH_MS, type Standing,
 } from '../src/sim/tournament';
 import {
-  battleSeed, cpuTeam, endTurn, newRun, opponentSeed, runBattle, scoreRound, TeamSchema, VodActionSchema, VodRunSchema, vodApply, VOD_RULES,
+  cpuTeam, endTurn, newRun, runBattle, scoreRound, TeamSchema, VodActionSchema, VodRunSchema, vodApply, VOD_RULES,
   type RoundResult, type Team, type VodProfile, type VodRun,
 } from '../src/sim/vod';
 import { SESSION_COOKIE, userForSession } from './auth';
 import type { Db } from './db';
 import { dropFor, progressFor } from './unlocks';
+import { secretInt } from './secret';
 import { parseCard, playerCard } from './vod';
 
 /** How long a lobby page's ?wait= request is held at most (Cloudflare gives up at 100 s). */
@@ -43,7 +44,7 @@ type ERow = { tournament_id: string; user_id: string; joined_at: number; seen_at
 
 /** What a page gets back for a tournament round: like an online turn's reply, plus the seed and side of the shared battle. */
 export type TournamentReply = {
-  run: VodRun; them: Team; profile: VodProfile; result: RoundResult; battle: number; seed: number; mirror: boolean;
+  run: VodRun; them: Team; profile: VodProfile; result: RoundResult; battle: number; seed: number; mirror: boolean; reseed: number;
   unlocked: string[]; place: number | null; done: boolean;
 };
 
@@ -205,18 +206,20 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
         p.line = Number(r.lastInsertRowid);
       };
       ps.forEach(addLine);
-      const fought = (p: P, against: number | null, outcome: RoundResult['outcome'], seed: number, mirror: boolean) => Number(db.prepare(`
-        INSERT INTO vod_battles (run_id, line_id, against_line, outcome, created_at, seed, mirror) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-        .run(p.e.run_id, p.line!, against, outcome, at, seed, mirror ? 1 : 0).lastInsertRowid);
-      const settle = (p: P, them: Team, foe: VodProfile, against: number | null, outcome: RoundResult['outcome'], seed: number, mirror: boolean) => {
-        const result = scoreRound(p.run, outcome, foe.name, true);
-        const battle = fought(p, against, outcome, seed, mirror);
-        replies.set(p.e.user_id, { run: p.run, them, profile: foe, result, battle, seed, mirror });
+      const fought = (p: P, against: number | null, outcome: RoundResult['outcome'], seed: number, mirror: boolean, cpu: number | null) => Number(db.prepare(`
+        INSERT INTO vod_battles (run_id, line_id, against_line, outcome, created_at, seed, mirror, cpu) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(p.e.run_id, p.line!, against, outcome, at, seed, mirror ? 1 : 0, cpu).lastInsertRowid);
+      // Each run's next shop is dealt from a secret (server/secret.ts), so it can't be worked out ahead.
+      const settle = (p: P, them: Team, foe: VodProfile, against: number | null, outcome: RoundResult['outcome'], seed: number, mirror: boolean, cpu: number | null = null) => {
+        const reseed = secretInt(db, 'shop', p.e.run_id!, round + 1);
+        const result = scoreRound(p.run, outcome, foe.name, true, reseed);
+        const battle = fought(p, against, outcome, seed, mirror, cpu);
+        replies.set(p.e.user_id, { run: p.run, them, profile: foe, result, battle, seed, mirror, reseed });
       };
       for (const [x, y] of pairs) {
         const a = by.get(x)!;
         const b = by.get(y)!;
-        const seed = battleSeed(a.run.seed, round);
+        const seed = secretInt(db, 'battle', a.e.run_id!, round);
         const them = { a: structuredClone(a.run.team), b: structuredClone(b.run.team) };
         const won = runBattle(them.a, them.b, seed, false).winner;
         settle(a, them.b, b.profile, b.line!, won === 0 ? 'win' : won === 1 ? 'loss' : 'draw', seed, false);
@@ -226,20 +229,22 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
       }
       if (odd) {
         const p = by.get(odd)!;
-        const seed = battleSeed(p.run.seed, round);
+        const seed = secretInt(db, 'battle', p.e.run_id!, round);
         let them: Team;
         let foe: VodProfile;
+        let cpuSeed: number | null = null;
         if (ghost && ghostProfile) {
           them = TeamSchema.parse(JSON.parse(ghost.team));
           foe = ghostProfile;
         } else {
-          // The same CPU line a replay of this battle works out (server/vod.ts replayFrom).
-          const cpu = cpuTeam(opponentSeed(p.run), round);
+          // Stored with the battle, so a replay meets the same CPU line (server/vod.ts replayFrom).
+          cpuSeed = secretInt(db, 'cpu', p.e.run_id!, round);
+          const cpu = cpuTeam(cpuSeed, round);
           them = cpu.team;
           foe = cpu.profile;
         }
         const won = runBattle(p.run.team, them, seed, false).winner;
-        settle(p, them, foe, ghost?.id ?? null, won === 0 ? 'win' : won === 1 ? 'loss' : 'draw', seed, false);
+        settle(p, them, foe, ghost?.id ?? null, won === 0 ? 'win' : won === 1 ? 'loss' : 'draw', seed, false, cpuSeed);
         db.prepare(`UPDATE tournament_entries SET last_foe = NULL WHERE tournament_id = ? AND user_id = ?`).run(t.id, odd);
       }
 

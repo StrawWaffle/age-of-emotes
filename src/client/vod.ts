@@ -755,8 +755,9 @@ export class VodScreen {
     const runSeed = this.run.seed;
     const cpu = opponentSeed(this.run);
     // The round is scored now (so a reload can't undo it); the board then plays it back.
-    // A tournament battle is the pair's one battle, on its seed and from this player's side.
-    const opts = server?.seed !== undefined ? { seed: server.seed, mirror: server.mirror, endless: true } : {};
+    // An online battle is fought on the seed the server dealt, and the next shop comes from its
+    // random state; a tournament battle is the pair's one battle, from this player's side.
+    const opts = server ? { seed: server.seed, reseed: server.reseed, mirror: server.mirror, endless: !!this.tour } : {};
     let { result, battle } = finishRound(this.run, them, name, true, opts);
     if (this.tour && server) { this.tour.place = server.place ?? null; this.tour.done = !!server.done; }
     const share: Watching['share'] = server
@@ -1096,11 +1097,8 @@ export class VodScreen {
       window.setTimeout(() => {
         if (this.battle !== b || this.phase !== 'result') return;
         audio.sfx('hit', { power: heft(q.v.atk), pan: ((x1 / window.innerWidth) * 2 - 1) * 0.7 });
-        heart.animate([
-          { transform: heart.getAttribute('transform')! + ' translate(0 0)' },
-          { transform: heart.getAttribute('transform')! + ` translate(${i % 2 ? -3 : 3} 1)` },
-          { transform: heart.getAttribute('transform')! + ' translate(0 0)' },
-        ], { duration: 140 });
+        // `translate` adds to the heart's place (its transform attribute) instead of replacing it.
+        heart.animate([{ translate: '0px 0px' }, { translate: `${i % 2 ? -3 : 3}px 1px` }, { translate: '0px 0px' }], { duration: 140 });
       }, landAt(i));
     });
     // The crosses wait for the last hit.

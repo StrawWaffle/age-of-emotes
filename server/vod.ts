@@ -5,9 +5,12 @@
 // line when there's none. The battle is fought here and counted here; the browser
 // replays the same battle from the same data to show it.
 //
-// The daily challenge is a run of the same kind with the day's seed (src/sim/daily.ts):
-// one per player and day (from midnight US Eastern), always against the day's CPU line for that round, so
-// everyone meets the same opponents. Its lines stay out of the pool other players meet:
+// The daily challenge is a run of the same kind with the day's seed: one per player and day
+// (from midnight US Eastern), always against the day's CPU line for that round, so everyone
+// meets the same opponents. The ranked daily's seeds are secret (server/secret.ts), and each
+// round's next shop, CPU line and battle seed are only dealt as the round is fought, so a
+// day's shops and opponents can't be worked out and rehearsed beforehand. The signed-out
+// daily in the browser plays from the public seed (src/sim/daily.ts): practice, not the same run. Its lines stay out of the pool other players meet:
 // they all grow from one shared shop, so the pool would fill with near copies of one line.
 import { randomBytes, randomInt } from 'node:crypto';
 import { Hono, type Context } from 'hono';
@@ -17,7 +20,8 @@ import {
   battleSeed, cpuProfile, cpuTeam, finishRound, newRun, opponentSeed, vodApply, TeamSchema, VodActionSchema, VodRunSchema, VOD_RULES,
   type Team, type VodProfile, type VodRun,
 } from '../src/sim/vod';
-import { dailySeed, dayBefore, dailyDay, nextDailyAt } from '../src/sim/daily';
+import { dayBefore, dailyDay, nextDailyAt } from '../src/sim/daily';
+import { secretInt } from './secret';
 import { CardSchema, DEFAULT_CARD, looksOf, type Card } from '../src/sim/card';
 import { nameText, seedName } from '../src/sim/run-names';
 import { SESSION_COOKIE, userForSession } from './auth';
@@ -120,7 +124,7 @@ export function vodRoutes(db: Db) {
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
     const day = dailyDay();
     const had = dailyRow(user.id, day);
-    const run = newRun(dailySeed(day));
+    const run = newRun(secretInt(db, 'daily', day));
     const now = Date.now();
     if (had && (had.finished_at !== null || had.rules === VOD_RULES)) {
       // Already started: carry on with it. Finished: that was today's go.
@@ -183,7 +187,7 @@ export function vodRoutes(db: Db) {
   /** The replay of a battle: both lines, the seed and both cards, as its player saw it. */
   const replayFrom = async (where: string, arg: string | number) => {
     const r = db.prepare(`
-      SELECT b.id, b.outcome, b.seed, b.mirror, l.team AS a, l.round, l.rules, ru.run, ru.user_id, u.name, u.team AS user_team, u.card, u.hide_from_boards AS hidden,
+      SELECT b.id, b.outcome, b.seed, b.mirror, b.cpu, l.team AS a, l.round, l.rules, ru.run, ru.user_id, u.name, u.team AS user_team, u.card, u.hide_from_boards AS hidden,
         al.team AS b, al.user_id AS foe_id, fu.name AS foe_name, fu.team AS foe_team, fu.card AS foe_card, fu.hide_from_boards AS foe_hidden, fr.run AS foe_run
       FROM vod_battles b JOIN vod_lines l ON l.id = b.line_id JOIN vod_runs ru ON ru.id = b.run_id JOIN users u ON u.id = ru.user_id
       LEFT JOIN vod_lines al ON al.id = b.against_line LEFT JOIN users fu ON fu.id = al.user_id LEFT JOIN vod_runs fr ON fr.id = al.run_id
@@ -198,7 +202,7 @@ export function vodRoutes(db: Db) {
       b = JSON.parse(r.b) as Team;
       right = await playerCard(r.foe_id, r.foe_name ?? '', r.foe_team, r.foe_card, r.foe_hidden ?? 0, r.foe_run ? (JSON.parse(r.foe_run) as VodRun) : null);
     } else {
-      const cpu = cpuTeam(opponentSeed({ ...run, round: r.round }), r.round);
+      const cpu = cpuTeam(r.cpu ?? opponentSeed({ ...run, round: r.round }), r.round);
       b = cpu.team;
       right = cpu.profile;
     }
@@ -228,13 +232,13 @@ export function vodRoutes(db: Db) {
   app.get('/history', (c) => {
     const user = me(c);
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
-    type Row = { id: number; outcome: string; at: number; round: number; rules: number; daily: string | null; tournament: string | null; run: string; foe_id: string | null; foe_name: string | null; foe_hidden: number | null; foe_card: string | null; foe_run_name: string | null; foe_seed: number | null };
+    type Row = { id: number; cpu: number | null; outcome: string; at: number; round: number; rules: number; daily: string | null; tournament: string | null; run: string; foe_id: string | null; foe_name: string | null; foe_hidden: number | null; foe_card: string | null; foe_run_name: string | null; foe_seed: number | null };
     const who = (id: string, name: string | null, hidden: number | null, card: string | null, runName: string | null, seed: number | null) => ({
       name: hidden ? 'A player' : name ?? '', url: hidden || !name || id.startsWith('dev:') || !DGG_NAME.test(name) ? null : profileUrl(name), cpu: false,
       photo: parseCard(card).photo ?? 'Chatting', runName: runName ? nameText(JSON.parse(runName) as [number, number]) : nameText(seedName(seed ?? 0)),
     });
     const mine = (db.prepare(`
-      SELECT b.id, b.outcome, b.created_at AS at, l.round, l.rules, r.daily, r.tournament, r.run,
+      SELECT b.id, b.cpu, b.outcome, b.created_at AS at, l.round, l.rules, r.daily, r.tournament, r.run,
         al.user_id AS foe_id, fu.name AS foe_name, fu.hide_from_boards AS foe_hidden, fu.card AS foe_card,
         json_extract(fr.run, '$.name') AS foe_run_name, json_extract(fr.run, '$.seed') AS foe_seed
       FROM vod_battles b JOIN vod_lines l ON l.id = b.line_id JOIN vod_runs r ON r.id = b.run_id
@@ -244,7 +248,7 @@ export function vodRoutes(db: Db) {
       if (x.foe_id) vs = who(x.foe_id, x.foe_name, x.foe_hidden, x.foe_card, x.foe_run_name, x.foe_seed);
       else {
         const run = JSON.parse(x.run) as VodRun;
-        const p = cpuProfile(opponentSeed({ ...run, round: x.round }));
+        const p = cpuProfile(x.cpu ?? opponentSeed({ ...run, round: x.round }));
         vs = { name: p.name, url: null, cpu: true, photo: p.photo, runName: p.runName };
       }
       return { battle: x.id, outcome: x.outcome, at: x.at, round: x.round, rules: x.rules, daily: !!x.daily, tournament: !!x.tournament, vs };
@@ -252,7 +256,7 @@ export function vodRoutes(db: Db) {
     // Battles against your lines: the other player's outcome turned round to your line's.
     const flip: Record<string, string> = { win: 'loss', loss: 'win', draw: 'draw' };
     const theirs = (db.prepare(`
-      SELECT b.id, b.outcome, b.created_at AS at, l.round, l.rules, NULL AS daily, r.tournament, r.run,
+      SELECT b.id, b.cpu, b.outcome, b.created_at AS at, l.round, l.rules, NULL AS daily, r.tournament, r.run,
         r.user_id AS foe_id, u.name AS foe_name, u.hide_from_boards AS foe_hidden, u.card AS foe_card,
         json_extract(r.run, '$.name') AS foe_run_name, json_extract(r.run, '$.seed') AS foe_seed
       FROM vod_battles b JOIN vod_lines al ON al.id = b.against_line JOIN vod_lines l ON l.id = b.line_id
@@ -319,18 +323,24 @@ export function vodRoutes(db: Db) {
     const { row, run } = now_;
     const before = progressFor(db, user.id);
     const faced = JSON.parse(row.faced) as string[];
+    // This round's secret numbers: a daily's are the day's, the same for every player.
+    const deal = (what: string, round: number) => row.daily ? secretInt(db, `daily-${what}`, row.daily, round) : secretInt(db, what, row.id, round);
     let them: Team;
     let profile: VodProfile;
+    let cpuSeed: number | null = null;
     if (foe && foeProfile) {
       them = TeamSchema.parse(JSON.parse(foe.team));
       profile = foeProfile;
       faced.push(foe.user_id);
     } else {
-      const cpu = cpuTeam(opponentSeed(run), run.round);
+      cpuSeed = deal('cpu', run.round);
+      const cpu = cpuTeam(cpuSeed, run.round);
       them = cpu.team;
       profile = cpu.profile;
     }
-    const { result, battle } = finishRound(run, them, profile.name, false);
+    const seed = deal('battle', run.round);
+    const reseed = deal('shop', run.round + 1);
+    const { result, battle } = finishRound(run, them, profile.name, false, { seed, reseed });
     // finishRound ran the end of the shop turn first: run.team is the line as it fought.
     const now = Date.now();
     db.exec('BEGIN IMMEDIATE');
@@ -341,8 +351,8 @@ export function vodRoutes(db: Db) {
       if (Number(moved.changes) !== 1) { db.exec('ROLLBACK'); return c.json({ error: 'That turn was already played.' }, 409); }
       const line = db.prepare(`INSERT INTO vod_lines (run_id, user_id, rules, round, wins, lives, team, created_at, daily) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(row.id, user.id, row.rules, record.round, record.wins, record.lives, JSON.stringify(run.team), now, row.daily);
-      fought = Number(db.prepare(`INSERT INTO vod_battles (run_id, line_id, against_line, outcome, created_at) VALUES (?, ?, ?, ?, ?)`)
-        .run(row.id, Number(line.lastInsertRowid), foe?.id ?? null, result.outcome, now).lastInsertRowid);
+      fought = Number(db.prepare(`INSERT INTO vod_battles (run_id, line_id, against_line, outcome, created_at, seed, mirror, cpu) VALUES (?, ?, ?, ?, ?, ?, 0, ?)`)
+        .run(row.id, Number(line.lastInsertRowid), foe?.id ?? null, result.outcome, now, seed, cpuSeed).lastInsertRowid);
       db.exec('COMMIT');
     } catch (e) {
       db.exec('ROLLBACK');
@@ -354,7 +364,7 @@ export function vodRoutes(db: Db) {
     // A finished run of 3+ wins may drop a piece for the card; then whatever this battle earned.
     if (run.over) dropFor(db, user.id, progressFor(db, user.id), run.wins);
     const unlocked = newlyOwned(before, progressFor(db, user.id));
-    const reply = { run, them, profile, result, winner: battle.winner, battle: fought, unlocked, ...(row.daily ? { daily } : {}) };
+    const reply = { run, them, profile, result, winner: battle.winner, battle: fought, unlocked, seed, reseed, ...(row.daily ? { daily } : {}) };
     const lastTurn = JSON.stringify({ round: body.data.round, actions: JSON.stringify(body.data.actions), reply });
     db.prepare(`UPDATE vod_runs SET last_turn = ? WHERE id = ?`).run(lastTurn, row.id);
     return c.json(reply);
@@ -364,7 +374,7 @@ export function vodRoutes(db: Db) {
 }
 
 type ReplayRow = {
-  outcome: string; seed: number | null; mirror: number | null; a: string; round: number; rules: number; run: string; user_id: string; name: string; user_team: string | null; card: string | null; hidden: number;
+  outcome: string; seed: number | null; mirror: number | null; cpu: number | null; a: string; round: number; rules: number; run: string; user_id: string; name: string; user_team: string | null; card: string | null; hidden: number;
   b: string | null; foe_id: string | null; foe_name: string | null; foe_team: string | null; foe_card: string | null; foe_hidden: number | null; foe_run: string | null;
 };
 

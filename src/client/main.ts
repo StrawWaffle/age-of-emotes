@@ -513,7 +513,7 @@ function showDaily() {
     const s = savedDaily(day);
     if (s?.over) set(`Played signed out: ${record(s)}. Sign in to get on the board.`, 'See the board');
     else if (s) set(`Round ${s.round}, ${record(s)}. Played signed out, so it isn't on the board.`, 'Continue daily');
-    else set("Everyone gets the same shop and meets the same CPU lines. You can play it signed out, but only signed-in runs go on the board.", "Play today's daily");
+    else set("Everyone gets the same shop and meets the same CPU lines. Signed out you play a practice daily with other shops; sign in to play the ranked one.", "Play today's daily");
     return;
   }
   const mine = daily?.mine;

@@ -13,8 +13,11 @@ export type OnlineRun = { id: string; run: VodRun };
 export type DailyPlace = { day: string; rank: number; of: number };
 export type TurnReply = {
   run: VodRun; them: Team; profile: VodProfile; result: RoundResult; daily?: DailyPlace | null; battle?: number; unlocked?: string[];
-  /** A tournament round: the pair's one battle seed, whether this side is the mirrored one, and a place once out (or over). */
-  seed?: number; mirror?: boolean; place?: number | null; done?: boolean;
+  /**
+   * The battle's seed and the next shop's random state, dealt by the server; in a tournament
+   * also whether this side is the mirrored one, and a place once out (or over).
+   */
+  seed?: number; reseed?: number; mirror?: boolean; place?: number | null; done?: boolean;
 };
 
 /** Why a call failed: `stale` carries the server's run to adopt. */
