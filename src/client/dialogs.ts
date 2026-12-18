@@ -86,8 +86,17 @@ function changeRow(c: Change) {
   return el('li', { className: `row ${c.kind}` }, pic, mark, text);
 }
 
+/** Balance changes (stronger, weaker) first, the rest in the order they were written. */
 function patchBody(p: Patch) {
-  return el('ul', { className: 'changes' }, ...p.changes.map(changeRow));
+  const balance = (c: Change) => (c.kind === 'up' || c.kind === 'down' ? 0 : 1);
+  return el('ul', { className: 'changes' }, ...[...p.changes].sort((a, b) => balance(a) - balance(b)).map(changeRow));
+}
+
+/** What the marks mean, once, above the patches. */
+function marksLegend() {
+  const kinds: ChangeKind[] = ['up', 'down', 'new', 'fix'];
+  return el('p', { className: 'legend' }, ...kinds.map((k) => el('span', {},
+    el('span', { className: `mark ${k}`, textContent: MARKS[k].mark, ariaHidden: 'true' }), ` ${MARKS[k].label}`)));
 }
 
 export function openPatchNotes() {
@@ -106,7 +115,7 @@ export function openPatchNotes() {
     d.append(patchBody(p));
     return d;
   });
-  paperDialog('Patch notes', ...parts).classList.add('patch-notes');
+  paperDialog('Patch notes', marksLegend(), ...parts).classList.add('patch-notes');
 }
 
 /** Shows the notes once after a new patch. A first visit just remembers the current one. */

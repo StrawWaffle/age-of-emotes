@@ -309,7 +309,9 @@ export function openCardEditor(opts: EditorOpts = {}) {
   const d = paperDialog('Your card',
     h('div', { className: 'card-editor' },
       h('div', { className: 'preview' }, preview, ...(opts.tryBattle ? [tryBtn] : []), putBack, h('p', { className: 'small' }, note), count, beta, status),
-      h('div', { className: 'picks' }, tabs, pages.card, pages.battle, pages.desk)));
+      h('div', { className: 'picks' }, tabs,
+        h('p', { className: 'small how-locked' }, 'Greyed pieces aren\u2019t yours yet: tap one to try it on and see how to earn it. A blue outline is rare, purple epic, gold legendary.'),
+        pages.card, pages.battle, pages.desk)));
   d.classList.add('card-dialog');
   show('card');
   draw();

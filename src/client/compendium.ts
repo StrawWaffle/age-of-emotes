@@ -109,6 +109,9 @@ function basicsTab() {
     p('A run:', `win ${VOD_WINS} battles before you lose ${VOD_LIVES} lives. Each round you shop, then your line fights another player's line from the same round (or a CPU's).`),
     p('Gold:', `emotes cost ${BUY_COST}, items ${ITEM_COST}, a roll ${ROLL_COST}. Selling gives back the emote's level. Freeze keeps a shop card for next round.`),
     p('Merging:', `put an emote on the same emote: 3 copies make level 2, ${MAX_COPIES} make level 3.`),
+    p('Cards:', `the die in a card's corner is its era, 1 to ${AGES.length} (${AGES.map((a) => a.name).join(', ')}). Later eras open in the shop on rounds ${ERA_ROUND.slice(1).join(', ')} and hit harder. A taped stripe is a holiday look.`),
+    p('Classes:', 'two or more Yee, Pepe, Christmas, Halloween or Pride emotes in your line switch on a bonus. The Classes and duos tab lists them.'),
+    p('Help on the board:', 'tap or hover anything to see what it does; hold a card to see all of it.'),
     p('Battle:', 'the two fronts hit each other at the same time, every turn, until one line is empty. Ranged and other abilities go off as their text says. Who acts first when both would is drawn by lot.'),
     h('h3', {}, 'Keywords and statuses'),
     ...KEYWORDS.map(([, name, text]) => p(`${name}:`, text)),
@@ -116,7 +119,7 @@ function basicsTab() {
 }
 
 /** Opens the compendium on a tab. */
-export function openCompendium() {
+export function openCompendium(tab = 0) {
   const tabs = [['Emotes', emotesTab], ['Items', itemsTab], ['Classes and duos', classesTab], ['Basics', basicsTab]] as const;
   const bar = h('div', { className: 'tabs', role: 'tablist' });
   const pane = h('div', { className: 'pane', role: 'tabpanel' });
@@ -132,6 +135,6 @@ export function openCompendium() {
   });
   const d = paperDialog('Compendium', bar, pane);
   d.classList.add('compendium');
-  pick(0);
+  pick(tab);
   return d;
 }

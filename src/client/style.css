@@ -686,7 +686,7 @@ body:has(#game:not([hidden])) { background: var(--bg); }
   }
   .menu-head { grid-column: 1; grid-row: 1; gap: 8px 10px; margin-bottom: 10px; }
   .menu-head .avatar { width: 44px; height: 44px; background-size: 34px auto; }
-  .menu-title { min-width: 0; }
+  .menu-title { min-width: 0; flex: 1 1 200px; }
   .menu-title h1 { font-size: 32px; }
   .menu-title p { font-size: 15px; }
   #menu-audio { flex-basis: auto; order: 3; }
@@ -838,8 +838,8 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .vod-bar .pickinfo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; font-size: 16px; line-height: 1.15; }
 .vod-bar .pickinfo > b { font-weight: 400; font-size: 18px; white-space: nowrap; }
 .vod-bar .pickinfo .badge { flex: none; }
-.vod-bar .pickinfo > span:last-child { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-@media (max-height: 480px) { .vod-bar .pickinfo { font-size: 14px; } .vod-bar .pickinfo > b { font-size: 16px; } .vod-bar .pickinfo .badge { transform: scale(0.85); } }
+.vod-bar .pickinfo > span:last-child { min-width: 0; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-height: 480px) { .vod-bar .pickinfo { font-size: 14px; line-height: 1.08; } .vod-bar .pickinfo > b { font-size: 16px; } .vod-bar .pickinfo .badge { transform: scale(0.85); } }
 .vod-bar .end { flex-direction: column; gap: 0; line-height: 1.05; }
 .vod-bar .end .left { font-size: 13px; opacity: 0.85; }
 .vod-bar kbd { display: none; }
@@ -856,6 +856,13 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .vod-coach.docked p { margin: 0; }
 .vod-coach.docked .row { flex: none; }
 .vod-coach.docked button { min-height: 26px; font-size: 14px; padding: 0 8px; }
+/* A dialog over the game hides the tip, which would otherwise show through. */
+body:has(dialog[open]) .vod-coach { visibility: hidden; }
+/* Touch: every button in the top bar and the coach is at least 32 px tall, so a thumb can hit it. */
+@media (pointer: coarse) {
+  .vod .vod-top button, .vod-coach button, .vod-coach.docked button { min-height: 32px; min-width: 32px; }
+  .vod-top { min-height: 34px; }
+}
 .coach-target { outline: 3px dashed var(--focus) !important; outline-offset: 4px; animation: ring 900ms ease-in-out infinite alternate; }
 @keyframes ring { to { outline-offset: 8px; } }
 
@@ -919,6 +926,11 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .patch-notes .row.down .mark { color: var(--them-ink); }
 .patch-notes .row.fix .mark, .patch-notes .row.new .mark { color: var(--gold-ink); }
 .patch-notes .row.note { color: var(--soft); font-size: 16px; }
+.patch-notes .legend { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 0 0 8px; font-size: 16px; color: var(--soft); }
+.patch-notes .legend .mark { font-size: 14px; }
+.patch-notes .legend .mark.up { color: var(--me-ink); }
+.patch-notes .legend .mark.down { color: var(--them-ink); }
+.patch-notes .legend .mark.new, .patch-notes .legend .mark.fix { color: var(--gold-ink); }
 .patch-notes .row .text b { font-weight: 400; text-decoration: underline 2px var(--hi); text-underline-offset: 3px; }
 .patch-notes .n { font-family: var(--num); font-size: 0.86em; font-weight: 500; }
 .vod .fig .tag { white-space: nowrap; }
@@ -1029,8 +1041,8 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 
 /* The sound controls and theme button are added by script: hold their space so the menu doesn't jump. */
 .menu-head #menu-audio { min-height: 38px; }
-/* Under about 475 px the button and three sliders wrap to two rows. */
-@media (max-width: 475px) { .menu-head #menu-audio { min-height: 68px; } }
+/* On the menu the sliders are in the Volumes dialog: the mute and Volumes buttons fit on one row. */
+.menu .audio-controls .vol { display: none; }
 .menu-head #theme-slot { display: inline-block; min-width: 40px; min-height: 36px; }
 
 /* ---- Moving emotes (emoteIcon and playIcons in hud.ts). A card's picture plays once when it
@@ -1251,6 +1263,15 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
   .card-editor { grid-template-columns: 1fr; }
   .card-editor .photo-picks { max-height: 40dvh; }
 }
+/* A landscape phone: the card stays in view beside the picks while you scroll them. */
+@media (max-height: 520px) and (min-width: 560px) {
+  .card-editor { grid-template-columns: 200px 1fr; gap: 14px; }
+  .card-editor .preview { position: sticky; top: 0; }
+  .card-editor .preview .vod-foe { width: 190px; margin: 6px 0 8px; }
+  .card-editor .preview .small:not(.status) { font-size: 13px; }
+  .card-editor .photo-picks { max-height: none; }
+}
+.card-editor .how-locked { margin: 6px 0 8px; color: var(--soft); }
 
 /* The lineup before the first blow (showLineup in vod.ts): both cards in full, the team names large. */
 .vod-lineup {
@@ -1305,7 +1326,20 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .card-editor .photo-pick.locked { opacity: 0.35; filter: grayscale(1); }
 .card-editor .locked:hover { opacity: 0.7; }
 .card-editor .collected { margin-top: 10px; }
-.vod .vod-result .unlock-note { flex-basis: 100%; margin: 2px 0 0; font-size: 15px; line-height: 1.25; color: var(--ink); }
+.vod-board.sent .vod-line, .vod-board.sent .vod-shop { opacity: .55; }
+.vod-bar .sent-note { font-size: 17px; }
+.vod .vod-result .unlock-chip {
+  font: inherit; font-size: 15px; line-height: 1.2; min-height: 32px; padding: 3px 10px; cursor: pointer;
+  color: var(--gold-ink); background: var(--card); border: 2px solid var(--gold-ink); border-radius: 8px;
+}
+.vod .vod-result .unlock-chip:hover { background: var(--paper); }
+.vod .vod-result .run-summary {
+  flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 12px;
+  margin-top: 2px; padding-top: 4px; border-top: 2px dashed var(--soft); font-size: 16px;
+}
+.vod .vod-result .run-summary .team-name { font-weight: 700; }
+.vod .vod-result .final-line { display: inline-flex; align-items: flex-end; gap: 2px; height: 28px; }
+.vod .vod-result .run-summary .sign-in { flex-basis: 100%; font-size: 15px; color: var(--ink); text-decoration: underline 2px var(--hi); text-underline-offset: 3px; }
 
 /* A player's taunt in the lineup: an emote in a speech bubble off their card. */
 .vod-lineup .card-wrap { position: relative; }
@@ -1384,3 +1418,20 @@ html.held .vod { position: fixed; top: 0; left: max(0px, calc((var(--app-w) - 11
 .chip.ko-fly, .chip.ko-cross, .chip.ko-crumple, .chip.ko-erase, .chip.ko-deleted, .chip.ko-banned,
 .chip.win-stars, .chip.win-sticker, .chip.win-aplus, .chip.win-stamp, .chip.win-confetti,
 .chip.toy-die, .chip.toy-duck, .chip.toy-mug, .chip.toy-stapler, .chip.tape-none, .chip.arena-page { display: none; }
+
+/* A phone on its side: the cards are sized by the width, not squeezed to the minimum. Less room
+   around each card (the stats sit on its bottom edge, the name is smaller) is what lets them grow. */
+@media (max-height: 480px) {
+  .vod-linewrap { padding-top: 30px; padding-bottom: 24px; gap: 4px; }
+  .vod .cell .front-tag { bottom: -17px; }
+  .vod-top { gap: 10px; }
+  .vod-shopwrap { padding-top: 8px; padding-bottom: 8px; }
+  .cell { min-height: calc(var(--col, 100px) * 0.56 + 40px); }
+  .fig { padding: 15px 3px 20px; margin-bottom: 4px; gap: 0; }
+  .fig .stats { bottom: -9px; transform: translateX(-50%) scale(0.82); }
+  .fig .name { font-size: 12px; line-height: 1.05; }
+  /* The Shop label goes in the paper's margin, turned on its side, instead of taking a line. */
+  .vod .vod-shopwrap > .label { position: absolute; left: 22px; top: 50%; margin: 0; padding: 0 4px; font-size: 15px; transform: translate(-50%, -50%) rotate(-90deg); }
+  .vod .vod-shopwrap > .label:active { transform: translate(-50%, -50%) rotate(-90deg); }
+}
+@media (max-height: 340px) { .fig .name { display: none; } .fig { padding-bottom: 16px; } }

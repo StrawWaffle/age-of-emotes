@@ -38,6 +38,7 @@ import type { Card, Looks } from '../sim/card';
 import { countOfflineBattle, loadMyCard, myCard, myProfile, openCardEditor, unlockName } from './card';
 import { offlineLink, onlineLink, type Replay } from './replay';
 import { openCompendium } from './compendium';
+import { loginUrl } from './online';
 
 const SAVE_KEY = 'aoe-vod-run-v2';
 /** A signed-out daily run: { day, run }, kept apart from the normal run. */
@@ -133,6 +134,22 @@ type Src = { k: 'offer'; i: number } | { k: 'item' } | { k: 'slot'; i: number };
 type Dest = { k: 'slot'; i: number } | { k: 'sell' } | { k: 'freeze' };
 const srcKey = (s: Src) => (s.k === 'item' ? 'item' : `${s.k}:${s.i}`);
 const sameSrc = (a: Src | null, b: Src | null) => !!a && !!b && srcKey(a) === srcKey(b);
+/** A selector that finds the same control after a redraw. */
+function focusKey(el: HTMLElement): string | null {
+  const fig = el.closest<HTMLElement>('[data-src]');
+  if (fig) return `[data-src="${fig.dataset.src}"]`;
+  const cell = el.closest<HTMLElement>('[data-drop]');
+  // An empty spot that's just been filled: the emote now in it.
+  if (cell && el.classList.contains('spot')) return `[data-drop="${cell.dataset.drop}"] .spot, [data-drop="${cell.dataset.drop}"] [data-src]`;
+  const btn = el.closest<HTMLElement>('.vod-bar button, .vod-top button');
+  const cls = btn && [...btn.classList].find((c) => !['big', 'primary', 'ready'].includes(c));
+  return btn && cls ? `${btn.closest('.vod-bar') ? '.vod-bar' : '.vod-top'} button.${cls}` : null;
+}
+const srcOf = (key: string | undefined): Src | null => {
+  if (key === 'item') return { k: 'item' };
+  const m = /^(offer|slot):(\d+)$/.exec(key ?? '');
+  return m ? { k: m[1] as 'offer' | 'slot', i: Number(m[2]) } : null;
+};
 
 type Watching = {
   res: BattleResult; result: RoundResult; name: string; profile: VodProfile; round: number;
@@ -252,9 +269,12 @@ export class VodScreen {
   private tip!: HTMLElement;
   private tipFor: HTMLElement | null = null;
   private tipPinned = false;
+  /** Whether the last input was the keyboard: then focus opens notes and cards. */
+  private byKeys = false;
   private onTheme = () => readPalette();
 
   private keyHandler = (e: KeyboardEvent) => {
+    this.byKeys = true;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return;
     // Enter or Space on a focused button (Roll, "?", an emote, a spot) is that button's, not End turn's.
     if ((e.key === 'Enter' || e.key === ' ') && e.target instanceof Element && e.target !== document.body && e.target.closest('button, a, [role=button], [tabindex]')) return;
@@ -279,6 +299,11 @@ export class VodScreen {
     else if (e.key === 'Enter') { e.preventDefault(); this.fight(); }
     else if (e.key === 'Escape') this.select(null);
     else if (e.key === 'c') openCompendium();
+    // I: the whole card of what's picked, or of what has the focus.
+    else if (e.key === 'i') {
+      const src = p ?? srcOf((document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-src]')?.dataset.src);
+      if (src) this.showPop(src, true);
+    }
   };
   private resize = () => { this.sizeCanvas(); this.draw(); };
 
@@ -373,6 +398,19 @@ export class VodScreen {
       if (t && !(t === this.tipFor && !this.tip.hidden && this.tipPinned)) this.showTip(t, true);
       else this.hideTip();
     });
+    // From the keyboard: a note opens when its button gets the focus, and an emote's card when the emote does.
+    root.addEventListener('pointerdown', () => { this.byKeys = false; }, true);
+    root.addEventListener('focusin', (e) => {
+      const t = e.target as HTMLElement;
+      if (!this.byKeys) return;
+      if (t.dataset.tip) { this.showTip(t, false); return; }
+      const src = this.phase === 'shop' && !this.pick ? srcOf(t.dataset.src) : null;
+      if (src) this.showPop(src);
+    });
+    root.addEventListener('focusout', () => {
+      if (!this.tipPinned) this.hideTip();
+      if (!this.els.pop.classList.contains('pinned')) this.hidePop();
+    });
     root.addEventListener('pointerover', (e) => {
       if (e.pointerType !== 'mouse' || this.tipPinned) return;
       const t = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]');
@@ -417,6 +455,22 @@ export class VodScreen {
 
   /* ------------------------------------------------------------ actions */
 
+  /** The end of a run on the banner: the team, the line it finished with, its record, and for a
+   *  signed-out run, where signing in would have put it. */
+  private runSummary(run: VodRun): HTMLElement {
+    const count = (o: string) => run.history.filter((r) => r.outcome === o).length;
+    const [w, l, d] = [count('win'), count('loss'), count('draw')];
+    const line = h('span', { className: 'final-line' });
+    // Front on the right, as on the board.
+    for (const u of [...run.team].reverse()) if (u) line.append(emoteIcon(u.emote, u.look, 28));
+    line.setAttribute('aria-label', `Final line: ${run.team.filter(Boolean).map((u) => u!.emote).join(', ')}`);
+    line.setAttribute('role', 'img');
+    const record = `${w} ${w === 1 ? 'win' : 'wins'}, ${l} ${l === 1 ? 'loss' : 'losses'}${d ? `, ${d} ${d === 1 ? 'draw' : 'draws'}` : ''}`;
+    return h('div', { className: 'run-summary' },
+      h('span', { className: 'team-name' }, runName(run)), line, h('span', { className: 'record' }, record),
+      ...(this.online || this.replayOf ? [] : [h('a', { className: 'link sign-in', href: loginUrl() }, 'Sign in to keep your runs and play the daily board')]));
+  }
+
   private act(a: VodAction, at?: HTMLElement | null) {
     // A tournament turn that's been sent is settled: it waits for the others.
     if (this.tour && (this.tour.sent === this.run.round || this.tour.done)) { this.refuse(this.tour.done ? 'The tournament is over.' : 'Your turn is in. Waiting for the others.', at ?? null); return false; }
@@ -459,10 +513,10 @@ export class VodScreen {
   }
 
   /** A refused move: the thing shakes and the reason shows next to it. */
-  private refuse(why: string, at: HTMLElement | null) {
+  private refuse(why: string, at: HTMLElement | null, ms = Math.max(2200, why.length * 45)) {
     audio.sfx('deny');
     if (at?.isConnected) replay(at, 'nope');
-    this.toast(why, 2200, at);
+    this.toast(why, ms, at);
   }
 
   /** The action for putting `src` on `dest`, or null when it makes no sense. */
@@ -603,6 +657,12 @@ export class VodScreen {
       const a = this.actionFor(p, { k: 'slot', i: slot });
       const why = a && vodRefusal(this.run, a);
       if (why && /gold/.test(why)) { this.refuse(why, this.els.stage.querySelector<HTMLElement>(`[data-src="${srcKey(p)}"]`)); return; }
+      // A shop emote onto a different one in a full line: there's no room, so say how to make some
+      // (rather than quietly picking up the one tapped).
+      if (p.k === 'offer' && src?.k === 'slot' && this.run.team.every(Boolean)) {
+        this.refuse('Your line is full. Sell one (drag it to Sell), or drop a copy of one you have on it to merge.', this.els.line.querySelector<HTMLElement>(`[data-drop="slot:${slot}"]`));
+        return;
+      }
       // Can't go there: an emote there gets picked instead; an empty spot says why.
       if (!src) {
         const a = this.actionFor(p, { k: 'slot', i: slot });
@@ -709,6 +769,7 @@ export class VodScreen {
       this.draw();
     }
     if (m.state === 'done' && this.phase === 'shop') { t.done = true; t.place = m.place; this.draw(); }
+    else if (this.phase === 'shop' && t.sent === this.run.round) { this.els.board.classList.add('sent'); this.drawBar(); }
     this.drawTourClock();
   }
 
@@ -1054,8 +1115,12 @@ export class VodScreen {
       ...(this.daily && run.over ? [h('span', { className: 'daily-note' }, this.dailyPlace
         ? `#${this.dailyPlace.rank} of ${this.dailyPlace.of} today`
         : this.online ? 'On today\u2019s board' : 'Played signed out: not on the board')] : []),
-      ...(b.unlocked.length ? [h('button', { type: 'button', className: 'link unlock-note', onclick: () => openCardEditor() },
-        `New for your card: ${b.unlocked.map(unlockName).join(', ')}`)] : []),
+      ...(run.over && !this.tour ? [this.runSummary(run)] : []),
+      ...(b.unlocked.length ? [h('button', {
+        type: 'button', className: 'unlock-chip', onclick: () => openCardEditor(),
+        title: b.unlocked.map(unlockName).join(', '),
+        ariaLabel: `${b.unlocked.length} new card ${b.unlocked.length === 1 ? 'piece' : 'pieces'}: ${b.unlocked.map(unlockName).join(', ')}. Open your card`,
+      }, `${b.unlocked.length} new card ${b.unlocked.length === 1 ? 'piece' : 'pieces'}`)] : []),
     );
     res.hidden = false;
     if (r.outcome === 'loss') this.throwAtLife(b);
@@ -1398,7 +1463,17 @@ export class VodScreen {
 
   /* ------------------------------------------------------------ drawing the board */
 
+  /** Redraws, keeping the keyboard focus on the same thing (a card, a spot, a bar button) when it's rebuilt. */
   private draw() {
+    const was = document.activeElement as HTMLElement | null;
+    const keep = was && was !== document.body && this.root.contains(was) ? focusKey(was) : null;
+    this.drawAll();
+    if (keep && !(document.activeElement && this.root.contains(document.activeElement) && document.activeElement !== document.body)) {
+      this.root.querySelector<HTMLElement>(keep)?.focus({ preventScroll: true });
+    }
+  }
+
+  private drawAll() {
     if (this.tipFor && !this.tipFor.isConnected) this.hideTip();
     const run = this.run;
     const { top, stage, board, canvas } = this.els;
@@ -1407,6 +1482,7 @@ export class VodScreen {
     stage.dataset.era = String(topEra(watching ? this.battle!.round : run.round));
     // While the shop slides away it stays in view under the canvas.
     board.hidden = !!watching && !board.classList.contains('leave');
+    board.classList.toggle('sent', !watching && !!this.tour && this.tour.sent === run.round && !this.tour.done);
     canvas.hidden = !watching;
     const lined = !!watching && !!this.battle?.lineup;
     this.els.foe.hidden = !watching || lined;
@@ -1421,7 +1497,7 @@ export class VodScreen {
       ...(this.tour ? this.tourTags() : []),
       ...(this.daily ? [tipped(h('button', { type: 'button', className: 'daily-tag' }, 'Daily'), this.online ? TIPS.daily : `${TIPS.daily} Played signed out, it isn't on the board.`)] : []),
       tipped(h('button', { type: 'button', className: 'round' }, `Round ${watching ? this.battle!.round : run.round}`), TIPS.round),
-      ...(watching ? [] : [tipped(h('button', { type: 'button', className: 'help', textContent: '?' }), TIPS.help, 'How to play'),
+      ...(watching ? [] : [h('button', { type: 'button', className: 'help', textContent: '?', ariaLabel: 'How to play', title: 'How to play', onclick: () => openCompendium(3) }),
         h('button', { type: 'button', className: 'book', textContent: 'Compendium', title: 'Every emote, item, class and duo (C)', onclick: () => openCompendium() })]),
       ...(this.replayOf ? [h('span', { className: 'replay-tag' }, this.replayOf.label ?? 'Replay')] : [
         stat('lives', 'Lives', `${shown.lives}`, `${shown.lives} of ${VOD_LIVES} lives left`, TIPS.lives),
@@ -1508,12 +1584,17 @@ export class VodScreen {
         return;
       }
       el.style.maxWidth = '';
-      const r = target.getBoundingClientRect();
+      // Tips about the line sit under the whole line, and the shop's under the shop, so the note
+      // never covers where it tells you to drop things. The rest go above their target.
+      const lineTip = step.target === 'front' || step.target === 'line';
+      const r = (lineTip ? this.els.line : target).getBoundingClientRect();
       const w = el.offsetWidth;
       const hh = el.offsetHeight;
-      const x = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2));
-      // Above its target unless that would cover the top bar.
-      const above = r.top - hh - 12 > this.els.top.getBoundingClientRect().bottom;
+      const t = target.getBoundingClientRect();
+      const x = Math.max(6, Math.min(innerWidth - w - 6, t.left + t.width / 2 - w / 2));
+      const fitsBelow = r.bottom + 12 + hh < innerHeight - 6;
+      const fitsAbove = r.top - hh - 12 > this.els.top.getBoundingClientRect().bottom;
+      const above = (lineTip || step.target === 'shop') ? !fitsBelow && fitsAbove : fitsAbove;
       el.style.left = `${x}px`;
       el.style.top = `${above ? r.top - hh - 12 : Math.min(innerHeight - hh - 6, r.bottom + 12)}px`;
       el.classList.toggle('below', !above);
@@ -1574,7 +1655,7 @@ export class VodScreen {
     }
 
     // Classes you have at least one of: counting toward a bonus (outlined), or on (filled, with the bonus).
-    // The "?" note lists them all.
+    // The compendium lists them all.
     classes.replaceChildren(...CLASSES.filter((c) => c.count(run.team) > 0).map((c) => {
       const n = c.count(run.team);
       const tier = c.tiers.filter((t) => n >= t).length;
@@ -1622,6 +1703,18 @@ export class VodScreen {
         h('span', { className: 'zone idle' }),
         h('button', { type: 'button', className: 'big', textContent: 'Standings', onclick: () => openStandings(t.standings, t.round, t.done) }),
         h('button', { type: 'button', className: 'big primary end', textContent: 'Menu', onclick: () => this.onExit() }));
+      return;
+    }
+    // A tournament turn that's sent: the shop is settled until the round is played.
+    if (this.tour && this.tour.sent === run.round) {
+      const waiting = this.tour.standings.filter((s) => s.out === null && !s.ready && !s.you && !s.away).length;
+      bar.replaceChildren(
+        h('button', { type: 'button', className: 'big roll', disabled: true }, 'Roll', h('span', { className: 'coin' }, String(ROLL_COST))),
+        h('span', { className: 'zone idle' }),
+        h('span', { className: 'spacer pickinfo sent-note', role: 'status' }, waiting
+          ? `Your turn is in. Waiting for ${waiting} ${waiting === 1 ? 'player' : 'players'}.`
+          : 'Your turn is in. The round starts soon.'),
+        h('button', { type: 'button', className: 'big primary end', disabled: true }, 'Sent'));
       return;
     }
     const roll = h('button', { type: 'button', className: 'big roll', disabled: run.gold < ROLL_COST || !!run.over },
@@ -2777,7 +2870,6 @@ const TIPS = {
   gold: `You get ${VOD_GOLD} gold every round, and what you don't spend is gone. An emote costs ${BUY_COST}, an item ${ITEM_COST}, a roll ${ROLL_COST}. Selling an emote gives back 1 gold per level.`,
   front: 'The emote on the right fights first, against the enemy front. When it falls, the next one steps up. Drag emotes to change the order.',
   shop: `Emotes (${BUY_COST} gold) and an item (${ITEM_COST} gold) for sale this round. Drag one onto your line to buy it, or onto the same emote to merge. Freeze one to keep it for next round.`,
-  help: `Buy emotes from the shop (${BUY_COST} gold), put them in your line, then End turn to fight. Three copies of an emote make level 2, six make level 3. The die in a card's corner is its era, 1 to ${AGES.length} (${AGES.map((a) => a.name).join(', ')}): later eras open in later rounds and hit harder. Classes: two or more Yee, Pepe, Christmas, Halloween or Pride emotes in your line switch on a bonus; the taped stripe on a card is its holiday look. Tap or hover anything to see what it does.`,
 };
 
 /** Restart a one-shot CSS animation. */
@@ -3011,10 +3103,10 @@ const COACH_KEY = 'aoe.coach';
  */
 const COACH: { round: number; target: keyof typeof COACH_TARGET; text: string; done?: (a: VodAction) => boolean }[] = [
   { round: 1, target: 'shop', text: `Drag an emote from the shop onto your line, or tap it and then a spot. Each costs ${BUY_COST} gold.`, done: (a) => a.t === 'buy' },
-  { round: 1, target: 'front', text: 'The emote on the right is your front: it fights first. Drag emotes along the line to change the order.', done: (a) => a.t === 'move' || a.t === 'insert' },
+  { round: 1, target: 'front', text: 'The emote on the right is your front: it fights first. Drag emotes along the line to change the order.', done: (a) => a.t === 'move' || a.t === 'insert' || a.t === 'buy' },
   { round: 1, target: 'roll', text: `Roll for a new shop (${ROLL_COST} gold). Freeze an offer to keep it for next round, or drag one of yours to Sell.`, done: (a) => a.t === 'roll' || a.t === 'freeze' || a.t === 'sell' },
   { round: 1, target: 'end', text: `End turn when you're ready: your line fights another one from the same round. ${VOD_WINS} wins finish the run; ${VOD_LIVES} losses end it.` },
-  { round: 2, target: 'line', text: 'Three copies of an emote make level 2, six make level 3. Drop a copy from the shop onto it. Tap anything to see what it does.', done: (a) => a.t === 'buy' },
+  { round: 2, target: 'line', text: 'Three copies of an emote make level 2, six make level 3. Drop a copy from the shop onto it. Tap anything to see what it does, or hold it for the whole card.', done: (a) => a.t === 'buy' },
 ];
 const COACH_TARGET = {
   shop: '.vod-shop .fig', front: '.vod-line .front-tag', roll: '.vod-bar .roll', end: '.vod-bar .end', line: '.vod-line .fig',
@@ -3195,7 +3287,7 @@ function gainText(a: number, hp: number) {
  */
 /** The volumes, from the shop or a battle. One set of controls, made once and reused. */
 let soundPanel: HTMLElement | null = null;
-function openSound() {
+export function openSound() {
   soundPanel ??= audioControls();
   paperDialog('Sound', soundPanel).classList.add('sound-dialog');
 }

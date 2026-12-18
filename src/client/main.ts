@@ -16,7 +16,7 @@ import { preload } from './sprites';
 import { Stream, type StreamEls } from './stream';
 import { audio, audioControls } from './audio';
 import { Cues } from './cues';
-import { VodScreen, savedDaily, savedRun } from './vod';
+import { VodScreen, openSound, savedDaily, savedRun } from './vod';
 import { clearReplayAddress, replayFromAddress } from './replay';
 import { clearPending, currentOnlineRun, fetchReplay, dailyStatus, startDaily, startOnlineRun, VodApiError, type DailyStatus, type OnlineRun, type RetiredRun } from './vod-online';
 import { dayLabel, openBoards, serverNow, syncClock, untilNextDaily } from './boards';
@@ -390,7 +390,16 @@ async function setupOnline() {
 }
 
 $('audio-controls').replaceWith(Object.assign(audioControls(), { id: 'audio-controls' }));
-$('menu-audio')?.append(audioControls());
+// On the menu just the mute button and a Volumes button; the sliders open in a dialog.
+{
+  const ac = audioControls();
+  const vols = document.createElement('button');
+  vols.type = 'button';
+  vols.textContent = 'Volumes';
+  vols.onclick = () => openSound();
+  ac.append(vols);
+  $('menu-audio')?.append(ac);
+}
 $('theme-slot')?.replaceWith(themeButton());
 audio.music('menu');
 
