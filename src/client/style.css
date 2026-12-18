@@ -1392,6 +1392,28 @@ body:has(dialog[open]) .vod-coach { visibility: hidden; }
 .vod .vod-result .final-line { display: inline-flex; align-items: flex-end; gap: 2px; height: 28px; }
 .vod .vod-result .run-summary .sign-in { flex-basis: 100%; font-size: 15px; color: var(--ink); text-decoration: underline 2px var(--hi); text-underline-offset: 3px; }
 
+/* Phones on their side, a finished run: both corner cards shrink to name tags (no taunt) so
+   the result's summary fits between them. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .vod:has(.vod-result .run-summary) .vod-foe { max-width: 25%; }
+  .vod:has(.vod-result .run-summary) .vod-foe .taunt,
+  .vod:has(.vod-result .run-summary) .vod-foe .tags { display: none; }
+  .vod:has(.vod-result .run-summary) .vod-result { max-width: 46%; }
+}
+/* The smallest phones on their side: a finished run's result fits between the two corner
+   cards. The record says what "out of lives, N wins" did, so that line goes. */
+@media (orientation: landscape) and (max-height: 340px) {
+  .vod .vod-result:has(.run-summary) { max-width: 46%; padding: 2px 10px 4px; gap: 0 8px; font-size: 14px; }
+  .vod .vod-result:has(.run-summary) strong { font-size: 22px; }
+  .vod .vod-result:has(.run-summary) .marks { height: 15px; }
+  .vod .vod-result:has(.run-summary) .more { display: none; }
+  .vod .vod-result .run-summary { gap: 0 8px; padding-top: 2px; font-size: 14px; }
+  .vod .vod-result .final-line { height: 22px; }
+  .vod .vod-result .final-line > * { scale: .8; transform-origin: bottom; }
+  .vod .vod-result .run-summary .sign-in { font-size: 13px; line-height: 1.2; }
+  .vod .vod-result .unlock-chip { min-height: 24px; padding: 1px 8px; font-size: 13px; }
+}
+
 /* A player's taunt in the lineup: an emote in a speech bubble off their card. */
 .vod-lineup .card-wrap { position: relative; }
 .vod-lineup .taunt-bubble {
