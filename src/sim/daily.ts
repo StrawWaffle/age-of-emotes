@@ -21,7 +21,9 @@ function eastern(t: number) {
 export const dailyDay = (t: number = Date.now()) => new Date(eastern(t)).toISOString().slice(0, 10);
 
 /** When the next daily opens after `t`: the next midnight in US Eastern time. */
-export function nextDailyAt(t: number = Date.now()): number {
+export function nextDailyAt(now: number = Date.now()): number {
+  // Whole seconds: the zone's wall clock has no milliseconds.
+  const t = Math.floor(now / 1000) * 1000;
   const day = dailyDay(t);
   const midnight = Date.parse(`${day}T00:00:00Z`) + 86_400_000; // tomorrow 00:00 on the Eastern wall clock
   // The wall clock is behind UTC by the zone's offset; check it again at the answer, in case

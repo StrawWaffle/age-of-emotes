@@ -11,5 +11,6 @@ test('the daily turns over at midnight US Eastern, through the clock changes', (
   expect(new Date(nextDailyAt(at('2026-07-01T03:59:00Z'))).toISOString()).toBe('2026-07-01T04:00:00.000Z');
   // The night the clocks go back: the next midnight is EST again.
   expect(new Date(nextDailyAt(at('2026-11-01T04:30:00Z'))).toISOString()).toBe('2026-11-02T05:00:00.000Z');
+  expect(nextDailyAt(at('2026-12-18T00:45:12.869Z')) % 1000).toBe(0);
   expect(dayBefore('2026-03-01')).toBe('2026-02-28');
 });
