@@ -422,7 +422,7 @@ function showSavedVod() {
   const where = signedIn ? 'Online run' : 'Offline run in this browser';
   $('vod-saved').hidden = !r && !signedIn;
   $('vod-saved').textContent = r
-    ? `${where}: round ${r.round}, ${r.wins} wins, ${r.lives} lives left.`
+    ? `${where}: round ${r.round}, ${r.wins} ${r.wins === 1 ? 'win' : 'wins'}, ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left.`
     : retired ? `A balance patch ended your run at round ${retired.round} with ${retired.wins} wins. Start a new one on the new rules.`
     : signedIn ? "Your squad fights other players' squads, and theirs fight yours." : '';
   $('play-vod').textContent = r ? 'Continue run' : 'Start a run';
