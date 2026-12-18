@@ -20,6 +20,7 @@ export const PATCHES: Patch[] = [
     title: 'No look-alike holiday versions',
     changes: [
       { kind: 'fix', who: 'Klappa', text: 'Klappa and SCHIZO no longer come as Pride versions, and BLICKY no longer comes as Christmas or Halloween versions. destiny.gg tags their normal picture as the holiday one, so those versions looked the same but still counted for holiday classes.' },
+      { kind: 'new', label: 'Tournament', text: 'Play a run or the daily while you wait in the lobby. A tag at the bottom shows you still have your seat, and when it starts you\u2019re taken to it after a short countdown.' },
       ENDED,
     ],
   },

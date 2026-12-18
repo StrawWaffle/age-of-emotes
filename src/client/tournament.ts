@@ -2,9 +2,10 @@
 // own page (who's in, once you've joined; Join and Leave; a link to share), and the
 // standings window. While you're in the lobby the page keeps a request waiting on the
 // server, which answers as soon as anything changes (a hidden tab's timers can slow to once
-// a minute, an answer arriving doesn't); asking also keeps your place. When it starts you're
-// taken to the first shop (or shown a banner if you're in a run), with a sound, the tab's
-// title and, if you allowed it, a browser notification.
+// a minute, an answer arriving doesn't); asking also keeps your place, from any screen, so
+// a player can play a run or the daily while they wait (a chip says they're queued). When it
+// starts they're taken to the first shop (from a run, after a short countdown), with a
+// sound, the tab's title and, if they allowed it, a browser notification.
 import { MAX_ROUNDS, TOURNAMENT_SIZE } from '../sim/tournament';
 import { audio } from './audio';
 import { el, paperDialog } from './dialogs';
@@ -69,6 +70,12 @@ export function tournamentCard(hooks: Hooks) {
   /** The player lost their seat by missing a ready check. */
   let missed = false;
   let ticker = 0;
+  /** The countdown before a run gives way to the tournament. */
+  let goTimer = 0;
+  /** "In the tournament lobby, 7 of 12", over any other screen while queued. */
+  const chip = el('div', { className: 'tour-queue', role: 'status' });
+  chip.hidden = true;
+  document.body.append(chip);
   const checkSecs = (until: number) => Math.max(0, Math.ceil((until - (Date.now() + skew)) / 1000));
   const link = () => `${location.origin}${location.pathname}?tournament=1`;
 
@@ -145,7 +152,7 @@ export function tournamentCard(hooks: Hooks) {
       const more = l.size - l.check.ready;
       lead = `The lobby is full and you\u2019re ready. Waiting for ${more} ${more === 1 ? 'player' : 'players'} to press Ready. Anyone who doesn\u2019t loses their seat, and it fills again.`;
     } else if (l.joined) {
-      lead = `You\u2019re in. ${left === 0 ? 'Starting\u2026' : `${left} more to go.`} Keep this page open. The background is fine. You\u2019ll hear when it fills, and you may need to press Ready.`;
+      lead = `You\u2019re in. ${left === 0 ? 'Starting\u2026' : `${left} more to go.`} Play a run or the daily while you wait. You keep your seat as long as the game is open in a tab, even in the background. When it fills you\u2019ll hear it and may need to press Ready, and when it starts you\u2019re taken to it.`;
       const b = el('button', { type: 'button', className: 'big', textContent: 'Leave' });
       b.onclick = () => void act(b, leaveTournament);
       buttons.push(b);
@@ -226,8 +233,36 @@ export function tournamentCard(hooks: Hooks) {
 
   /** The banner over a run: what's happening and one button. */
   const showBanner = (text: string, label: string, go: () => void) => {
-    banner.replaceChildren(text, ' ', el('button', { type: 'button', className: 'primary', textContent: label, onclick: () => { banner.hidden = true; go(); } }));
+    window.clearInterval(goTimer);
+    banner.replaceChildren(text, ' ', el('button', { type: 'button', className: 'primary', textContent: label, onclick: () => { window.clearInterval(goTimer); banner.hidden = true; go(); } }));
     banner.hidden = false;
+    chip.hidden = true;
+  };
+
+  /** The start, over a run: a few seconds to see it coming, then off to the tournament. Runs are saved as they go, so nothing is lost. */
+  const goSoon = (go: () => void) => {
+    let n = 5;
+    const text = () => `The tournament has started. Taking you there in ${n} s.`;
+    showBanner(text(), 'Go now', go);
+    const first = banner.firstChild!;
+    goTimer = window.setInterval(() => {
+      n -= 1;
+      if (n > 0) { first.textContent = text(); return; }
+      window.clearInterval(goTimer);
+      banner.hidden = true;
+      go();
+    }, 1000);
+  };
+
+  /** The queue chip: shown off the menu and the lobby page while the player has a seat. */
+  const drawChip = () => {
+    const l = view?.lobby;
+    const show = !!l?.joined && !running(view) && !hooks.playing() && banner.hidden;
+    chip.hidden = !show;
+    if (!show) return;
+    const leave = el('button', { type: 'button', className: 'link', textContent: 'Leave' });
+    leave.onclick = async () => { leave.disabled = true; try { got(await leaveTournament()); } catch { leave.disabled = false; } };
+    chip.replaceChildren(l!.check ? 'Tournament lobby full, checking who\u2019s ready. ' : `In the tournament lobby, ${l!.count} of ${l!.size}. `, leave);
   };
 
   /** The lobby filled: call the player to press Ready, however they're looking. */
@@ -279,11 +314,12 @@ export function tournamentCard(hooks: Hooks) {
       if (m.round === 1 && !m.sent) {
         tellStart();
         if (hooks.onMenu()) { onPage = false; hooks.open(m, v.now); }
-        else showBanner('The tournament has started.', 'Go to it', () => { onPage = false; hooks.open(m, v.now); });
+        else goSoon(() => { onPage = false; hooks.open(m, v.now); });
       }
     }
     drawCard();
     drawPage();
+    drawChip();
     tickCheck();
     schedule();
   };
