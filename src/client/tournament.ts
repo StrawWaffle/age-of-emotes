@@ -30,7 +30,7 @@ export function openStandings(list: TourStanding[], round: number, done: boolean
     li.setAttribute('aria-label', `${s.name}: ${s.out !== null ? `out in round ${s.out}, ${ordinal(s.place ?? 0)}` : `${s.lives} lives, ${s.wins} wins, ${status}`}`);
     ol.append(li);
   }
-  const note = done ? 'The tournament is over.' : `${left} still in, shopping for round ${round}. Each round everyone left meets another player left, and a loss costs a life. After round ${MAX_ROUNDS}, most lives wins.`;
+  const note = done ? 'The tournament is over.' : `${left} still in, shopping for round ${round}. Each round, every player still in fights another, and a loss costs a life. After round ${MAX_ROUNDS}, the most lives wins.`;
   const d = paperDialog('Standings', el('p', { className: 'small', textContent: note }), ol);
   d.classList.add('boards', 'standings');
   return d;
@@ -85,7 +85,7 @@ export function tournamentCard(hooks: Hooks) {
     }
     const l = v?.lobby;
     status.textContent = !l ? `It starts when ${TOURNAMENT_SIZE} have signed up.`
-      : l.joined ? `You\u2019re in the lobby: ${l.count} of ${l.size}.`
+      : l.joined ? `You\u2019re in the lobby, ${l.count} of ${l.size}.`
       : `${l.count} of ${l.size} in the lobby.`;
     openBtn.textContent = 'Open the lobby';
     openBtn.onclick = () => show(true);
@@ -134,7 +134,7 @@ export function tournamentCard(hooks: Hooks) {
       buttons.push(el('a', { className: 'button primary big', href: hooks.login(), textContent: 'Sign in to join' }));
     } else if (running(v)) {
       const m = running(v)!;
-      lead = `Your tournament is on: round ${m.round}.`;
+      lead = `Your tournament is on. Round ${m.round}.`;
       buttons.push(el('button', { type: 'button', className: 'primary big', textContent: 'Back to the tournament', onclick: () => hooks.open(m, v!.now) }));
     } else if (l.joined && l.check && !l.ready) {
       lead = 'The lobby is full! Press Ready to keep your seat.';
@@ -143,14 +143,14 @@ export function tournamentCard(hooks: Hooks) {
       buttons.push(b);
     } else if (l.joined && l.check) {
       const more = l.size - l.check.ready;
-      lead = `The lobby is full and you\u2019re ready. Waiting for ${more} ${more === 1 ? 'player' : 'players'} to press Ready; anyone who doesn\u2019t loses their seat, and it fills again.`;
+      lead = `The lobby is full and you\u2019re ready. Waiting for ${more} ${more === 1 ? 'player' : 'players'} to press Ready. Anyone who doesn\u2019t loses their seat, and it fills again.`;
     } else if (l.joined) {
-      lead = `You\u2019re in. ${left === 0 ? 'Starting\u2026' : `${left} more to go.`} Keep this page open, in the background is fine: you\u2019ll hear when it fills, and may be asked to press Ready.`;
+      lead = `You\u2019re in. ${left === 0 ? 'Starting\u2026' : `${left} more to go.`} Keep this page open. The background is fine. You\u2019ll hear when it fills, and you may need to press Ready.`;
       const b = el('button', { type: 'button', className: 'big', textContent: 'Leave' });
       b.onclick = () => void act(b, leaveTournament);
       buttons.push(b);
     } else if (l.check) {
-      lead = `${missed ? 'You missed the ready check, so your seat went. ' : ''}The lobby is full and checking everyone is there. If someone misses it, a seat opens in a few seconds.`;
+      lead = `${missed ? 'You missed the ready check, so your seat went. ' : ''}The lobby is full and checking that everyone is there. If someone misses the check, a seat opens in a few seconds.`;
     } else {
       lead = `${missed ? 'You missed the ready check, so your seat went. Join again if you\u2019re here. ' : ''}Join to take a seat and see who\u2019s in.`;
       const b = el('button', { type: 'button', className: 'primary big', textContent: 'Join' });
@@ -181,12 +181,12 @@ export function tournamentCard(hooks: Hooks) {
         el('h2', { textContent: 'How it works' }),
         el('ul', {},
           el('li', { textContent: `It starts once ${l.size} players are in. There's no schedule, so share the link to fill it. On a phone, the game plays sideways.` }),
-          el('li', { textContent: `When it fills, everyone has ${Math.round(READY_MS / 1000)} seconds to press Ready (anyone who joined in the last ${Math.round(READY_KEEP_MS / 60000)} minutes already counts). Whoever doesn't loses their seat, and it fills again.` }),
-          el('li', { textContent: `Every round the shop has a clock: ${Math.round(SHOP_MS / 1000)} seconds (${Math.round(FIRST_SHOP_MS / 1000)} for the first, which names your team). Your moves are sent for you as it runs out.` }),
-          el('li', { textContent: 'Everyone still in is paired with another player still in, at random, and both watch the same battle. A loss costs a life.' }),
-          el('li', { textContent: `Out of lives is out. The last player standing wins; after round ${MAX_ROUNDS}, most lives wins.` }),
+          el('li', { textContent: `When it fills, everyone has ${Math.round(READY_MS / 1000)} seconds to press Ready. Anyone who joined in the last ${Math.round(READY_KEEP_MS / 60000)} minutes is already ready. Whoever doesn't press it loses their seat, and it fills again.` }),
+          el('li', { textContent: `Each round you get ${Math.round(SHOP_MS / 1000)} seconds to shop. The first round gives you ${Math.round(FIRST_SHOP_MS / 1000)}, since you also name your team. Your moves are sent for you when time runs out.` }),
+          el('li', { textContent: 'Each player still in is paired at random with another, and both watch the same battle. A loss costs a life.' }),
+          el('li', { textContent: `Run out of lives and you\u2019re out. The last player standing wins. After round ${MAX_ROUNDS}, the most lives wins.` }),
           el('li', { textContent: `Rounds don't wait for a player whose page has closed, and ${MISSES_OUT} rounds in a row without moves puts you out, in last place.` }),
-          el('li', { textContent: 'The winner earns the Trophy win mark, and the top three the Podium ribbon card background. Neither can be earned any other way.' }))));
+          el('li', { textContent: 'The winner earns the Trophy win mark, and the top three earn the Podium ribbon card background. There\u2019s no other way to get either.' }))));
   };
 
   const show = (lobby: boolean) => {
@@ -203,7 +203,7 @@ export function tournamentCard(hooks: Hooks) {
   const notifyRow = (): HTMLElement[] => {
     if (!('Notification' in window)) return [];
     if (Notification.permission === 'granted') return [el('p', { className: 'small', textContent: 'You\u2019ll get a notification when it starts, even with this tab in the background.' })];
-    if (Notification.permission === 'denied') return [el('p', { className: 'small', textContent: 'Notifications are blocked for this site, so keep an ear out: a sound plays when it starts.' })];
+    if (Notification.permission === 'denied') return [el('p', { className: 'small', textContent: 'Notifications are blocked for this site, so keep an ear out. A sound plays when it starts.' })];
     const b = el('button', { type: 'button', className: 'link', textContent: 'Notify me when it starts' });
     b.onclick = () => void Notification.requestPermission().then(() => drawPage());
     return [el('p', { className: 'small' }, b, ' (so you can do something else while you wait)')];
@@ -218,7 +218,7 @@ export function tournamentCard(hooks: Hooks) {
     else window.setTimeout(back, 15000);
     if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
       try {
-        const n = new Notification('The tournament has started', { body: `Your first shop is open: ${Math.round(FIRST_SHOP_MS / 1000)} seconds to buy and name your team.`, tag: 'aoe-tournament' });
+        const n = new Notification('The tournament has started', { body: `Your first shop is open. You have ${Math.round(FIRST_SHOP_MS / 1000)} seconds to buy and name your team.`, tag: 'aoe-tournament' });
         n.onclick = () => { window.focus(); n.close(); };
       } catch { /* some browsers only allow notifications from a service worker */ }
     }
@@ -263,7 +263,7 @@ export function tournamentCard(hooks: Hooks) {
       alerted = l.check.until;
       tellCheck();
       if (hooks.onMenu()) { if (!onPage) show(true); }
-      else if (!hooks.playing()) showBanner('The tournament lobby is full: press Ready to keep your seat.', 'I\u2019m ready', () => void readyTournament().then(got, () => show(true)));
+      else if (!hooks.playing()) showBanner('The tournament lobby is full. Press Ready to keep your seat.', 'I\u2019m ready', () => void readyTournament().then(got, () => show(true)));
     }
     if (!l.check || l.ready) {
       if (document.title.startsWith('Press Ready!')) document.title = titleWas;

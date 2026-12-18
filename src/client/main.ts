@@ -110,7 +110,7 @@ async function showWar() {
   el.querySelector<HTMLElement>('.war-n-pepe')!.textContent = war.pepe.toLocaleString();
   el.querySelector<HTMLElement>('.war-note')!.textContent = total
     ? `Online wins by team. ${war.yee === war.pepe ? 'Dead even.' : `${war.yee > war.pepe ? 'YEE' : 'PEPE'} leads.`}`
-    : 'No online wins yet. Every online win counts for the winner\'s team.';
+    : 'No online wins yet. Each online win counts for the winner\'s team.';
   el.querySelectorAll<HTMLElement>('[data-emote]').forEach((n) => n.replaceChildren(emoteIcon(n.dataset.emote!, null, 28)));
   el.hidden = false;
 }
@@ -363,8 +363,8 @@ async function setupOnline() {
   const mine = teamEmote(me.team);
   status.replaceChildren(`Signed in as ${me.name}. `, ...(mine
     ? ['Team ', emoteIcon(mine, null, 22), ` ${mine}, going by your chat.`]
-    : ['No team: your chat doesn\u2019t lean yee or pepe.']));
-  status.title = 'Counted from your yee and pepe messages in Destiny chat over the last 12 months. 3 in 4 for one side gets you that team.';
+    : ['No team. Your chat doesn\u2019t lean yee or pepe.']));
+  status.title = 'Counted from your yee and pepe messages in Destiny chat over the last 12 months. If 3 in 4 are for one side, you\u2019re on that team.';
   $('sign-out').onclick = async () => {
     // The online turn's moves stay on the server's side of things, not on a shared phone.
     try { await logout(); clearPending(); location.reload(); } catch { toast('Could not sign out. Try again.'); }
@@ -423,8 +423,8 @@ function showSavedVod() {
   $('vod-saved').hidden = !r && !signedIn;
   $('vod-saved').textContent = r
     ? `${where}: round ${r.round}, ${r.wins} wins, ${r.lives} lives left.`
-    : retired ? `A balance patch ended your run at round ${retired.round} with ${retired.wins} wins. Start a new one on rules ${VOD_RULES}.`
-    : signedIn ? "Signed in, your line meets other players' lines and theirs meet yours." : '';
+    : retired ? `A balance patch ended your run at round ${retired.round} with ${retired.wins} wins. Start a new one on the new rules.`
+    : signedIn ? "Your squad fights other players' squads, and theirs fight yours." : '';
   $('play-vod').textContent = r ? 'Continue run' : 'Start a run';
   $('new-vod').hidden = !r;
   $('offline-vod').hidden = !signedIn;
@@ -512,16 +512,16 @@ function showDaily() {
   if (!signedIn) {
     const s = savedDaily(day);
     if (s?.over) set(`Played signed out: ${record(s)}. Sign in to get on the board.`, 'See the board');
-    else if (s) set(`Round ${s.round}, ${record(s)}. Played signed out, so it isn't on the board.`, 'Continue daily');
-    else set("Everyone gets the same shop and meets the same CPU lines. Signed out you play a practice daily with other shops; sign in to play the ranked one.", "Play today's daily");
+    else if (s) set(`Round ${s.round}, ${record(s)}. You're signed out, so it won't go on the board.`, 'Continue daily');
+    else set("Everyone gets the same shop and fights the same CPU squads. Signed out, you play a practice daily with different shops. Sign in to play the ranked one.", "Play today's daily");
     return;
   }
   const mine = daily?.mine;
   if (dailyFailed && !daily) set("Couldn't reach the server for today's daily.", "Play today's daily");
   else if (mine?.finished) set(`Played: ${record(mine.run)}${mine.place ? `, #${mine.place.rank} of ${mine.place.of}` : ''}.`, 'See the board');
   else if (mine) set(`Round ${mine.run.round}, ${record(mine.run)}.`, 'Continue daily');
-  else if (daily?.carry) set(`Yesterday's daily is still open: round ${daily.carry.run.round}, ${record(daily.carry.run)}. Finish it, then play today's.`, "Finish yesterday's");
-  else set('Everyone gets the same shop and meets the same CPU lines. One go a day, ranked on the daily board.', "Play today's daily");
+  else if (daily?.carry) set(`Yesterday's daily isn't finished. Round ${daily.carry.run.round}, ${record(daily.carry.run)}. Finish it, then play today's.`, "Finish yesterday's");
+  else set('Everyone gets the same shop and fights the same CPU squads. One go a day, ranked on the daily board.', "Play today's daily");
 }
 
 async function playDaily() {
@@ -616,7 +616,7 @@ $('new-vod').onclick = () => {
   const give = el('button', { type: 'button', className: 'primary', textContent: 'Give it up and start over' });
   const keep = el('button', { type: 'button', textContent: 'Keep playing it' });
   const d = paperDialog('Start a new run?',
-    el('p', { textContent: `Your ${signedIn ? 'online' : 'offline'} run ends: round ${r.round}, ${r.wins} ${r.wins === 1 ? 'win' : 'wins'}, ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left. It can't be picked up again.` }),
+    el('p', { textContent: `This ends your ${signedIn ? 'online' : 'offline'} run at round ${r.round}, with ${r.wins} ${r.wins === 1 ? 'win' : 'wins'} and ${r.lives} ${r.lives === 1 ? 'life' : 'lives'} left. You can't go back to it.` }),
     el('div', { className: 'row' }, keep, give));
   d.classList.add('confirm');
   keep.onclick = () => d.close();
@@ -646,7 +646,7 @@ void replayFromAddress(fetchReplay).then((rep) => {
   if (!rep) return;
   if (rep.rules !== VOD_RULES) {
     clearReplayAddress();
-    toast('That battle was played before a balance patch, so it would not play out the same any more.');
+    toast('That battle is from before a balance patch, so it wouldn\u2019t play out the same now.');
     return;
   }
   $('menu').hidden = true;

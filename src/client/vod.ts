@@ -69,13 +69,13 @@ export const KEYWORDS: [RegExp, string, string][] = [
   [/start of battle/i, 'Start of battle', 'once, before the first clash, front to back'],
   [/\bhurt\b/i, 'Hurt', 'when it takes damage and lives'],
   [/faint/i, 'Faint', 'when it is knocked out'],
-  [/end of shop turn/i, 'End of shop turn', 'when you press End turn, before the battle'],
+  [/end of shop turn/i, 'End of shop turn', 'when you press End turn, before the battle starts'],
   [/knocks? out/i, 'Knock out', 'when a hit knocks out an enemy'],
   [/level-up/i, 'Level-up', 'when merging takes it to level 2 or 3'],
   [/^sell/i, 'Sell', 'when you sell it'],
-  [/^buy/i, 'Buy', 'when you buy it, a copy that merges too'],
+  [/^buy/i, 'Buy', 'when you buy it, or buy a copy to merge'],
   [/before attack/i, 'Before attack', 'just before it hits in a clash'],
-  [/for good/i, 'For good', 'stays after the battle; other gains last one battle'],
+  [/for good/i, 'For good', 'stays after the battle. Other gains last one battle'],
   [/\bmuted?\b/i, 'Muted', STATUS_TEXT.muted.replace(/^Muted: /, '')],
   [/jaq/i, "JAQ'd", STATUS_TEXT.jaq.replace(/^JAQ'd: /, '')],
   [/\bsus\b/i, 'Sus', STATUS_TEXT.sus.replace(/^Sus: /, '')],
@@ -86,8 +86,8 @@ export const KEYWORDS: [RegExp, string, string][] = [
 export const CLASSES: { name: string; tiers: number[]; count: (t: Team) => number; text: string; short: string[] }[] = [
   { name: 'Yee', tiers: [2, 4], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'yee').length, text: '2: Yee emotes +1/+1 at the start of battle. 4: +2/+2, and +1 attack for each enemy Pepe.', short: ['+1/+1', '+2/+2'] },
   { name: 'Pepe', tiers: [2, 4, 6], count: (t) => t.filter((u) => u && vodDef(u.emote).team === 'pepe').length, text: '2: Pepe emotes +1 health at the start of battle. 4: +2/+3. 6: +3/+5.', short: ['+0/+1', '+2/+3', '+3/+5'] },
-  { name: 'Christmas', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'christmas').length, text: '2: at the end of the shop turn a random Christmas emote gets +1 health for good. 4: every one does.', short: ['one +1 health', 'all +1 health'] },
-  { name: 'Halloween', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'halloween').length, text: '2: when a Halloween emote faints, 1 damage to the enemy front. 4: 2 damage.', short: ['faint: 1 dmg', 'faint: 2 dmg'] },
+  { name: 'Christmas', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'christmas').length, text: '2: when you end your shop turn, a random Christmas emote gets +1 health for good. 4: they all do.', short: ['one +1 health', 'all +1 health'] },
+  { name: 'Halloween', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'halloween').length, text: '2: when a Halloween emote faints, it deals 1 damage to the enemy front. 4: 2 damage.', short: ['faint: 1 dmg', 'faint: 2 dmg'] },
   { name: 'Pride', tiers: [2, 4], count: (t) => t.filter((u) => u?.look === 'pride').length, text: '2: Pride emotes +2 attack at the start of battle. 4: +2/+3.', short: ['+2/+0', '+2/+3'] },
 ];
 
@@ -384,12 +384,12 @@ export class VodScreen {
     const line = h('span', { className: 'final-line' });
     // Front on the right, as on the board.
     for (const u of [...run.team].reverse()) if (u) line.append(emoteIcon(u.emote, u.look, 28));
-    line.setAttribute('aria-label', `Final line: ${run.team.filter(Boolean).map((u) => u!.emote).join(', ')}`);
+    line.setAttribute('aria-label', `Final squad: ${run.team.filter(Boolean).map((u) => u!.emote).join(', ')}`);
     line.setAttribute('role', 'img');
     const record = `${w} ${w === 1 ? 'win' : 'wins'}, ${l} ${l === 1 ? 'loss' : 'losses'}${d ? `, ${d} ${d === 1 ? 'draw' : 'draws'}` : ''}`;
     return h('div', { className: 'run-summary' },
       h('span', { className: 'team-name' }, runName(run)), line, h('span', { className: 'record' }, record),
-      ...(this.online || this.replayOf ? [] : [h('a', { className: 'link sign-in', href: loginUrl() }, 'Sign in to meet other players and get on the boards')]));
+      ...(this.online || this.replayOf ? [] : [h('a', { className: 'link sign-in', href: loginUrl() }, 'Sign in to fight other players and get on the boards')]));
   }
 
   private act(a: VodAction, at?: HTMLElement | null) {
@@ -581,7 +581,7 @@ export class VodScreen {
       // A shop emote onto a different one in a full line: there's no room, so say how to make some
       // (rather than quietly picking up the one tapped).
       if (p.k === 'offer' && src?.k === 'slot' && this.run.team.every(Boolean)) {
-        this.refuse('Your line is full. Sell one (drag it to Sell), or drop a copy of one you have on it to merge.', this.els.line.querySelector<HTMLElement>(`[data-drop="slot:${slot}"]`));
+        this.refuse('Your squad is full. Drag one to Sell, or drop a copy onto a matching emote to merge.', this.els.line.querySelector<HTMLElement>(`[data-drop="slot:${slot}"]`));
         return;
       }
       // Can't go there: an emote there gets picked instead; an empty spot says why.
@@ -611,7 +611,7 @@ export class VodScreen {
 
   private fight() {
     if (this.phase !== 'shop' || this.run.over || this.busy) return;
-    if (this.run.team.every((u) => !u)) { this.toast('Put at least one emote in your line first.'); return; }
+    if (this.run.team.every((u) => !u)) { this.toast('Put at least one emote in your squad first.'); return; }
     // Like Super Auto Pets, the team is named on the way into its first battle.
     if (this.run.round === 1 && !this.run.name) { this.nameTeam(); return; }
     this.pick = null;
@@ -679,7 +679,7 @@ export class VodScreen {
       this.run = run;
       this.busy = false;
       this.els.toast.classList.remove('on');
-      if (sent !== t.sentLog || t.sent !== this.run.round) this.toast('Time ran out: your line fought as it was when the round began.', 4000);
+      if (sent !== t.sentLog || t.sent !== this.run.round) this.toast('Time ran out. Your squad fought as it was at the start of the round.', 4000);
       this.watch(m.last.them, m.last.profile.name, m.last.profile, m.last);
       return;
     }
@@ -722,7 +722,7 @@ export class VodScreen {
   private async fightOnline(o: { id: string; base: VodRun; log: VodAction[] }) {
     this.busy = true;
     this.drawBar();
-    this.toast('Finding a line to fight…', 8000);
+    this.toast('Finding a squad to fight…', 8000);
     let reply: TurnReply;
     try {
       reply = await playTurn(o.id, this.run.round, o.log);
@@ -834,7 +834,7 @@ export class VodScreen {
         ? onlineLink((await shareBattle(sh.battle)).token)
         : await offlineLink({ ...sh.offline, name: runName(this.run), card: myCard() });
     } catch (e) {
-      this.toast(e instanceof Error ? e.message : 'Could not make a link.', 4000);
+      this.toast(e instanceof Error ? e.message : 'Couldn\u2019t make a link.', 4000);
       return;
     }
     try {
@@ -1035,7 +1035,7 @@ export class VodScreen {
       ...(era ? [h('span', { className: 'era-note' }, era)] : []),
       ...(this.daily && run.over ? [h('span', { className: 'daily-note' }, this.dailyPlace
         ? `#${this.dailyPlace.rank} of ${this.dailyPlace.of} today`
-        : this.online ? 'On today\u2019s board' : 'Played signed out: not on the board')] : []),
+        : this.online ? 'On today\u2019s board' : 'Signed out, so not on the board')] : []),
       ...(run.over && !this.tour ? [this.runSummary(run)] : []),
       ...(b.unlocked.length ? [h('button', {
         type: 'button', className: 'unlock-chip', onclick: () => openCardEditor(),
@@ -1165,7 +1165,7 @@ export class VodScreen {
     const form = document.createElement('form');
     form.className = 'rename';
     const row = (...kids: HTMLElement[]) => { const r = document.createElement('div'); r.className = 'row'; r.append(...kids); return r; };
-    form.append(preview, pickers[0], pickers[1], row(save), h('p', { className: 'small' }, 'It stays for the whole run. Players who meet your line see it on your card.'));
+    form.append(preview, pickers[0], pickers[1], row(save), h('p', { className: 'small' }, 'It stays for the whole run. Players who fight your squad see it on your card.'));
     const d = paperDialog('Name your team', form);
     // Enter fights straight away, as it does from the shop, even with a word just clicked
     // (Space still picks a word from the keyboard).
@@ -1413,7 +1413,7 @@ export class VodScreen {
     top.replaceChildren(
       h('button', { type: 'button', className: 'back', textContent: 'Menu', onclick: () => this.onExit() }),
       ...(this.tour ? this.tourTags() : []),
-      ...(this.daily ? [tipped(h('button', { type: 'button', className: 'daily-tag' }, 'Daily'), this.online ? TIPS.daily : `${TIPS.daily} Played signed out, it isn't on the board.`)] : []),
+      ...(this.daily ? [tipped(h('button', { type: 'button', className: 'daily-tag' }, 'Daily'), this.online ? TIPS.daily : `${TIPS.daily} You're signed out, so it won't go on the board.`)] : []),
       tipped(h('button', { type: 'button', className: 'round' }, `Round ${watching ? this.battle!.round : run.round}`), TIPS.round),
       ...(watching ? [] : [h('button', { type: 'button', className: 'help', textContent: '?', ariaLabel: 'How to play', title: 'How to play', onclick: () => openCompendium(3) }),
         h('button', { type: 'button', className: 'book', textContent: 'Compendium', title: 'Every emote, item, class and duo (C)', onclick: () => openCompendium() })]),
@@ -1441,7 +1441,7 @@ export class VodScreen {
       t.done ? 'Tournament over' : `Tournament: ${left} left`);
     t.clock = h('span', { className: 'tour-clock' });
     t.clock.setAttribute('role', 'timer');
-    t.clock.title = 'Time left to shop. Your moves are sent for you just before it runs out.';
+    t.clock.title = 'Time left to shop. Your moves are sent for you just before time runs out.';
     window.setTimeout(() => this.drawTourClock());
     return [tag, t.clock];
   }
@@ -1569,7 +1569,7 @@ export class VodScreen {
     }
     line.replaceChildren(...cells);
     if (run.team.every((u) => !u) && !moving && !this.coachShowing()) {
-      line.append(h('p', { className: 'hint' }, 'Drag an emote from the shop onto your line, or tap it and then a spot. The front, on the right, fights first.'));
+      line.append(h('p', { className: 'hint' }, 'Drag an emote from the shop into your squad, or tap it and then a spot. The emote on the right fights first.'));
     }
 
     // Classes you have at least one of: counting toward a bonus (outlined), or on (filled, with the bonus).
@@ -1581,9 +1581,9 @@ export class VodScreen {
       const el = h('button', { type: 'button', className: `cls${tier ? ' on' : ''}` },
         h('b', {}, c.name), ' ', h('span', { className: 'n' }, next ? `${n}/${next}` : `${n}`),
         ...(tier ? [' ', h('span', { className: 'bonus' }, c.short[tier - 1]!)] : []));
-      const have = `${n} ${c.name} ${n === 1 ? 'emote' : 'emotes'} in your line`;
+      const have = `${n} ${c.name} ${n === 1 ? 'emote' : 'emotes'} in your squad`;
       const goal = next ? `${next} switch on the ${tier ? 'next' : 'first'} bonus.` : 'All bonuses are on.';
-      return tipped(el, `${c.name} class: ${have}; ${goal} ${c.text}`);
+      return tipped(el, `${c.name} class. ${have}. ${goal} ${c.text}`);
     }));
 
     // Shop: each offer keeps its place when another is bought (the hole stays until a roll or
@@ -2065,13 +2065,13 @@ function tipped<T extends HTMLElement>(el: T, tip: string, label?: string) {
 
 /** Plain-words notes for the parts of the board, shown when you tap or hover them. */
 const TIPS = {
-  daily: `Today's daily challenge: everyone starts from the same shop and meets the same CPU lines, round by round. One go a day, ranked by wins, then lives left, then fewer rounds. A new one opens at midnight US Eastern time.`,
-  round: `Each round you shop, then your line fights someone else's line from the same round. New eras open in the shop on rounds ${ERA_ROUND.join(', ')}.`,
+  daily: `Today's daily challenge. Everyone gets the same shops and fights the same CPU squads, round by round. One go a day. Ranked by wins, then lives left, then fewest rounds. A new one opens at midnight US Eastern time.`,
+  round: `Each round you shop, then your squad fights another squad from the same round. New eras open in the shop on rounds ${ERA_ROUND.join(', ')}.`,
   lives: `Lose a battle and you lose a life. At 0 the run ends. A draw costs nothing.`,
-  wins: `Win ${VOD_WINS} battles and the run is a highlight.`,
-  gold: `You get ${VOD_GOLD} gold every round, and what you don't spend is gone. An emote costs ${BUY_COST}, an item ${ITEM_COST}, a roll ${ROLL_COST}. Selling an emote gives back 1 gold per level.`,
+  wins: `Win ${VOD_WINS} battles for a highlight run.`,
+  gold: `You get ${VOD_GOLD} gold every round. Gold you don't spend is gone. An emote costs ${BUY_COST}, an item ${ITEM_COST}, a roll ${ROLL_COST}. Selling an emote gives back 1 gold per level.`,
   front: 'The emote on the right fights first, against the enemy front. When it falls, the next one steps up. Drag emotes to change the order.',
-  shop: `Emotes (${BUY_COST} gold) and an item (${ITEM_COST} gold) for sale this round. Drag one onto your line to buy it, or onto the same emote to merge. Freeze one to keep it for next round.`,
+  shop: `This round's emotes cost ${BUY_COST} gold and the item costs ${ITEM_COST}. Drag one into your squad to buy it, or onto the same emote to merge. Freeze one to keep it for next round.`,
 };
 
 /** Restart a one-shot CSS animation. */
@@ -2216,12 +2216,12 @@ function popUnit(u: VodUnit, offer: boolean, round = 1): HTMLElement[] {
     const other = d.a === u.emote ? d.b : d.a;
     out.push(seen.has(duoName(d))
       ? h('p', { className: 'extra' }, h('b', {}, `Duo with ${other}: `), d.text)
-      : h('p', { className: 'extra' }, h('b', {}, 'Duo: '), 'stands stronger next to one other emote. Find out which in a battle.'));
+      : h('p', { className: 'extra' }, h('b', {}, 'Duo: '), 'gets stronger next to one other emote. Find out which in a battle.'));
   }
   const next = level === 1 ? 3 : level === 2 ? 6 : null;
   // How merging works is said in the first two rounds; after that the shop card is just the emote.
-  if (offer && round <= 2) out.push(h('p', { className: 'foot' }, `${BUY_COST} gold. Put it on the same emote to merge: 3 copies make level 2, 6 make level 3.`));
-  else if (!offer) out.push(h('p', { className: 'foot' }, next ? `Level ${level}: ${u.copies}/${next} copies to level ${level + 1}. Sells for ${level}.` : `Level 3, the most. Sells for 3.`));
+  if (offer && round <= 2) out.push(h('p', { className: 'foot' }, `${BUY_COST} gold. Drop it on the same emote to merge. 3 copies make level 2, 6 make level 3.`));
+  else if (!offer) out.push(h('p', { className: 'foot' }, next ? `Level ${level}: ${u.copies}/${next} copies to level ${level + 1}. Sells for ${level}.` : `Level 3, the max. Sells for 3.`));
   return out;
 }
 
@@ -2229,7 +2229,7 @@ function popItem(id: ItemId, cost: number): HTMLElement[] {
   return [
     h('div', { className: 'head' }, fitIcon(id, null, 40, 64), h('div', {}, h('b', { className: 'title' }, id), h('span', { className: 'tags' }, 'Held item'))),
     ...abilityText(itemDef(id).text),
-    h('p', { className: 'foot' }, `${cost} gold. Give it to an emote in your line; it replaces what that emote held.`),
+    h('p', { className: 'foot' }, `${cost} gold. Give it to an emote in your squad. It replaces whatever that emote held.`),
   ];
 }
 

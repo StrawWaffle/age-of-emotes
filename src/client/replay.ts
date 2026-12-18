@@ -45,7 +45,7 @@ export async function replayFromAddress(fetchOnline: (token: string) => Promise<
   try {
     o = OfflineSchema.parse(JSON.parse(new TextDecoder().decode(await squeeze(packed, 'out'))));
   } catch {
-    throw new Error('This replay link is broken: part of it may be missing.');
+    throw new Error('This replay link is broken. Part of it may be missing.');
   }
   const cpu = o.rules === VOD_RULES ? cpuTeam(o.cpu, o.round) : null;
   const left: VodProfile = {

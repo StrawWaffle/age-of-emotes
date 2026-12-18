@@ -126,7 +126,7 @@ const LISTS = { arena: ARENAS, entrance: ENTRANCES, ko: KOS, ink: INKS, win: WIN
 /** Pictures: an emote or item becomes one once it has won a battle in your line. Later eras are rarer. */
 const ERA_RARITY: Rarity[] = ['common', 'common', 'rare', 'epic'];
 const photoWay = (id: string, item: boolean): Way =>
-  goal(item ? `Win a battle with ${id} held in your line.` : `Win a battle with ${id} in your line.`, (p) => p.wonWith.includes(id));
+  goal(item ? `Win a battle with ${id} held in your squad.` : `Win a battle with ${id} in your squad.`, (p) => p.wonWith.includes(id));
 
 export const COSMETICS: Cosmetic[] = [
   ...CARD_BGS.map((bg): Cosmetic => {

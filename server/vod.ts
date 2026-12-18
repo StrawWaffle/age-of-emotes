@@ -80,7 +80,7 @@ export function vodRoutes(db: Db) {
     if (!user) return c.json({ error: 'Sign in first.' }, 401);
     // Starting over and over would fill the table; a day's play is far below this.
     const recent = db.prepare(`SELECT COUNT(*) AS n FROM vod_runs WHERE user_id = ? AND created_at > ?`).get(user.id, Date.now() - 86_400_000) as { n: number };
-    if (recent.n >= 60) return c.json({ error: 'That is a lot of runs today. Try again tomorrow.' }, 429);
+    if (recent.n >= 60) return c.json({ error: 'That\u2019s a lot of runs for one day. Try again tomorrow.' }, 429);
     const id = randomBytes(12).toString('base64url');
     const run = newRun(randomInt(0, 2 ** 31));
     const now = Date.now();
@@ -128,7 +128,7 @@ export function vodRoutes(db: Db) {
     const now = Date.now();
     if (had && (had.finished_at !== null || had.rules === VOD_RULES)) {
       // Already started: carry on with it. Finished: that was today's go.
-      if (had.finished_at !== null) return c.json({ error: 'You have played today\u2019s daily. A new one opens at midnight US Eastern time.', played: true }, 409);
+      if (had.finished_at !== null) return c.json({ error: 'You\u2019ve played today\u2019s daily. A new one opens at midnight US Eastern time.', played: true }, 409);
       return c.json(dailyView(user.id, had));
     }
     if (had) {
@@ -211,7 +211,7 @@ export function vodRoutes(db: Db) {
 
   app.get('/replays/:token', async (c) => {
     const got = await replayFrom('b.share = ?', c.req.param('token'));
-    if (!got) return c.json({ error: 'There is no battle at this link.' }, 404);
+    if (!got) return c.json({ error: 'There\u2019s no battle at this link.' }, 404);
     return c.json(got.reply);
   });
 
@@ -285,7 +285,7 @@ export function vodRoutes(db: Db) {
     const load = () => {
       const row = db.prepare(`SELECT id, user_id, rules, run, faced, last_turn, daily, tournament FROM vod_runs WHERE id = ?`).get(id) as RunRow | undefined;
       if (!row || row.user_id !== user.id) return { res: c.json({ error: 'No such run.' }, 404) };
-      if (row.tournament) return { res: c.json({ error: 'A tournament\u2019s turns go through the tournament.' }, 409) };
+      if (row.tournament) return { res: c.json({ error: 'This run is in a tournament. Play its turns from the tournament.' }, 409) };
       const run = VodRunSchema.parse(JSON.parse(row.run));
       // The same turn sent again (its reply was lost on the way, or End turn was pressed
       // twice): the battle was already fought, so it gets the same reply.
@@ -299,9 +299,9 @@ export function vodRoutes(db: Db) {
       if (body.data.round !== run.round) return stale('That turn was already played.');
       for (const a of body.data.actions) {
         const refused = vodApply(run, a);
-        if (refused) return stale(`The server refused a move: ${refused}`);
+        if (refused) return stale(`The server refused a move. ${refused}`);
       }
-      if (run.team.every((u) => !u)) return stale('Put at least one emote in your line first.');
+      if (run.team.every((u) => !u)) return stale('Put at least one emote in your squad first.');
       return { row, run };
     };
 

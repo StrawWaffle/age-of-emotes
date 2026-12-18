@@ -25,7 +25,7 @@ export function openHistory(onWatch: (rep: Replay) => void) {
     b.setAttribute('role', 'tab');
     return b;
   };
-  const buttons = { mine: tabBtn('mine', 'You met'), theirs: tabBtn('theirs', 'Met your lines') };
+  const buttons = { mine: tabBtn('mine', 'You met'), theirs: tabBtn('theirs', 'Met you') };
   tabs.append(buttons.mine, buttons.theirs);
 
   const watch = async (r: HistoryRow, b: HTMLButtonElement) => {
@@ -38,7 +38,7 @@ export function openHistory(onWatch: (rep: Replay) => void) {
     } catch (e) {
       b.disabled = false;
       b.textContent = 'Watch';
-      b.title = e instanceof VodApiError ? e.message : 'Could not load that battle.';
+      b.title = e instanceof VodApiError ? e.message : 'Couldn\u2019t load that battle.';
     }
   };
 
@@ -48,7 +48,7 @@ export function openHistory(onWatch: (rep: Replay) => void) {
       : el('span', { textContent: r.vs.name });
     const old = r.rules !== rules;
     const b = el('button', { type: 'button', textContent: 'Watch', disabled: old });
-    b.title = old ? 'Played before a balance patch, so it would not play out the same any more.' : 'Watch this battle again';
+    b.title = old ? 'From before a balance patch, so it wouldn\u2019t play out the same now.' : 'Watch this battle again';
     b.onclick = () => void watch(r, b);
     const li = el('li', { className: `meet ${r.outcome}` },
       el('span', { className: 'at small', textContent: when(r.at) }),
@@ -74,12 +74,12 @@ export function openHistory(onWatch: (rep: Replay) => void) {
     if (!data) return;
     const rows = data[tab];
     const note = tab === 'mine'
-      ? 'Your last 50 battles, online. Players\u2019 lines are what they had at that round.'
-      : 'Other players who met one of your lines in their runs, and how your line did. Your lines keep fighting while you\u2019re away.';
+      ? 'Your last 50 online battles. Each squad is shown as it was that round.'
+      : 'Players who fought one of your squads in their runs, and how your squad did. Your squads keep fighting while you\u2019re away.';
     panel.replaceChildren(el('p', { className: 'small', textContent: note }),
       rows.length
         ? el('ol', { className: 'board meets' }, heads(), ...rows.map((r) => row(r, data!.rules)))
-        : el('p', { textContent: tab === 'mine' ? 'No online battles yet.' : 'Nobody has met your lines yet.' }));
+        : el('p', { textContent: tab === 'mine' ? 'No online battles yet.' : 'Nobody has fought your squads yet.' }));
   };
 
   draw();

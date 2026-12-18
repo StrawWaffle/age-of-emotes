@@ -390,7 +390,7 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
       open = openOne()!;
     }
     if (!entryOf(open.id, user.id)) {
-      if (open.check_at !== null) return c.json({ error: 'The lobby is full and checking everyone is still there. If someone misses it, a seat opens in a few seconds.' }, 409);
+      if (open.check_at !== null) return c.json({ error: 'The lobby is full and checking that everyone is still there. If someone misses the check, a seat opens in a few seconds.' }, 409);
       // Joining counts as Ready for the next couple of minutes.
       db.prepare(`INSERT INTO tournament_entries (tournament_id, user_id, joined_at, seen_at, ready_at) VALUES (?, ?, ?, ?, ?)`).run(open.id, user.id, now(), now(), now());
     }
@@ -432,7 +432,7 @@ export function tournaments(db: Db, opts: TournamentOpts = {}) {
     const copy = structuredClone(run);
     for (const a of body.data.actions) {
       const refused = vodApply(copy, a);
-      if (refused) return stale(`The server refused a move: ${refused}`);
+      if (refused) return stale(`The server refused a move. ${refused}`);
     }
     db.prepare(`UPDATE tournament_entries SET turn = ?, turn_round = ?, seen_at = ? WHERE tournament_id = ? AND user_id = ?`)
       .run(JSON.stringify(body.data.actions), m.round, now(), m.id, user.id);

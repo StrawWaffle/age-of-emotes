@@ -30,21 +30,21 @@ export function openCredits() {
   const list = h('ul', { className: 'credit-list' }, ...credited.map(([n, line]) => h('li', {}, h('b', {}, `${n}:`), ' ', line.replace(/^Credited on destiny\.gg: /, ''))));
   const body = h('div', { className: 'credits' },
     h('h3', {}, 'Emotes'),
-    h('p', {}, 'Every emote picture is destiny.gg\u2019s, made by its community. The game shows them as destiny.gg does; it only mirrors some to face the fight and turns GIFs into frame strips. Below is who destiny.gg credits for each picture (its right-click menu shows the same); that can mean who drew it or who added it, and ',
+    h('p', {}, 'Every emote picture is destiny.gg\u2019s, made by its community. The game shows them as destiny.gg does. It only flips some to face the fight and turns GIFs into frame strips. Below is who destiny.gg credits for each picture, the same as its right-click menu. That can mean who drew it or who added it. ',
       `${names.length - credited.length} of the ${names.length} emotes and items here have no credit there yet. If you made one, tell me with Feedback and I\u2019ll add you.`),
     list,
     h('h3', {}, 'Music'),
     h('p', {}, 'The music is AI-generated, made with ', link('https://suno.com', 'Suno'), '.'),
     h('h3', {}, 'Voice lines'),
-    h('p', {}, 'The voice lines are AI-generated imitations of DGG voices (Destiny, PRSEK and cyver). None of them recorded these lines or wrote them.'),
+    h('p', {}, 'The voice lines are AI-generated imitations of Destiny, PRSEK and cyver. None of them recorded or wrote these lines.'),
     h('h3', {}, 'Sound effects'),
-    h('p', {}, 'Made in code as the game runs; no recordings.'),
+    h('p', {}, 'Made in code as the game runs. No recordings.'),
     h('h3', {}, 'Fonts'),
     h('p', {}, link('https://fonts.google.com/specimen/Patrick+Hand', 'Patrick Hand'), ' by Patrick Wagesreiter, ',
       link('https://fonts.google.com/specimen/Rubik', 'Rubik'), ' by Hubert and Fischer, and ',
       link('https://fonts.google.com/specimen/Share+Tech+Mono', 'Share Tech Mono'), ' by Carrois Apostrophe, all under the SIL Open Font License.'),
     h('h3', {}, 'The game'),
-    h('p', {}, 'Made by StrawWaffle for the DGG community; not affiliated with destiny.gg. The game\u2019s ideas borrow from Super Auto Pets. ', link('https://github.com/StrawWaffle/age-of-emotes', 'Source code'), '.'),
+    h('p', {}, 'Made by StrawWaffle for the DGG community. Not affiliated with destiny.gg. Many of the game\u2019s ideas come from Super Auto Pets. ', link('https://github.com/StrawWaffle/age-of-emotes', 'Source code'), '.'),
   );
   const d = paperDialog('Credits', body);
   d.classList.add('credits-dialog');

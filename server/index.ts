@@ -75,10 +75,10 @@ const LOGIN_COOKIE = 'aoe_login';
 const CallbackQuery = z.object({ code: z.string().min(1).max(2000), state: z.string().min(1).max(200) });
 app.get('/api/auth/callback', async (c) => {
   const q = CallbackQuery.safeParse(c.req.query());
-  if (!q.success) return c.text('Sign-in failed: missing code.', 400);
+  if (!q.success) return c.text('Sign-in failed. The code is missing.', 400);
   const started = getCookie(c, LOGIN_COOKIE);
   deleteCookie(c, LOGIN_COOKIE, { path: '/api/auth' });
-  if (started !== q.data.state) return c.text('Sign-in failed: start it again from the game in this browser.', 400);
+  if (started !== q.data.state) return c.text('Sign-in failed. Start it again from the game in this browser.', 400);
   try {
     const { session, returnTo } = await finishLogin(db, env, q.data.code, q.data.state);
     setSession(c, session);

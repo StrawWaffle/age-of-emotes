@@ -61,7 +61,7 @@ function emotesTab() {
     if (ds.length) list.append(h('section', {}, eraHead(era), ...ds.map(emoteRow)));
   });
   show('all');
-  return [h('p', { className: 'intro' }, `${VOD_ROSTER.length} emotes. Stats are level 1; 3 copies make level 2 and ${MAX_COPIES} make level 3, which raises them and the numbers in the ability (written 1/2/3). Later eras open in later rounds.`), filters, list];
+  return [h('p', { className: 'intro' }, `${VOD_ROSTER.length} emotes. Stats shown are for level 1. 3 copies make level 2 and ${MAX_COPIES} make level 3, which raises the stats and the ability numbers, written as 1/2/3. Later eras open in later rounds.`), filters, list];
 }
 
 function itemsTab() {
@@ -73,7 +73,7 @@ function itemsTab() {
       h('span', { className: 'pic' }, fitIcon(x.id, null, 36, 56)),
       h('div', { className: 'body' }, h('div', { className: 'top' }, h('b', {}, x.id)), ability(x.text), ...credit(x.id))))));
   });
-  return [h('p', { className: 'intro' }, `Held items cost ${ITEM_COST} gold. Give one to an emote in your line; it replaces what that emote held.`), list];
+  return [h('p', { className: 'intro' }, `Held items cost ${ITEM_COST} gold. Give one to an emote in your squad. It replaces whatever that emote held.`), list];
 }
 
 function classesTab() {
@@ -93,9 +93,9 @@ function classesTab() {
     ? h('div', { className: 'entry' }, h('span', { className: 'pic duo' }, fitIcon(d.a, null, 30, 44), fitIcon(d.b, null, 30, 44)),
       h('div', { className: 'body' }, h('div', { className: 'top' }, h('b', {}, duoName(d))), ability(d.text)))
     : h('div', { className: 'entry' }, h('span', { className: 'pic duo secret' }, '?'),
-      h('div', { className: 'body' }, h('div', { className: 'top' }, h('b', {}, 'A secret duo')), h('p', { className: 'ability' }, 'Two emotes that stand stronger next to each other. Shown here once you\u2019ve seen it in a battle.'))));
+      h('div', { className: 'body' }, h('div', { className: 'top' }, h('b', {}, 'A secret duo')), h('p', { className: 'ability' }, 'Two emotes that get stronger next to each other. It shows up here once you\u2019ve seen it in a battle.'))));
   return [
-    h('p', { className: 'intro' }, 'Two or more of a class in your line switch on its bonus. Yee and Pepe count the emote; Christmas, Halloween and Pride count the holiday look (the taped stripe on a card).'),
+    h('p', { className: 'intro' }, 'Two or more of a class in your squad switch on its bonus. Yee and Pepe go by the emote. Christmas, Halloween and Pride go by the holiday look, the taped stripe on a card.'),
     h('div', { className: 'list' }, ...classes),
     h('h3', {}, 'Duos'),
     h('div', { className: 'list' }, ...duos),
@@ -105,14 +105,14 @@ function classesTab() {
 function basicsTab() {
   const p = (b: string, t: string) => h('p', {}, h('b', {}, `${b} `), t);
   return [h('div', { className: 'basics' },
-    h('p', { className: 'intro' }, 'Emote pictures are destiny.gg\u2019s, by its community; music and voices are AI-generated. ', h('button', { type: 'button', className: 'link', textContent: 'All credits', onclick: () => openCredits() })),
-    p('A run:', `win ${VOD_WINS} battles before you lose ${VOD_LIVES} lives. Each round you shop, then your line fights another player's line from the same round (or a CPU's).`),
-    p('Gold:', `emotes cost ${BUY_COST}, items ${ITEM_COST}, a roll ${ROLL_COST}. Selling gives back the emote's level. Freeze keeps a shop card for next round.`),
-    p('Merging:', `put an emote on the same emote: 3 copies make level 2, ${MAX_COPIES} make level 3.`),
-    p('Cards:', `the die in a card's corner is its era, 1 to ${AGES.length} (${AGES.map((a) => a.name).join(', ')}). Later eras open in the shop on rounds ${ERA_ROUND.slice(1).join(', ')} and hit harder. A taped stripe is a holiday look.`),
-    p('Classes:', 'two or more Yee, Pepe, Christmas, Halloween or Pride emotes in your line switch on a bonus. The Classes and duos tab lists them.'),
-    p('Help on the board:', 'tap or hover anything to see what it does; hold a card to see all of it.'),
-    p('Battle:', 'the two fronts hit each other at the same time, every turn, until one line is empty. Ranged and other abilities go off as their text says. Who acts first when both would is drawn by lot.'),
+    h('p', { className: 'intro' }, 'Emote pictures are destiny.gg\u2019s, made by its community. Music and voices are AI-generated. ', h('button', { type: 'button', className: 'link', textContent: 'All credits', onclick: () => openCredits() })),
+    p('A run:', `win ${VOD_WINS} battles before you lose ${VOD_LIVES} lives. Each round you shop, then your squad fights another player's squad from the same round, or a CPU's.`),
+    p('Gold:', `emotes cost ${BUY_COST}, items ${ITEM_COST}, a roll ${ROLL_COST}. Selling an emote gives back 1 gold per level. Freeze keeps a shop card for next round.`),
+    p('Merging:', `drop an emote on the same emote. 3 copies make level 2, ${MAX_COPIES} make level 3.`),
+    p('Cards:', `the die in a card's corner is its era, 1 to ${AGES.length}: ${AGES.map((a) => a.name).join(', ')}. Later eras open in the shop on rounds ${ERA_ROUND.slice(1).join(', ')} and hit harder. A taped stripe is a holiday look.`),
+    p('Classes:', 'two or more Yee, Pepe, Christmas, Halloween or Pride emotes in your squad switch on a bonus. The Classes and duos tab lists them.'),
+    p('Help on the board:', 'tap or hover anything to see what it does. Hold a card to see all of it.'),
+    p('Battle:', 'the two front emotes hit each other at the same time, every turn, until one squad is empty. Other abilities, ranged ones too, go off when their text says. If both sides would act at once, a coin flip decides who goes first.'),
     h('h3', {}, 'Keywords and statuses'),
     ...KEYWORDS.map(([, name, text]) => p(`${name}:`, text)),
   )];

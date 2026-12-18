@@ -367,8 +367,8 @@ export function scoreRound(run: VodRun, outcome: RoundResult['outcome'], opponen
  * The card keeps it secret until the player has seen it in a battle.
  */
 export const DUOS: { a: string; b: string; text: string }[] = [
-  { a: 'PARDNER', b: 'YEEHAW', text: 'Pardners: next to each other, both +2/+2 at the start of battle.' },
-  { a: 'GIGACHAD', b: 'ChokeDank', text: 'Next to each other, GIGACHAD holds ChokeDank: +2/+2, and its hits take twice the attack.' },
+  { a: 'PARDNER', b: 'YEEHAW', text: 'Pardners. Next to each other, both get +2/+2 at the start of battle.' },
+  { a: 'GIGACHAD', b: 'ChokeDank', text: 'Next to each other, GIGACHAD holds ChokeDank up. ChokeDank gets +2/+2, and its hits take twice as much attack off.' },
 ];
 export const duoName = (d: (typeof DUOS)[number]) => `${d.a} and ${d.b}`;
 export const duosOf = (emote: string) => DUOS.filter((d) => d.a === emote || d.b === emote);
@@ -558,7 +558,7 @@ class Battle {
   /* ---- triggers */
 
   startOfBattle() {
-    this.frame('The lines face off.');
+    this.frame('The squads face off.');
     // Wherever both sides act at once, the side that goes first is drawn by lot for each battle.
     // `mirror` turns the lot over, so the same battle can be fought with the sides swapped.
     const first = (next(this.rng) < 0.5 ? 0 : 1) ^ (this.mirror ? 1 : 0);
@@ -612,7 +612,7 @@ class Battle {
         const b = [mine[i - 1], mine[i + 1]].find((x) => x?.emote === d.b)!;
         if (d.a === 'PARDNER') { this.buff(a, 2, 2); this.buff(b, 2, 2); }
         if (d.a === 'GIGACHAD') { b.grip = true; this.buff(b, 2, 2); }
-        notes.push(`${duoName(d)} (duo)`);
+        notes.push(`${duoName(d)} duo`);
         this.duos[side].push(duoName(d));
       }
       if (notes.length) this.frame(`${side === 0 ? 'Your' : 'Their'} classes: ${notes.join(', ')}.`);
@@ -856,14 +856,14 @@ export type VodProfile = {
 
 /** How each CPU personality plays, shown on its card. */
 const PLAN_STYLE: Record<PlanId, string> = {
-  meta: 'plays the meta', yee: 'Yee stacker', pepe: 'Pepe stacker', holiday: 'holiday lines',
+  meta: 'plays the meta', yee: 'Yee stacker', pepe: 'Pepe stacker', holiday: 'holiday squads',
   items: 'item hoarder', merge: 'rolls for copies', economy: 'slow builder', tall: 'one big tank',
 };
 
 /** CPU opponents: each a made-up chatter with a way of playing (a plan the lab evolved, vod-plans.ts). */
 const CPU_PROFILES: (Omit<VodProfile, 'url' | 'signature' | 'cpu' | 'team' | 'style'> & { plan: PlanId })[] = [
   { plan: 'items', name: 'Gifted sub', photo: 'POGGERS', tier: 'Tier 1', since: '2026', bio: 'Someone gifted me this. Still not sure what the game is.', taunt: { win: 'gg? is that how you say it', lose: 'wait, I was supposed to buy things?' } },
-  { plan: 'tall', name: 'Day-one viewer', photo: 'GRUG', tier: 'Tier 4', since: '2014', bio: 'I was here when it was StarCraft. Things were better then.', taunt: { win: 'Back in my day lines were this simple.', lose: 'The game has changed. Not for the better.' } },
+  { plan: 'tall', name: 'Day-one viewer', photo: 'GRUG', tier: 'Tier 4', since: '2014', bio: 'I was here when it was StarCraft. Things were better then.', taunt: { win: 'Back in my day squads were this simple.', lose: 'The game has changed. Not for the better.' } },
   { plan: 'merge', name: 'Backseat gamer', photo: 'Susge', tier: 'Tier 2', since: '2019', bio: 'You should have rolled. Trust me.', taunt: { win: 'Told you. Should have rolled.', lose: 'Lag. Obviously lag.' } },
   { plan: 'holiday', name: 'Clip farmer', photo: 'CINEMA', tier: 'Tier 1', since: '2021', bio: 'Already clipped your loss.', taunt: { win: 'Clipped. Posting it now.', lose: 'Nobody saw that, right?' } },
   { plan: 'meta', name: 'Reddit lurker', photo: 'Stare', tier: null, since: '2017', bio: 'Read about this game in a thread. Never posted.', taunt: { win: '...', lose: '...' } },
@@ -873,7 +873,7 @@ const CPU_PROFILES: (Omit<VodProfile, 'url' | 'signature' | 'cpu' | 'team' | 'st
   { plan: 'economy', name: 'Copium dealer', photo: 'COPIUM', tier: 'Tier 2', since: '2018', bio: 'This is my comeback run. For real this time.', taunt: { win: 'Told you this was the comeback run.', lose: 'Next run is the comeback run. For real.' } },
   { plan: 'holiday', name: 'Late-night lurker', photo: 'Sippy', tier: null, since: '2023', bio: 'Only here for the 4 am streams.', taunt: { win: 'gn', lose: 'too tired for this' } },
   { plan: 'yee', name: 'Yee loyalist', photo: 'YEE', tier: 'Tier 2', since: '2015', bio: 'Yee or nothing. The frogs know what they did.', taunt: { win: 'YEE wins again. As foretold.', lose: 'This changes nothing. Still YEE.' } },
-  { plan: 'pepe', name: 'Pepe loyalist', photo: 'PEPE', tier: 'Tier 3', since: '2016', bio: 'Every line I make is a Pepe line.', taunt: { win: 'The frogs remember.', lose: 'One day the Pepes will be stronger. One day.' } },
+  { plan: 'pepe', name: 'Pepe loyalist', photo: 'PEPE', tier: 'Tier 3', since: '2016', bio: 'Every squad I make is a Pepe squad.', taunt: { win: 'The frogs remember.', lose: 'One day the Pepes will be stronger. One day.' } },
 ];
 
 /** A shaky hand-written line, the same for the same seed. */

@@ -40,7 +40,7 @@ export function openFeedback(ctx: FeedbackContext) {
   status.setAttribute('role', 'status');
   const send = el('button', { type: 'submit', className: 'primary', textContent: 'Send' });
   const form = el('form', {}, radios, text,
-    el('p', { className: 'small', textContent: 'Sent with the game\u2019s version and where you were in it, and your destiny.gg name if you\u2019re signed in.' }),
+    el('p', { className: 'small', textContent: 'Along with your message, the game sends its version, where you were in it, and your destiny.gg name if you\u2019re signed in.' }),
     el('div', { className: 'row' }, send), status);
   const d = paperDialog('Feedback', form);
   text.focus();
@@ -55,7 +55,7 @@ export function openFeedback(ctx: FeedbackContext) {
         body: JSON.stringify({ kind, text: text.value, context: { release: RELEASE.slice(0, 60), rules: VOD_RULES, ...ctx, phone: matchMedia('(pointer: coarse)').matches } }),
       });
       const body = (await r.json().catch(() => ({}))) as { error?: string };
-      if (!r.ok) throw new Error(body.error ?? 'The server said no.');
+      if (!r.ok) throw new Error(body.error ?? 'The server refused it.');
       form.replaceChildren(el('p', { textContent: 'Thanks, it\u2019s in.' }), el('div', { className: 'row' }, el('button', { type: 'button', className: 'primary', textContent: 'Close', onclick: () => d.close() })));
     } catch (err) {
       send.disabled = false;

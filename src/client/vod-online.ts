@@ -43,15 +43,15 @@ async function call<T>(path: string, body?: unknown, method?: 'PUT', timeout = T
     data = (await r.json().catch(() => null)) as typeof data;
   } catch (e) {
     throw new VodApiError(e instanceof DOMException && e.name === 'TimeoutError'
-      ? 'The server is taking too long (it may be updating). Try again in a moment.'
-      : "Couldn't reach the server. Check the connection and try again.");
+      ? 'The server is taking too long. It may be updating. Try again in a moment.'
+      : "Couldn't reach the server. Check your connection and try again.");
   }
   // Cloudflare's own error pages while the server is down aren't JSON.
-  if (!r.ok && !data) throw new VodApiError(`The server isn't answering right now (${r.status}). Try again in a moment.`);
+  if (!r.ok && !data) throw new VodApiError(`The server isn't answering, error ${r.status}. Try again in a moment.`);
   if (r.ok) return data as T;
   if (r.status === 426) throw new VodApiError(data?.error ?? 'The game has been updated.', null, true);
   const stale = r.status === 409 ? VodRunSchema.safeParse(data?.run) : null;
-  throw new VodApiError(data?.error ?? `The server said no (${r.status}).`, stale?.success ? stale.data : null);
+  throw new VodApiError(data?.error ?? `The server refused, error ${r.status}.`, stale?.success ? stale.data : null);
 }
 
 /** A run that a balance patch ended (it was on older rules). */

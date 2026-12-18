@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Age of Emotes</title>
-    <meta name="description" content="A destiny.gg emote auto-battler: shop for emotes, line them up, and watch them fight another chatter's line, turn by turn." />
+    <meta name="description" content="A destiny.gg emote auto-battler: shop for emotes, line them up, and watch them fight another chatter's squad, turn by turn." />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#fbfaf4" />
     <script>
@@ -37,7 +37,7 @@
 
       <section class="account" aria-label="Your account">
         <!-- Most visitors are signed out: start that way so the menu doesn't jump when the check returns. -->
-        <p id="online-status">Sign in with destiny.gg to meet other players' lines and play the ranked daily.</p>
+        <p id="online-status">Sign in with destiny.gg to fight other players' squads and play the ranked daily.</p>
         <a id="login-link" class="button" href="#">Sign in with destiny.gg</a>
         <button id="sign-out" type="button" hidden>Sign out</button>
       </section>
@@ -72,13 +72,13 @@
           </div>
           <div class="go-card" aria-labelledby="vod-h">
             <h2 id="vod-h">Play</h2>
-            <p class="muted">Shop for emotes between rounds, line them up, then watch them fight someone else's line from the same round, turn by turn. Yee and Pepe emotes boost their own team, and so do holiday variants.</p>
+            <p class="muted">Buy emotes between rounds and line them up. Then watch them fight another squad from the same round, turn by turn. Yee and Pepe emotes boost their own team, and so do holiday variants.</p>
             <p id="update-note" class="update-note" hidden>A new version of the game is out. <button id="update-now" type="button" class="link">Update now</button></p>
             <p id="vod-saved" class="muted" hidden></p>
             <div class="row">
               <button id="play-vod" type="button" class="primary big">Start a run</button>
               <button id="new-vod" type="button" hidden>New run</button>
-              <button id="offline-vod" type="button" title="A run against CPU lines only, kept in this browser" hidden>Practice</button>
+              <button id="offline-vod" type="button" title="A run against CPUs only, saved in this browser" hidden>Practice</button>
             </div>
             <div class="row">
               <button id="compendium" type="button">Compendium</button>
@@ -88,7 +88,7 @@
           </div>
           <div class="go-card daily-card" aria-labelledby="daily-h">
             <h2 id="daily-h">Daily challenge <span id="daily-date" class="date"></span></h2>
-            <p id="daily-status" class="muted">Everyone gets the same shop and meets the same CPU lines. Signed out you play a practice daily with other shops; sign in to play the ranked one.</p>
+            <p id="daily-status" class="muted">Everyone gets the same shop and fights the same CPU squads. Signed out, you play a practice daily with different shops. Sign in to play the ranked one.</p>
             <p id="daily-next" class="small muted" title="A new daily opens at midnight US Eastern time.">A new daily every midnight US Eastern</p>
             <div class="row">
               <button id="play-daily" type="button" class="primary">Play today's daily</button>
@@ -97,7 +97,7 @@
           </div>
           <div class="go-card tour-card" aria-labelledby="tour-h">
             <h2 id="tour-h">Tournament</h2>
-            <p class="muted">12 players at once, no schedule: it starts when the lobby is full. A shop clock each round, everyone left meets someone else left, last one standing wins.</p>
+            <p class="muted">12 players, no schedule. It starts when the lobby is full. Each round has a shop timer, every player still in fights another, and the last one standing wins.</p>
             <p id="tour-status" class="small muted" aria-live="polite">It starts when 12 have signed up.</p>
             <div class="row">
               <button id="tour-open" type="button">Open the lobby</button>

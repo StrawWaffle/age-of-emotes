@@ -42,15 +42,15 @@ export function feedbackRoutes(db: Db) {
 
   app.post('/', async (c) => {
     const body = FeedbackSchema.safeParse(await c.req.json().catch(() => null));
-    if (!body.success) return c.json({ error: 'Write at least a few words (at most 1,500 characters).' }, 400);
+    if (!body.success) return c.json({ error: 'Write at least a few words, up to 1,500 characters.' }, 400);
     const ip = sender(c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local');
     const now = Date.now();
     const times = (recent.get(ip) ?? []).filter((t) => now - t < 3_600_000);
-    if (times.length >= PER_HOUR) return c.json({ error: 'Thanks, that is plenty for now. Try again in an hour.' }, 429);
+    if (times.length >= PER_HOUR) return c.json({ error: 'Thanks, that\u2019s plenty for now. Try again in an hour.' }, 429);
     const user = userForSession(db, getCookie(c, SESSION_COOKIE));
     if (user) {
       const n = db.prepare(`SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at > ?`).get(user.id, now - 86_400_000) as { n: number };
-      if (n.n >= PER_DAY) return c.json({ error: 'Thanks, that is plenty for today.' }, 429);
+      if (n.n >= PER_DAY) return c.json({ error: 'Thanks, that\u2019s plenty for today.' }, 429);
     } else {
       const n = db.prepare(`SELECT COUNT(*) AS n FROM feedback WHERE user_id IS NULL AND created_at > ?`).get(now - 86_400_000) as { n: number };
       if (n.n >= SIGNED_OUT_PER_DAY) return c.json({ error: 'Too much feedback came in today. Sign in to send yours, or try again tomorrow.' }, 429);

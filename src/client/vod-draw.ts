@@ -235,7 +235,7 @@ export function beatStickers(frames: Frame[], p: number, i: number) {
     const f = frames[k]!;
     const cls = /^(Your|Their) classes: (.*)\.$/.exec(f.note);
     if (cls) {
-      out.push({ text: cls[2]!.replace(/ \(duo\)/g, ' duo').split(', ').join(' \u00b7 '), actor: null, side: cls[1] === 'Your' ? 0 : 1 });
+      out.push({ text: cls[2]!.split(', ').join(' \u00b7 '), actor: null, side: cls[1] === 'Your' ? 0 : 1 });
       continue;
     }
     if (f.actor === null) continue;

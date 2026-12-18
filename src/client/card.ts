@@ -173,7 +173,7 @@ export function openCardEditor(opts: EditorOpts = {}) {
     if (have.has(id)) return false;
     const c = cosmetic(id);
     trial = { ...trial!, ...next };
-    status.textContent = `Trying on ${unlockName(id)}, not yours yet: ${c.how}${c.exclusive ? ' Only for that.' : ''}`;
+    status.textContent = `Trying on ${unlockName(id)}. Not yours yet. ${c.how}${c.exclusive ? ' That\u2019s the only way to get it.' : ''}`;
     draw();
     mark();
     return true;
@@ -195,7 +195,7 @@ export function openCardEditor(opts: EditorOpts = {}) {
     status.textContent = 'Saving\u2026';
     saveCard(card).then(
       () => { if (id === saving) status.textContent = 'Saved. Other players see it on your card.'; },
-      (e: unknown) => { if (id === saving) status.textContent = e instanceof Error ? e.message : 'Could not save it.'; },
+      (e: unknown) => { if (id === saving) status.textContent = e instanceof Error ? e.message : 'Couldn\u2019t save it.'; },
     );
   };
 
@@ -280,7 +280,7 @@ export function openCardEditor(opts: EditorOpts = {}) {
     desk: h('div', { className: 'picks-page' },
       desk,
       h('h3', {}, 'Desk toy'), choices('toy', TOYS), h('p', { className: 'small' }, 'On the shop page, next to the pen. Try it.'),
-      h('h3', {}, 'Tape on your line'), choices('tape', TAPES)),
+      h('h3', {}, 'Tape on your squad'), choices('tape', TAPES)),
   };
   const tabs = h('div', { className: 'card-tabs' });
   tabs.setAttribute('role', 'tablist');
@@ -298,10 +298,10 @@ export function openCardEditor(opts: EditorOpts = {}) {
 
   const count = h('p', { className: 'small collected' }, `${have.size} of ${COSMETICS.length} collected. Nothing is sold: every piece is earned by playing, and the rarest only by placing first.`);
   // In the beta the pieces and how they're earned may still change, also for ones already earned.
-  const beta = h('p', { className: 'small beta-note', textContent: 'The game is in beta: which pieces there are and how they\u2019re earned may still change, and that can include pieces already earned.' });
+  const beta = h('p', { className: 'small beta-note', textContent: 'The game is in beta. Pieces and how you earn them may still change, even ones you already have.' });
   const note = server
-    ? 'Your destiny.gg profile, with the picture and background you pick. Players who meet your line see it, and your side of the battle.'
-    : 'Signed out, the card stays in this browser and only you see it. Sign in to put your destiny.gg profile on it and show it to the players you meet.';
+    ? 'Your destiny.gg profile, with the picture and background you pick. Players who fight your squad see it, and your side of the battle.'
+    : 'Signed out, the card stays in this browser and only you see it. Sign in to put your destiny.gg profile on it and show it to the players you fight.';
   // A short battle with what's being tried on, to see the battle pieces move.
   const tryBtn = h('button', { type: 'button', textContent: 'Watch a test battle' });
   tryBtn.title = 'A short battle with these picks on your side, earned or not';
@@ -310,7 +310,7 @@ export function openCardEditor(opts: EditorOpts = {}) {
     h('div', { className: 'card-editor' },
       h('div', { className: 'preview' }, preview, ...(opts.tryBattle ? [tryBtn] : []), putBack, h('p', { className: 'small' }, note), count, beta, status),
       h('div', { className: 'picks' }, tabs,
-        h('p', { className: 'small how-locked' }, 'Greyed pieces aren\u2019t yours yet: tap one to try it on and see how to earn it. A blue outline is rare, purple epic, gold legendary.'),
+        h('p', { className: 'small how-locked' }, 'Greyed pieces aren\u2019t yours yet. Tap one to try it on and see how to earn it. A blue outline is rare, purple is epic, gold is legendary.'),
         pages.card, pages.battle, pages.desk)));
   d.classList.add('card-dialog');
   show('card');

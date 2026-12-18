@@ -27,7 +27,7 @@ export const VOD_ROSTER: VodDef[] = [
   d('PepeLaugh', 0, 'ranged', 'pepe', 'Enemy faints: +1/+2/+3 attack, at most 3 times.'),
   d('REE', 0, 'melee', 'pepe', 'Hurt: 1/2/3 damage to every other emote, both sides, once (L2 and L3 twice).'),
   // Igor
-  d('PepoPunch', 1, 'melee', 'pepe', 'Its hits also deal 1/2/3 to the enemy behind the front, even if it falls in that clash.'),
+  d('PepoPunch', 1, 'melee', 'pepe', 'Its hits also deal 1/2/3 damage to the enemy behind the front, even if it falls in that clash.'),
   d('NAHH', 1, 'melee', null, 'Start of battle: mutes the enemy front (L2 the front two, L3 three).'),
   d('SMASHit', 1, 'melee', null, 'Knocks out: hits the next enemy right away, 1/2/3 times per battle, even if it fell in that clash.'),
   d('DCOLON', 1, 'ranged', null, 'Friend ahead is hurt: gives it +1/+2/+3 health, at most 3 times.'),
@@ -39,7 +39,7 @@ export const VOD_ROSTER: VodDef[] = [
   d('YeeLaugh', 1, 'ranged', 'yee', 'Enemy Pepe faints: every Yee friend +1/+1, at most 3 times.'),
   d('YAM', 1, 'heavy', 'yee', 'End of shop turn: +1/+2 for good (L2 +2/+3, L3 +3/+4), twice that with another Yee.'),
   d('FeelsPeekMan', 1, 'melee', 'yee', 'Start of battle: copies the attack and health of the friend ahead if higher, then +1/+2/+3 attack.'),
-  d('PEPE', 1, 'heavy', 'pepe', 'Start of battle: just asking questions: JAQs the enemy front (L2 two, L3 three).'),
+  d('PEPE', 1, 'heavy', 'pepe', 'Start of battle: JAQs the enemy front, just asking questions (L2 the front two, L3 three).'),
   d('NODDERS', 1, 'melee', 'pepe', 'Friend ahead attacks: +1/+1 (L2 +2/+2, L3 +3/+3).'),
   d('FeelsStrongMan', 1, 'melee', 'pepe', 'Hurt: +3/+6/+9 attack, once (L2 twice, L3 3 times).'),
   // cyver
@@ -56,7 +56,7 @@ export const VOD_ROSTER: VodDef[] = [
   d('TeddYEE', 2, 'heavy', 'yee', 'Hurt: every Yee friend +1/+1 (L2 +2/+2, L3 +3/+3), at most 2 times.'),
   d('diNOWAY', 2, 'melee', 'yee', 'Start of battle: +1/+1, and +2/+2 more per Yee friend (L2 +3/+3, L3 +4/+4).'),
   d('Smadge', 2, 'melee', 'pepe', 'Friend faints: +1/+1 (L2 +2/+2, L3 +3/+3), at most 3 times.'),
-  d('Susge', 2, 'ranged', 'pepe', 'Start of battle: makes the enemy with the most health Sus (+1 damage taken, L3 +2).'),
+  d('Susge', 2, 'ranged', 'pepe', 'Start of battle: makes the enemy with the most health Sus. It takes 1 more damage from every hit (L3 2 more).'),
   d('guh', 2, 'heavy', 'pepe', 'Faint: summons a smolguh (1/1, 2/2, 3/3) in its place.'),
   d('ChokeDank', 2, 'melee', 'pepe', 'Its hits also take 3/4/5 attack off whatever it hits (double on a Yee), even if it falls in that clash.'),
   // PRSEK
@@ -67,7 +67,7 @@ export const VOD_ROSTER: VodDef[] = [
   d('GLIZZY', 3, 'ranged', null, 'Start of battle: every friend +2/+2 (L2 +3/+3, L3 +4/+4). Sell: every friend +1 health for good (L2 +1/+1, L3 +2/+2).'),
   d('Skip', 3, 'ranged', null, 'Start of battle: the enemy front skips its first 1/2/3 attacks.'),
   d('JARVIS', 3, 'heavy', null, 'End of shop turn: copies the ability of the friend ahead for the next battle, at its own level.'),
-  d('Cooked', 3, 'heavy', null, 'Faint: the front 2/4/6 enemies get Cooked: 1 damage after every turn.'),
+  d('Cooked', 3, 'heavy', null, 'Faint: the front 2/4/6 enemies get Cooked and take 1 damage after every turn.'),
   d('wcat', 3, 'heavy', null, 'Hurt: +2/+3/+4 attack, at most 3 times.'),
   d('peepoHug', 3, 'heavy', 'pepe', 'Start of battle: both neighbours +2/+4/+6 health.'),
   d('smolguh', 3, 'melee', 'pepe', 'Faint: comes back once as a 1/1 (L2 2/2, L3 3/3).'),
